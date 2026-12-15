@@ -1,0 +1,9 @@
+node_modules/
+coverage/
+*.log
+
+# Secrets never go into the repository
+.env
+.env.*
+*.pem
+*.key
