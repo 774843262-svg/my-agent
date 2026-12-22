@@ -1,8 +1,16 @@
 import type { z } from "zod";
+import type { Edit } from "../fs/undo.ts";
 import type { FileState } from "../fs/file-state.ts";
 import type { ToolSpec } from "../llm/types.ts";
 
+export interface Question {
+  question: string;
+  options?: string[] | undefined;
+}
+
 export interface ToolContext {
+  edits?: Edit[];
+  ask?(question: Question, signal: AbortSignal): Promise<string | undefined>;
   workspaceRoot: string;
   fileState: FileState;
   signal: AbortSignal;
@@ -23,6 +31,7 @@ export interface Tool<A extends Args = Args> {
   description: string;
   risk: "read" | "write" | "exec";
   schema: z.ZodType<A>;
+  check?(args: A, ctx: ToolContext): ToolResult | undefined | Promise<ToolResult | undefined>;
   execute(args: A, ctx: ToolContext): Promise<ToolResult>;
 }
 

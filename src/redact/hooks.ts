@@ -38,6 +38,7 @@ export function redaction(root: string, audit: Audit) {
       if (message.content) message.content = mask(message.content);
       if (message.role === "tool") message.tool_call_id = mask(message.tool_call_id);
       if (message.role !== "assistant") continue;
+      if (message.reasoning_content) message.reasoning_content = mask(message.reasoning_content);
       for (const call of message.tool_calls ?? []) {
         call.id = mask(call.id);
         const fn = call.function;
@@ -63,6 +64,7 @@ export function redaction(root: string, audit: Audit) {
     }));
     hooks.transformToolArgs.use((args, name) => {
       const counts: Counts = {};
+      if (name === "ask_user") return args;
       let file: string | undefined;
       for (const [field, text] of Object.entries(args)) {
         if (typeof text !== "string") continue;

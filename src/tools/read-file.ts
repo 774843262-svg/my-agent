@@ -5,7 +5,7 @@ import { defineTool } from "./types.ts";
 
 export const readFile = defineTool({
   name: "read_file",
-  description: "Read numbered UTF-8 lines. Offset starts at 1. At most 2000 lines or 256 KiB.",
+  description: "Read numbered UTF-8 lines. Offset starts at 1. At most 2000 lines or 48 KiB.",
   risk: "read",
   schema: z.strictObject({
     path: z.string().min(1),
@@ -28,7 +28,7 @@ export const readFile = defineTool({
         const body = text.slice(start, stop).replace(/\r$/, "");
         const entry = line + "\t" + body + "\n";
         bytes += Buffer.byteLength(entry);
-        if (bytes > 256 * 1024 - 64) break;
+        if (bytes > 48 * 1024 - 64) break;
         content += entry;
       }
       start = stop + 1;

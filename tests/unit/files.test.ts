@@ -31,7 +31,7 @@ it("rejects broad workspaces, traversal, aliases and protected components", () =
 
 it("uses strict object schemas", () => {
   const tools = registry();
-  expect(tools.specs).toHaveLength(4);
+  expect(tools.specs).toHaveLength(6);
   for (const { function: { parameters } } of tools.specs) {
     expect(parameters).not.toHaveProperty("$schema");
     expect(parameters.additionalProperties).toBe(false);
@@ -50,7 +50,7 @@ it("bounds numbered reads and refuses binary, invalid UTF-8, directories and lar
   writeFileSync(ctx.path("x"), "a\n".repeat(2001));
   expect((await read()).content).toContain("2000\ta\n[1 lines remaining]");
   writeFileSync(ctx.path("x"), "界".repeat(1000).concat("\n").repeat(100));
-  expect(Buffer.byteLength((await read()).content)).toBeLessThanOrEqual(256 * 1024);
+  expect(Buffer.byteLength((await read()).content)).toBeLessThanOrEqual(48 * 1024);
 });
 
 it("checks whole-file state, overlapping matches, literals, mode, BOM and CRLF", async () => {

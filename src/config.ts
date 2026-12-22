@@ -8,6 +8,7 @@ export interface AgentConfig {
   apiKey: string;
   baseURL: string;
   model: string;
+  contextTokens: number;
   thinking: "enabled" | "disabled";
   dataDir: string;
 }
@@ -18,11 +19,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AgentConfig {
     throw new Error("MY_AGENT_API_KEY is required. Set it with export MY_AGENT_API_KEY='<your-key>'.");
   }
 
+  const budget = Number(env.MY_AGENT_CONTEXT_TOKENS?.trim() || 200000);
   return {
     apiKey,
     baseURL: env.MY_AGENT_BASE_URL?.trim() || "https://api.deepseek.com",
     model: env.MY_AGENT_MODEL?.trim() || DEFAULT_MODEL,
-    // Phase 1 runs without thinking mode; see docs/03 section 8.
+    contextTokens: Number.isSafeInteger(budget) ? Math.max(8000, budget) : 200000,
     thinking: env.MY_AGENT_THINKING === "enabled" ? "enabled" : "disabled",
     dataDir: env.MY_AGENT_DATA_DIR || join(homedir(), ".my-agent"),
   };

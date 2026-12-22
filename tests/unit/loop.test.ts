@@ -144,19 +144,21 @@ it("rejects input and request failures without sending", async () => {
   }
 });
 
-it("handles model errors, length and the 30-request cap without dangling calls", async () => {
+it("handles model errors, length and the 100-request cap without dangling calls", async () => {
   const { agent, run } = setup([]);
   const chat = vi.spyOn(agent.client, "chat");
   chat.mockRejectedValueOnce(new LLMError("auth", "denied"));
   expect(await run()).toMatchObject({ status: "error", error: "auth" });
   chat.mockResolvedValueOnce({ message: { role: "assistant", content: "partial" }, finishReason: "length" });
+  chat.mockResolvedValueOnce({ message: { role: "assistant", content: "partial" }, finishReason: "length" });
   expect((await run()).status).toBe("length");
-  expect(agent.events.length).toHaveBeenCalledOnce();
-  chat.mockClear().mockResolvedValue({
-    message: { role: "assistant", content: null, tool_calls: [call("more")] }, finishReason: "tool_calls",
-  });
+  expect(agent.events.length).toHaveBeenCalledTimes(2);
+  let step = 0;
+  chat.mockClear().mockImplementation(async () => ({
+    message: { role: "assistant", content: null, tool_calls: [call(String(step++))] }, finishReason: "tool_calls",
+  }));
   expect((await run()).status).toBe("limit");
-  expect(chat).toHaveBeenCalledTimes(30);
+  expect(chat).toHaveBeenCalledTimes(100);
   expect(agent.history.at(-1)?.role).toBe("tool");
 });
 

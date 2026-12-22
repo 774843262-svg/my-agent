@@ -18,6 +18,7 @@ describe("loadConfig", () => {
       apiKey: "key",
       baseURL: "https://api.deepseek.com",
       model: DEFAULT_MODEL,
+      contextTokens: 200000,
       thinking: "disabled",
       dataDir: join(homedir(), ".my-agent"),
     });
@@ -34,6 +35,7 @@ describe("loadConfig", () => {
       apiKey: "test-key",
       baseURL: "https://example.org/v1",
       model: "custom",
+      contextTokens: 200000,
       thinking: "enabled",
       dataDir: "/tmp/agent",
     });

@@ -3,15 +3,16 @@ import { runTurn } from "../agent/loop.ts";
 import type { Agent, Outcome } from "../agent/loop.ts";
 import { terminalApprover } from "../security/approval.ts";
 import type { ToolCall } from "../llm/types.ts";
-import { token } from "../redact/vault.ts";
+import { display, labels, renderer } from "./render.ts";
+import { budget, compact, contextSize } from "../context/compact.ts";
+import { undoHistory } from "../agent/undo.ts";
+import type { Edit } from "../fs/undo.ts";
 import type { Kind } from "../redact/detect.ts";
-import { sanitize } from "./sanitize.ts";
 
-const labels = { phone: "手机号", id_card: "身份证号", bank_card: "银行卡", email: "邮箱", api_key: "密钥" };
-const help = "/help 查看帮助，/exit 退出。执行时按 Ctrl+C 取消，连按两次退出。";
+const help = "/help 帮助，/undo 撤销，/compact 压缩，/think on|off 思考模式，/exit 退出。执行时按 Esc 或 Ctrl+C 取消，连按两次 Ctrl+C 退出。";
 
 function show(text: string) {
-  console.log(sanitize(text));
+  console.log(display(text));
 }
 
 // What the call is about, on one line: the command, path or pattern.
@@ -26,24 +27,49 @@ function describe({ function: { name, arguments: raw } }: ToolCall) {
   return name + (subject ? " " + subject.slice(0, 100) : "");
 }
 
-function summary(result: Outcome) {
+function summary(result: Outcome, agent: Agent, edits: Edit[]) {
   const messages = {
-    aborted: "已取消", limit: "已达 30 步上限", rejected: "请求被拒绝",
+    aborted: "已取消", stuck: "工具重复执行无进展，已停止", limit: "已达 100 步上限", rejected: "请求被拒绝",
     error: "模型请求失败（" + result.error + "）" + (result.detail ? "：" + result.detail : ""), done: "", length: "",
   };
   if (messages[result.status]) show(messages[result.status]);
-  show("本轮用量：" + result.tokens + " 词元");
+  if (result.status === "aborted" && edits.length) {
+    show("已修改 " + new Set(edits.map(e => e.path)).size + " 个文件，输入 /undo 可撤销");
+  }
+  const percent = Math.round(contextSize(agent) * 100 / budget(agent));
+  show(`本轮用量：${result.tokens} 词元（缓存命中 ${agent.cachedTokens ?? 0}）· 上下文 ${percent}%`);
 }
 
 export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRoot: string) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const lines = process.stdin.isTTY ? undefined : rl[Symbol.asyncIterator]();
   const fileState = new Map<string, string>();
+  const undo = undoHistory();
+  let writing = false;
+  const output = renderer(text => {
+    process.stdout.write(text);
+    writing = !text.endsWith("\n");
+  });
+  function end() {
+    output.end();
+    if (writing) console.log();
+    writing = false;
+  }
   const agent: Agent = {
-    ...base,
+    ...base, undo,
     approver: terminalApprover((prompt, signal) => rl.question(prompt, { signal })),
     events: {
-      reply: text => show(text.replace(token, (_, type: Kind, n: string) => "〔" + labels[type] + " " + n + "〕")),
+      reply: show, reply_delta: output.push, replyEnd: end,
+      thinking: () => show("思考中…"),
+      restart() { end(); show("（连接中断，重新生成）"); },
+      compacted: ({ before, after }) => show(`上下文：${before} → ${after} 词元`),
+      async ask({ question, options }, signal) {
+        if (lines) return undefined;
+        show(question);
+        options?.forEach((option, i) => show((i + 1) + ". " + option));
+        const answer = await rl.question(options ? "请输入编号或回答 > " : "回答 > ", { signal });
+        return /^[1-4]$/.test(answer.trim()) ? options?.[Number(answer) - 1] ?? answer : answer;
+      },
       masked: counts => show("已遮住：" + Object.entries(counts).map(([type, n]) =>
         labels[type as Kind] + " " + n + " 处").join("，")),
       length: () => show("模型输出达到长度限制，内容可能不完整。"),
@@ -66,6 +92,16 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
     last = now;
     current?.abort();
   }
+  let paste = false;
+  function keypress(_: string, key?: { name?: string; sequence?: string }) {
+    if (key?.name === "paste-start") paste = true;
+    if (key?.name === "paste-end") paste = false;
+    if (!paste && key?.name === "escape" && key.sequence === "\x1b") current?.abort();
+  }
+  if (!lines) {
+    process.stdout.write("\x1b[?2004h");
+    process.stdin.on("keypress", keypress);
+  }
   rl.on("SIGINT", interrupt);
   process.on("SIGINT", interrupt);
   if (!lines) rl.once("close", () => {
@@ -83,12 +119,46 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
         show(help);
         continue;
       }
+      const command = line.trim();
+      if (command === "/undo") {
+        const results = undo.revert(agent, { workspaceRoot, fileState });
+        if (!results.length) show("没有可撤销的编辑");
+        for (const { path, ok } of results) {
+          show((ok ? "已撤销 " : "已跳过，文件已变化或不可访问 ") + path);
+        }
+        continue;
+      }
+      if (/^\/think (on|off)$/.test(command)) {
+        agent.thinking = command.endsWith("on") ? "enabled" : "disabled";
+        show(agent.thinking === "enabled" ? "已开启思考模式" : "已关闭思考模式");
+        continue;
+      }
+      if (command.startsWith("/") && command !== "/compact") {
+        show("未知命令，输入 /help 查看帮助");
+        continue;
+      }
       current = new AbortController();
-      summary(await runTurn(agent, line, { signal: current.signal, workspaceRoot, fileState }));
+      const edits: Edit[] = [];
+      if (command === "/compact") {
+        try {
+          const usage = await compact(agent, current.signal, true);
+          agent.cachedTokens = usage?.cachedTokens ?? 0;
+          summary({ status: "done", tokens: usage?.totalTokens ?? 0 }, agent, edits);
+        } catch {
+          show(current.signal.aborted ? "已取消" : "压缩失败");
+        }
+      } else {
+        const result = await runTurn(agent, line, { signal: current.signal, workspaceRoot, fileState, edits });
+        summary(result, agent, edits);
+      }
       current = undefined;
     }
   } finally {
     rl.close();
     process.off("SIGINT", interrupt);
+    if (!lines) {
+      process.stdin.off("keypress", keypress);
+      process.stdout.write("\x1b[?2004l");
+    }
   }
 }

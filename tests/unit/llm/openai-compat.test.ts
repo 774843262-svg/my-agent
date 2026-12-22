@@ -68,9 +68,9 @@ describe("OpenAI compatible client", () => {
     return client.chat({ messages, tools: specs, signal: controller.signal });
   }
 
-  it("maps text and usage and discards reasoning_content", async () => {
+  it("maps text and usage and preserves reasoning_content", async () => {
     expect(await chat()).toStrictEqual({
-      message: { role: "assistant", content: "OK" },
+      message: { role: "assistant", content: "OK", reasoning_content: "hidden" },
       finishReason: "stop",
       usage: { promptTokens: 5, completionTokens: 2, totalTokens: 7 },
     });
@@ -96,7 +96,7 @@ describe("OpenAI compatible client", () => {
     expect(request).toEqual({
       method: "POST", path: "/v1/chat/completions", authorization: `Bearer ${apiKey}`,
       contentType: "application/json",
-      body: { model: "test-model", messages, stream: false, ...(enabled ? { tools } : {}) },
+      body: { model: "test-model", messages, stream: true, stream_options: { include_usage: true }, ...(enabled ? { tools } : {}) },
     });
   });
 

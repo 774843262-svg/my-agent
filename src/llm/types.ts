@@ -16,6 +16,7 @@ export interface ToolSpec {
 export interface AssistantMessage {
   role: "assistant";
   content: string | null;
+  reasoning_content?: string;
   tool_calls?: ToolCall[];
 }
 
@@ -26,6 +27,7 @@ export type Message =
   | { role: "tool"; tool_call_id: string; content: string };
 
 export interface Usage {
+  cachedTokens?: number;
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
@@ -34,6 +36,10 @@ export interface Usage {
 export interface ChatRequest {
   messages: Message[];
   tools?: ToolSpec[];
+  toolChoice?: "none" | "auto" | "required";
+  thinking?: "enabled" | "disabled";
+  onDelta?(delta: { content?: string } | { reasoning: true }): void;
+  onRestart?(): void;
   signal: AbortSignal;
 }
 

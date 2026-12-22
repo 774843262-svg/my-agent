@@ -12,7 +12,21 @@ node src/main.ts --workspace ./tests/fixtures/demo-repo
 node src/main.ts --workspace ./tests/fixtures/demo-repo --resume SESSION_ID
 ```
 
-Try asking the agent to fix the cart discount and run the tests. Use a copy to preserve the failing fixture. Type `/help` or `/exit`. Ctrl+C cancels a turn or exits when idle.
+Try asking the agent to fix the cart discount and run the tests. Use a copy to preserve the failing fixture. Type `/help` or `/exit`. Esc or Ctrl+C cancels a running turn. Esc at an approval prompt rejects the action and cancels the turn. Ctrl+C exits when idle.
+
+## Long tasks
+
+Replies stream over SSE with a JSON fallback. The client waits up to 120 seconds for headers and 60 seconds between bytes. A retry after partial output starts a fresh reply. The terminal buffers potential sensitive text for masking. Use `/think on` or `/think off` to change thinking mode for subsequent requests. Set `MY_AGENT_THINKING=enabled` to start with thinking enabled. Masked reasoning is saved and sent back with the conversation. Only the thinking indicator is displayed.
+
+- A turn can take up to 100 steps. Three identical tool calls with the same result trigger a reminder. Six stop the turn after the current batch. Truncated calls never run.
+- `list_files` lists up to 500 sorted paths, including dotfiles and excluding ignored and sensitive paths. `ask_user` accepts numbered choices or free text on a terminal. In a pipe the model is asked to state its assumptions and continue.
+- `read_file` returns up to 2,000 lines within 48 KiB. Tool results are masked and capped at 48 KiB before entering history. Editing checks the target before requesting approval and checks again when writing.
+- Workspace-root `AGENTS.md` is read on startup and resume as masked project notes (UTF-8, regular files only, first 16 KiB). Notes cannot change permissions and are excluded from session history.
+- `/undo` reverses the most recent turn with successful `edit_file` changes, skipping files whose content has changed since. It removes files created by those edits. Snapshots live in memory only. Shell changes and previous runs cannot be undone.
+
+`MY_AGENT_CONTEXT_TOKENS` sets the estimated context budget (default 200000, minimum 8000). At 80% the agent prunes older tool results. If usage still exceeds half the budget it summarizes earlier messages and retains a recent tail with complete tool batches. The latest request is preserved up to 8,000 characters during summarization. `/compact` requests compression manually. A provider context-length error triggers one forced attempt. Summary requests consume tokens and are included in the turn total. Failed summaries leave pruned history in place.
+
+Session logs append pruning and summary events. Compression reduces future requests but leaves earlier records on disk. Context percentages use provider usage when available and estimates for new messages. Very small budgets, large project notes or a failed summary can still exceed a provider limit.
 
 ## Security
 
@@ -28,4 +42,4 @@ Audit records in `audit/<sessionId>.jsonl` contain timestamps, processing points
 
 ## Tests
 
-Run `pnpm typecheck` and `pnpm test`. The adapter tests need permission to listen on localhost. The demo has one intentional failure, excluded from Vitest. Run it with `cd tests/fixtures/demo-repo && node --test`.
+Run `./node_modules/.bin/tsc --noEmit` and `./node_modules/.bin/vitest run`. The adapter tests need permission to listen on localhost. The demo has one intentional failure, excluded from Vitest. Run it with `cd tests/fixtures/demo-repo && node --test`.

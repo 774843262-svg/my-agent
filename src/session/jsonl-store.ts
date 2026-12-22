@@ -13,11 +13,15 @@ const call = z.strictObject({
 const meta = { v: z.literal(1), ts: text };
 const eventSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...meta, type: z.literal("session_start"), model: text, workspace: text }),
+  z.strictObject({ ...meta, type: z.literal("prune"), changes: z.array(z.strictObject({
+    index: z.int().nonnegative(), content: text,
+  })) }),
+  z.strictObject({ ...meta, type: z.literal("compaction"), count: z.int().nonnegative(), content: text }),
   z.strictObject({ ...meta, type: z.literal("user"), content: text }),
   z.strictObject({
     ...meta, type: z.literal("assistant"),
-    message: z.strictObject({ role: z.literal("assistant"), content: text.nullable(), tool_calls: z.array(call).optional() }),
-    usage: z.strictObject({ promptTokens: z.number(), completionTokens: z.number(), totalTokens: z.number() }).optional(),
+    message: z.strictObject({ role: z.literal("assistant"), content: text.nullable(), reasoning_content: text.optional(), tool_calls: z.array(call).optional() }),
+    usage: z.strictObject({ cachedTokens: z.number().optional(), promptTokens: z.number(), completionTokens: z.number(), totalTokens: z.number() }).optional(),
   }),
   z.strictObject({
     ...meta, type: z.literal("tool_call"), id: text, name: text, argsRewritten: z.boolean(),
@@ -100,10 +104,21 @@ function restore(path: string, workspace: string, history: Message[], append: (e
       }
     } else {
       if (pending.length) throw corrupt;
-      if (event.type === "user") history.push({ role: "user", content: event.content });
+      if (event.type === "prune") {
+        for (const { index, content } of event.changes) {
+          const message = history[index];
+          if (message?.role !== "tool") throw corrupt;
+          message.content = content;
+        }
+      } else if (event.type === "compaction") {
+        if (event.count > history.length || history[event.count]?.role === "tool") throw corrupt;
+        history.splice(0, event.count, { role: "user", content: event.content });
+      } else if (event.type === "user") history.push({ role: "user", content: event.content });
       else {
         pending = [...event.message.tool_calls ?? []];
-        history.push({ role: "assistant", content: event.message.content, ...(pending.length ? { tool_calls: [...pending] } : {}) });
+        const { content, reasoning_content } = event.message;
+        history.push({ role: "assistant", content, ...(reasoning_content !== undefined && { reasoning_content }),
+          ...(pending.length && { tool_calls: [...pending] }) });
       }
     }
     if (newline < 0) {

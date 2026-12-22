@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { z } from "zod";
+import { assemble, bytes } from "./sse.ts";
+import { parseResponse } from "./response.ts";
 import { LLMError } from "./types.ts";
 import type { ChatResponse, LLMClient, LLMErrorCode } from "./types.ts";
 
@@ -7,6 +8,7 @@ export interface OpenAICompatOptions {
   baseURL: string;
   apiKey: string;
   model: string;
+  idleTimeoutMs?: number;
   timeoutMs?: number;
   maxRetries?: number;
   /** DeepSeek turns thinking on by default; with tools it then requires reasoning_content to be sent back. */
@@ -14,55 +16,6 @@ export interface OpenAICompatOptions {
   fetch?: typeof globalThis.fetch;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   random?: () => number;
-}
-
-const choiceSchema = z.object({
-  message: z.object({
-    role: z.literal("assistant").optional(),
-    content: z.string().nullable(),
-    tool_calls: z.array(z.object({
-      id: z.string(),
-      type: z.literal("function"),
-      function: z.object({ name: z.string(), arguments: z.string() }),
-    })).optional(),
-  }),
-  finish_reason: z.string(),
-});
-
-const responseSchema = z.object({
-  choices: z.tuple([choiceSchema]).rest(z.unknown()),
-  usage: z.object({
-    prompt_tokens: z.number(),
-    completion_tokens: z.number(),
-    total_tokens: z.number(),
-  }).optional(),
-});
-
-function parseResponse(text: string): ChatResponse | undefined {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  const result = responseSchema.safeParse(json);
-  if (!result.success) return undefined;
-
-  const { choices: [choice], usage } = result.data;
-  const { content, tool_calls } = choice.message;
-  const response: ChatResponse = {
-    message: { role: "assistant", content },
-    finishReason: choice.finish_reason,
-  };
-  if (tool_calls) response.message.tool_calls = tool_calls;
-  if (usage) {
-    response.usage = {
-      promptTokens: usage.prompt_tokens,
-      completionTokens: usage.completion_tokens,
-      totalTokens: usage.total_tokens,
-    };
-  }
-  return response;
 }
 
 function httpCode(status: number): LLMErrorCode {
@@ -82,6 +35,18 @@ function retryAfterMs(value: string | null): number | undefined {
   return Math.min(60_000, Math.max(0, ms));
 }
 
+async function headers(pending: Promise<Response>, signal: AbortSignal) {
+  const cancelled = Promise.withResolvers<never>();
+  const rejectAbort = () => cancelled.reject(aborted());
+  if (signal.aborted) rejectAbort();
+  signal.addEventListener("abort", rejectAbort);
+  try {
+    return await Promise.race([pending, cancelled.promise]);
+  } finally {
+    signal.removeEventListener("abort", rejectAbort);
+  }
+}
+
 function aborted(): LLMError {
   return new LLMError("aborted", "Request aborted by caller.");
 }
@@ -95,21 +60,31 @@ export function createOpenAICompatClient(opts: OpenAICompatOptions): LLMClient {
   const url = baseURL.replace(/\/+$/, "") + "/chat/completions";
 
   return {
-    async chat({ messages, tools, signal }) {
+    async chat({ messages, tools, signal, thinking: mode = thinking, toolChoice, onDelta, onRestart }) {
       if (signal.aborted) throw aborted();
       const body = JSON.stringify({
-        model, messages, stream: false,
-        ...(thinking ? { thinking: { type: thinking } } : {}),
+        model, messages, stream: true, stream_options: { include_usage: true }, tool_choice: toolChoice,
+        ...(mode ? { thinking: { type: mode } } : {}),
         ...(tools?.length ? { tools } : {}),
       });
 
       for (let attempt = 0; ; attempt++) {
-        const timeout = AbortSignal.timeout(timeoutMs);
+        if (signal.aborted) throw aborted();
+        const controller = new AbortController();
+        const timeout = controller.signal;
+        let timer = setTimeout(() => controller.abort(), timeoutMs);
+        const reset = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => controller.abort(), opts.idleTimeoutMs ?? opts.timeoutMs ?? 60_000);
+        };
+        let emitted = false;
         const combined = AbortSignal.any([signal, timeout]);
         let response: Response | undefined;
         let text: string | undefined;
+        let parsed: ChatResponse | undefined;
+        let callbackFailure: unknown;
         try {
-          response = await fetch(url, {
+          response = await headers(fetch(url, {
             method: "POST",
             headers: {
               Authorization: `Bearer ${apiKey}`,
@@ -117,10 +92,29 @@ export function createOpenAICompatClient(opts: OpenAICompatOptions): LLMClient {
             },
             body,
             signal: combined,
-          });
-          text = await response.text();
+          }), combined);
+          reset();
+          const source = bytes(response, combined, reset);
+          if (response.ok && response.headers.get("content-type")?.toLowerCase().includes("text/event-stream")) {
+            parsed = parseResponse(await assemble(source, delta => {
+              try {
+                onDelta?.(delta);
+              } catch (error) {
+                callbackFailure = error;
+                throw error;
+              }
+            }, () => { emitted = true; }));
+            if (parsed) text = "";
+          } else {
+            let bodyText = "";
+            for await (const part of source) bodyText += part;
+            text = bodyText;
+          }
         } catch {
+          if (callbackFailure) throw callbackFailure;
           // Transport errors and abort reasons can contain credentials.
+        } finally {
+          clearTimeout(timer);
         }
 
         if (signal.aborted) throw aborted();
@@ -128,15 +122,22 @@ export function createOpenAICompatClient(opts: OpenAICompatOptions): LLMClient {
         if (!response || text === undefined) {
           // Only a failed transfer can be a timeout; a body that arrived in time is judged on its content.
           error = timeout.aborted
-            ? new LLMError("timeout", `Request timed out after ${timeoutMs} ms.`)
+            ? new LLMError("timeout", `Request timed out.`)
             : new LLMError("network", "Failed to fetch the model response.");
         } else {
           if (response.ok) {
-            const parsed = parseResponse(text);
-            if (parsed) return parsed;
+            if (!parsed) {
+              try {
+                parsed = parseResponse(JSON.parse(text));
+              } catch {
+                throw new LLMError("invalid_response", "Invalid response.");
+              }
+            }
+            if (parsed && !["insufficient_system_resource", "aborted"].includes(parsed.finishReason)) return parsed;
+            if (!parsed) throw new LLMError("invalid_response", "Invalid response.");
           }
-          const code = httpCode(response.status);
-          const excerpt = code === "auth" ? "denied" : text.replaceAll(apiKey, "[REDACTED]").slice(0, 300);
+          const code = response.ok ? "server" : httpCode(response.status);
+          const excerpt = response.ok ? "Generation interrupted" : code === "auth" ? "denied" : text.replaceAll(apiKey, "[REDACTED]").slice(0, 300);
           error = new LLMError(code, `HTTP ${response.status}: ${excerpt}`, response.status);
         }
 
@@ -150,6 +151,7 @@ export function createOpenAICompatClient(opts: OpenAICompatOptions): LLMClient {
           throw new LLMError("network", "Retry delay failed.");
         }
         if (signal.aborted) throw aborted();
+        if (emitted) onRestart?.();
       }
     },
   };
