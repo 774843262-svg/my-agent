@@ -58,6 +58,20 @@ it("makes terminal controls visible in commands, paths and diffs", async () => {
   expect(prompts[1]).toContain("x\\x0d\n- a\n- b\n+ c\\u202e");
 });
 
+it("asks again after an unclear answer instead of deciding", async () => {
+  const { signal } = temp();
+  const decide = async (...answers: string[]) => {
+    const ask = vi.fn(async () => answers.shift()!);
+    const result = await terminalApprover(ask, true).approve({ name: "shell", risk: "exec", args: { command: "date" } }, signal);
+    return [result, ask.mock.calls.length];
+  };
+  expect(await decide("/mcp", "y")).toEqual([{ approved: true }, 2]);
+  expect(await decide("/mcp", "n 换个办法")).toEqual([{ approved: false, reason: "换个办法" }, 2]);
+  expect(await decide("no")).toEqual([{ approved: false }, 1]);
+  expect(await decide("")).toEqual([{ approved: false }, 1]);
+  expect(await decide("1", "2", "3", "y")).toEqual([{ approved: false }, 3]);
+});
+
 it("only approves explicit yes on a TTY and cancels pending approval", async () => {
   const action = { name: "shell", risk: "exec", args: { command: "date" } } as const;
   const { controller, signal } = temp();
@@ -146,10 +160,11 @@ it("remembers only exact offline shell commands and timeouts and warns on every 
   expect(prompts[0]).toContain("y/n/a");
   for (let i = 0; i < 2; i++) {
     expect((await run("date", 120, true)).approved).toBe(false);
-    expect(prompts.at(-1)).toContain("\n⚠ 需要联网\n");
-    expect(prompts.at(-1)).not.toContain("y/n/a");
+    expect(prompts.at(-3)).toContain("\n⚠ 需要联网\n");
+    expect(prompts.at(-3)).not.toContain("y/n/a");
+    expect(prompts.at(-1)).toContain("请输入 y 或 n >");
   }
-  expect(prompts).toHaveLength(5);
+  expect(prompts).toHaveLength(9);
   expect((await approver.approve({ name: "edit_file", risk: "write", args: {} },signal)).approved).toBe(false);
   expect(prompts.at(-1)).not.toContain("y/n/a");
 });

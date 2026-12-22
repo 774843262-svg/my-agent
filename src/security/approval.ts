@@ -29,19 +29,25 @@ export function terminalApprover(ask: Ask, tty = !!process.stdin.isTTY): Approve
       const key = action.name === "shell" && action.args.network !== true
         ? JSON.stringify([action.args.command, action.args.timeout_sec ?? 120]) : action.remember;
       if (key && allowed.has(key)) return { approved: true };
-      const answer = await new Promise<string>(resolve => {
-        const cancel = () => resolve("");
-        signal.addEventListener("abort", cancel, { once: true });
-        ask(prompt(action), signal).then(resolve, cancel).finally(() => signal.removeEventListener("abort", cancel));
-      });
-      if (signal.aborted) return { approved: false };
-      if (key && answer.trim().toLowerCase() === "a") {
-        allowed.add(key);
-        return { approved: true };
+      let question = prompt(action);
+      // Anything unclear is asked again, and never counts as a yes.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const answer = (await new Promise<string>(resolve => {
+          const cancel = () => resolve("");
+          signal.addEventListener("abort", cancel, { once: true });
+          ask(question, signal).then(resolve, cancel).finally(() => signal.removeEventListener("abort", cancel));
+        })).trim();
+        if (signal.aborted) return { approved: false };
+        if (/^(y|yes)$/i.test(answer)) return { approved: true };
+        if (key && answer.toLowerCase() === "a") {
+          allowed.add(key);
+          return { approved: true };
+        }
+        const refusal = /^(?:no?(?:\s+(.+))?)?$/i.exec(answer);
+        if (refusal) return { approved: false, ...(refusal[1] && { reason: refusal[1] }) };
+        question = "还没有执行，正在等你审批。请输入 " + (key ? "y、n 或 a" : "y 或 n") + " > ";
       }
-      const reason = /^n\s+(.+)$/i.exec(answer.trim())?.[1];
-      if (reason) return { approved: false, reason };
-      return { approved: /^(y|yes)$/i.test(answer.trim()) };
+      return { approved: false };
     },
   };
 }
