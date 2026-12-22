@@ -3,7 +3,7 @@ import { HISTORIES, buildHistorySession, type HistoryDef } from "./histories";
 import { createVault } from "./redact";
 import { cartStory } from "./story";
 import type { ApprovalResult, StoryContext, StoryFn } from "./storyContext";
-import type { AgentBridge, AgentEvent, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
+import type { AgentBridge, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
 
 const WORKSPACES = ["~/projects/demo-shop", "~/projects/notes-cli", "~/projects/ledger-tools"];
 
@@ -69,7 +69,8 @@ export function createMockBridge(): AgentBridge {
 class MockBridge implements AgentBridge {
   private settings: Settings = {
     baseURL: "https://api.example.com/v1",
-    model: "deepseek-v3",
+    model: "deepseek-flash",
+    thinking: "high",
     hasApiKey: true,
     language: "zh",
     appearance: "system",
@@ -285,6 +286,15 @@ class MockBridge implements AgentBridge {
     this.listeners.set(sessionId, set);
     set.add(listener);
     return () => { set.delete(listener); };
+  }
+
+  async listModels(): Promise<ModelInfo[]> {
+    await delay(80);
+    return [
+      { id: "deepseek-flash", name: "DeepSeek-V4.1-Flash", efforts: ["low", "high", "max"] },
+      { id: "deepseek-v4-pro", name: "DeepSeek-V4-Pro", efforts: ["low", "high", "max"] },
+      { id: "basic-chat", name: "basic-chat", efforts: [] },
+    ];
   }
 
   async getSettings(): Promise<Settings> {

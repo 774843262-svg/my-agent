@@ -30,14 +30,18 @@ export type AgentEvent =
 
 export interface StoredEvent { ts: string; event: AgentEvent }
 export interface SessionSummary { id: string; title: string; workspace: string; updatedAt: string }
+/** 思考强度，off 表示不思考直接回答。 */
+export type Thinking = "off" | "low" | "high" | "max";
+/** efforts 为空表示这个模型不能调思考强度。 */
+export interface ModelInfo { id: string; name: string; efforts: Exclude<Thinking, "off">[] }
 export interface Settings {
-  baseURL: string; model: string; hasApiKey: boolean;
+  baseURL: string; model: string; thinking: Thinking; hasApiKey: boolean;
   language: "zh" | "en"; appearance: "system" | "light" | "dark";
   /** 密钥来自启动环境，而不是在这里保存的。 */
   keyFromEnv?: boolean;
   dataDir?: string;
 }
-export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "language" | "appearance">>;
+export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "language" | "appearance">>;
 
 export interface ReminderItem { id: number; text: string; at: number; repeat?: "daily" | "weekdays" | "weekly" | "monthly" }
 export interface MemoryItem { id: string; scope: "user" | "project"; text: string }
@@ -55,6 +59,8 @@ export interface AgentBridge {
   answerQuestion(sessionId: string, callId: string, answer: string): Promise<void>;
   undo(sessionId: string): Promise<void>;
   subscribe(sessionId: string, listener: (e: StoredEvent) => void): () => void;
+  /** 向模型服务要可用的模型清单。 */
+  listModels(): Promise<ModelInfo[]>;
   getSettings(): Promise<Settings>;
   saveSettings(patch: SettingsPatch): Promise<Settings>;
   saveApiKey(key: string): Promise<void>;

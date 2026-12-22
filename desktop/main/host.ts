@@ -44,7 +44,7 @@ export interface HostOptions {
   client?: LLMClient;
 }
 
-type Host = Omit<AgentBridge, "subscribe" | "getSettings" | "saveSettings" | "saveApiKey" | "pickWorkspace" | "changeDataDir">;
+type Host = Omit<AgentBridge, "subscribe" | "listModels" | "getSettings" | "saveSettings" | "saveApiKey" | "pickWorkspace" | "changeDataDir">;
 
 export function titleFrom(text: string) {
   const units = text.replace(/^\[User undid[^\n]*\n/, "").replace(/\s+/g, " ").trim().match(new RegExp(token.source + "|.", "gu")) ?? [];
@@ -76,7 +76,8 @@ export function createHost({ config, emit, attention, client }: HostOptions) {
   const allowed = new Set<string>();
 
   async function open(root: string, resume?: string): Promise<Live> {
-    const settings = config();
+    // Read again for every turn, so a new model or key applies from the next message on.
+    let settings = config();
     const past = resume ? history(readSession(settings.dataDir, resume), readMasks(settings.dataDir, resume)) : undefined;
     const events = past?.events ?? [];
     let id = resume ?? "";
@@ -92,7 +93,8 @@ export function createHost({ config, emit, attention, client }: HostOptions) {
     const before = events.length;
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
-      client: client ?? { chat: request => createOpenAICompatClient(config()).chat(request) },
+      client: client ?? { chat: request => createOpenAICompatClient(settings).chat(request) },
+      model: () => settings.model,
       onAudit(event) {
         if ("type" in event) push(fromMask({ ts: new Date().toISOString(), ...event }, turnId()));
       },
@@ -181,6 +183,8 @@ export function createHost({ config, emit, attention, client }: HostOptions) {
       async send(text, controller) {
         session.controller = controller;
         begun = false;
+        settings = config();
+        agent.thinking = settings.thinking;
         const edits: Edit[] = [];
         try {
           const outcome = await runTurn(agent, text, { workspaceRoot: root, fileState, signal: controller.signal, edits });

@@ -25,6 +25,10 @@ const steps = [
 const bodies = [];
 const keys = new Set();
 const model = createServer(async (request, response) => {
+  if (request.url === "/models") {
+    response.end(JSON.stringify({ data: [{ id: "fake", name: "Fake 1", effort: { supported_levels: ["low", "high", "max"] } }, { id: "fake-2" }] }));
+    return;
+  }
   let body = "";
   for await (const chunk of request) body += chunk;
   bodies.push(body);
@@ -67,7 +71,7 @@ try {
   await shot("e2e-empty");
 
   // 页面拿不到 Node，也出不去。
-  assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.myAgent).length]), ["undefined", "undefined", 17]);
+  assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.myAgent).length]), ["undefined", "undefined", 18]);
   assert.equal(await page.evaluate(() => fetch("https://example.com").then(() => "通", () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => fetch("app://my-agent/..%2fmain.js").then((r) => r.status, () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => String(window.open("https://example.com"))), "null");
@@ -101,12 +105,23 @@ try {
   await page.getByText("已撤销 a.txt").waitFor();
   assert.equal(readFileSync(join(project, "a.txt"), "utf8"), `联系人 ${PHONE}\n数量 1\n`);
 
+  // 模型在输入框里就地换，下一条消息生效，系统提示里的名字也跟着变。
+  const first = JSON.parse(bodies[0]);
+  assert.deepEqual([first.model, first.thinking.type, first.reasoning_effort], ["fake", "disabled", undefined]);
+  await button(page, "模型：Fake 1").click();
+  await page.getByRole("slider", { name: "思考强度" }).press("End");
+  await shot("e2e-model");
+  await button(page, "fake-2").click();
+  await button(page, "模型：fake-2").waitFor();
   await box().fill("一小时后提醒我交周报");
   await box().press("Enter");
   await page.getByText("需要你批准：设置提醒").waitFor();
   await shot("e2e-reminder");
   await button(page, "允许这一次").click();
   await page.getByText("提醒设好了").waitFor();
+  const last = JSON.parse(bodies.at(-1));
+  assert.deepEqual([last.model, last.thinking.type, last.reasoning_effort], ["fake-2", "enabled", "max"]);
+  assert.ok(last.messages[0].content.includes('"fake-2"') && !last.messages[0].content.includes('"fake"'));
   await button(page, "提醒和记忆").click();
   await page.locator(".note", { hasText: "交周报" }).waitFor();
   await shot("e2e-notebook");

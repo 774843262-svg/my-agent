@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { assemble, bytes } from "./sse.ts";
 import { parseResponse } from "./response.ts";
+import type { Effort } from "./models.ts";
 import { LLMError } from "./types.ts";
 import type { ChatResponse, LLMClient, LLMErrorCode } from "./types.ts";
 
@@ -13,6 +14,8 @@ export interface OpenAICompatOptions {
   maxRetries?: number;
   /** DeepSeek turns thinking on by default; with tools it then requires reasoning_content to be sent back. */
   thinking?: "enabled" | "disabled";
+  /** Only sent while thinking is on. */
+  effort?: Effort | undefined;
   fetch?: typeof globalThis.fetch;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   random?: () => number;
@@ -53,7 +56,7 @@ function aborted(): LLMError {
 
 export function createOpenAICompatClient(opts: OpenAICompatOptions): LLMClient {
   const {
-    baseURL, apiKey, model, timeoutMs = 120_000, maxRetries = 3, thinking,
+    baseURL, apiKey, model, timeoutMs = 120_000, maxRetries = 3, thinking, effort,
     fetch = globalThis.fetch, random = Math.random,
     sleep = (ms, signal) => delay(ms, undefined, { signal }),
   } = opts;
@@ -65,6 +68,7 @@ export function createOpenAICompatClient(opts: OpenAICompatOptions): LLMClient {
       const body = JSON.stringify({
         model, messages, stream: true, stream_options: { include_usage: true }, tool_choice: toolChoice,
         ...(mode ? { thinking: { type: mode } } : {}),
+        ...(mode === "enabled" && effort ? { reasoning_effort: effort } : {}),
         ...(tools?.length ? { tools } : {}),
       });
 

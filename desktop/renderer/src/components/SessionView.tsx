@@ -1,5 +1,5 @@
 import { ArrowDown, Undo2 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentBridge, SessionSummary } from "../bridge/types";
 import { useSession } from "../hooks/useSession";
 import { useI18n } from "../i18n/I18nContext";
@@ -14,7 +14,7 @@ import { QuestionPanel } from "./QuestionPanel";
 interface SessionViewProps {
   bridge: AgentBridge;
   session: SessionSummary;
-  model: string;
+  model: ReactNode;
   view: "chat" | "privacy";
   draft: string;
   onDraft(text: string): void;
@@ -22,12 +22,11 @@ interface SessionViewProps {
   takeFirst(id: string): string | undefined;
   onChange(): void;
   onNewSession(): void;
-  onSettings(): void;
 }
 
-export function SessionView({ bridge, session, model, view, draft, onDraft, takeFirst, onChange, onNewSession, onSettings }: SessionViewProps) {
+export function SessionView({ bridge, session, model, view, draft, onDraft, takeFirst, onChange, onNewSession }: SessionViewProps) {
   const { t, lang } = useI18n();
-  const { id, workspace } = session;
+  const { id } = session;
   const { events, status, reload } = useSession(bridge, id, lang, onChange);
   const [sendError, setSendError] = useState<string>();
   const [atEnd, setAtEnd] = useState(true);
@@ -150,9 +149,7 @@ export function SessionView({ bridge, session, model, view, draft, onDraft, take
             onSend={submit}
             onStop={() => { void bridge.cancel(id); }}
             running={running}
-            workspace={workspace}
             model={model}
-            onModel={onSettings}
           />
         </div>
       </div>

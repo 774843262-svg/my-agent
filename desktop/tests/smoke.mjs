@@ -5,6 +5,28 @@ const box = (page) => page.getByRole("textbox", { name: "输入消息" });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 
 const cases = {
+  async "模型菜单就地打开，选中打勾，Esc 和点别处能收起"(page) {
+    const menu = page.getByRole("dialog", { name: "模型和思考强度" });
+    await button(page, "模型：DeepSeek-V4.1-Flash").click();
+    await menu.waitFor();
+    assert.equal(await button(page, "DeepSeek-V4.1-Flash").getAttribute("aria-pressed"), "true");
+    const [a, b] = [await menu.boundingBox(), await button(page, "模型：DeepSeek-V4.1-Flash").boundingBox()];
+    assert.ok(a.y + a.height <= b.y && a.x >= 0 && a.y >= 0 && Math.abs(a.x + a.width - b.x - b.width) < 2, "菜单没有贴着按钮");
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    await button(page, "模型：DeepSeek-V4.1-Flash").click();
+    await page.getByRole("heading", { level: 1 }).click();
+    await menu.waitFor({ state: "hidden" });
+    await button(page, "模型：DeepSeek-V4.1-Flash").click();
+    await page.getByRole("slider", { name: "思考强度" }).press("Home");
+    await menu.getByText("关", { exact: true }).waitFor();
+    await button(page, "basic-chat").click();
+    await button(page, "模型：basic-chat").click();
+    await menu.waitFor();
+    assert.equal(await page.getByRole("slider").count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "设置" }).count(), 0);
+  },
+
   async "审批前停下，焦点在标题上，回车不会误批"(page) {
     await send(page, TASK);
     await box(page).pressSequentially("正在打的字");
@@ -126,7 +148,7 @@ const cases = {
     await page.getByText("读取 16 个文件，搜索 14 次").click();
     await page.waitForTimeout(300);
     assert.equal(await page.locator(".tool__nested .tool").count(), 30);
-    assert.equal(await page.getByRole("button", { name: "新建任务" }).count(), 2);
+    assert.equal(await page.getByRole("button", { name: "新建任务", exact: true }).count(), 2);
   },
 
   async "密钥不回显，两种语言都没有横向滚动"(page) {

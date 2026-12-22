@@ -2,6 +2,7 @@ import { LoaderCircle, Undo2 } from "lucide-react";
 import { memo } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import type { Item, Turn } from "../lib/timeline";
+import { CopyButton } from "./CodeBlock";
 import { Markdown } from "./Markdown";
 import { Notice, OutcomeNotice, type OutcomeActions } from "./Notice";
 import { RichText, Template } from "./Text";
@@ -46,6 +47,10 @@ function TimelineItem({ item, actions }: { item: Item; actions?: OutcomeActions 
   }
 }
 
+function CopyReply({ item }: { item?: Item }) {
+  return item?.kind === "reply" && <div className="msg__actions"><CopyButton text={item.content} /></div>;
+}
+
 interface ConversationProps { turns: Turn[]; thinking: boolean; actions?: OutcomeActions }
 
 export function Conversation({ turns, thinking, actions }: ConversationProps) {
@@ -58,6 +63,7 @@ export function Conversation({ turns, thinking, actions }: ConversationProps) {
             // 只有最后一轮的提示带按钮，旧的只留记录。
             <TimelineItem key={item.key} item={item} actions={index === turns.length - 1 ? actions : undefined} />
           ))}
+          {(index < turns.length - 1 || actions) && <CopyReply item={turn.items.at(-1)} />}
           {thinking && index === turns.length - 1 && (
             <div className="thinking"><LoaderCircle size={14} className="spin" aria-hidden />{t("thinking")}</div>
           )}

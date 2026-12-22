@@ -10,6 +10,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.msg__actions { margin: -8px 0 0 -8px; }
 
 .md { display: grid; gap: 10px; }
 .md h1 { font-size: 16px; font-weight: 600; }
@@ -35,17 +36,16 @@
 .md__url { margin-left: 6px; font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); word-break: break-all; }
 .md hr { border: none; border-top: 1px solid var(--border); }
 
-.codeblock { overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-raised); }
+.codeblock { overflow: hidden; border-radius: 16px; background: var(--bg-user); }
 .codeblock__bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 6px 4px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: 8px 8px 0 16px;
 }
 .codeblock__lang { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
-.codeblock__pre { padding: 10px 12px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
+.codeblock__pre { padding: 6px 16px 14px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
 
 /* 工具调用：默认一行，连续的只读调用排成一组 */
 .toolgroup { display: grid; gap: 1px; margin: 0 -6px; }

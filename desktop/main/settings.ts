@@ -4,10 +4,12 @@ import { z } from "zod";
 import { loadConfig } from "../../src/config.ts";
 import type { AgentConfig } from "../../src/config.ts";
 import { atomicWrite } from "../../src/fs/atomic-write.ts";
+import { efforts } from "../../src/llm/models.ts";
 import type { Settings, SettingsPatch } from "../renderer/src/bridge/types.ts";
 
 export const patchSchema = z.strictObject({
   baseURL: z.url({ protocol: /^https?$/ }).max(500), model: z.string().trim().min(1).max(200),
+  thinking: z.enum(["off", ...efforts]),
   language: z.enum(["zh", "en"]), appearance: z.enum(["system", "light", "dark"]),
 }).partial();
 const fileSchema = patchSchema.extend({ dataDir: z.string().optional() });
@@ -37,21 +39,23 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
   const currentKey = () => key ?? env.MY_AGENT_API_KEY?.trim();
   /** Works without a key, so old sessions can be read before one is set. Requests then fail with a clear message. */
   function config(): AgentConfig {
-    return loadConfig({
+    const base = loadConfig({
       ...env, MY_AGENT_API_KEY: currentKey() || "unset",
       ...(saved.baseURL && { MY_AGENT_BASE_URL: saved.baseURL }),
       ...(saved.model && { MY_AGENT_MODEL: saved.model }),
       ...(saved.dataDir && { MY_AGENT_DATA_DIR: saved.dataDir }),
     });
+    if (!saved.thinking) return base;
+    return saved.thinking === "off" ? { ...base, thinking: "disabled" } : { ...base, thinking: "enabled", effort: saved.thinking };
   }
   return {
     config,
     hasKey: () => !!currentKey(),
     get(): Settings {
-      const { baseURL, model, dataDir } = config();
+      const { baseURL, model, dataDir, thinking, effort = "high" } = config();
       const fromEnv = !key && !!env.MY_AGENT_API_KEY?.trim();
       return {
-        baseURL, model, dataDir, hasApiKey: !!currentKey(), keyFromEnv: fromEnv,
+        baseURL, model, dataDir, thinking: thinking === "enabled" ? effort : "off", hasApiKey: !!currentKey(), keyFromEnv: fromEnv,
         language: saved.language ?? "zh", appearance: saved.appearance ?? "system",
       };
     },

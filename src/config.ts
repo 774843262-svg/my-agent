@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { Effort } from "./llm/models.ts";
 
 // Model IDs per https://api-docs.deepseek.com/quick_start/pricing (checked 2026-12-15).
 export const DEFAULT_MODEL = "deepseek-flash";
@@ -10,6 +11,8 @@ export interface AgentConfig {
   model: string;
   contextTokens: number;
   thinking: "enabled" | "disabled";
+  /** Left out, the service picks its own default. */
+  effort?: Effort;
   dataDir: string;
 }
 

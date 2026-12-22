@@ -19,6 +19,7 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   resolveApproval: z.tuple([id, call, z.boolean(), z.string().max(2000).optional(), z.boolean().optional()]),
   answerQuestion: z.tuple([id, call, z.string().max(20_000)]),
   undo: z.tuple([id]),
+  listModels: z.tuple([]),
   getSettings: z.tuple([]),
   saveSettings: z.tuple([patchSchema]),
   saveApiKey: z.tuple([z.string().min(1).max(1000)]),

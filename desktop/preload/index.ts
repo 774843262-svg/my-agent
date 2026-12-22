@@ -5,7 +5,7 @@ import type { Reply } from "../main/ipc.ts";
 // Kept as a plain list: the preload script must not pull in the validation code.
 const methods = [
   "listSessions", "loadSession", "createSession", "pickWorkspace", "send", "cancel", "resolveApproval", "answerQuestion",
-  "undo", "getSettings", "saveSettings", "saveApiKey", "changeDataDir", "getNotebook", "cancelReminder", "forget",
+  "undo", "listModels", "getSettings", "saveSettings", "saveApiKey", "changeDataDir", "getNotebook", "cancelReminder", "forget",
 ] as const satisfies (keyof AgentBridge)[];
 
 const bridge: Record<string, unknown> = {

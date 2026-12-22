@@ -1,5 +1,5 @@
-import { ArrowUp, ChevronDown, Folder, Laptop, ShieldAlert, Square } from "lucide-react";
-import type { KeyboardEvent, Ref } from "react";
+import { ArrowUp, Folder, ShieldAlert, Square } from "lucide-react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import { baseName, shortPath } from "../lib/format";
 
@@ -10,14 +10,14 @@ interface ComposerProps {
   onSend(): void;
   onStop?(): void;
   running?: boolean;
-  workspace: string | null;
-  model: string;
-  onModel(): void;
-  /** 首页的输入框高一些，还能换文件夹；会话开始后文件夹就固定了。 */
+  workspace?: string | null;
+  /** 模型按钮和它的菜单。 */
+  model: ReactNode;
+  /** 首页的输入框高一些，还能选文件夹；会话开始后文件夹就固定了。 */
   onPick?(): void;
 }
 
-export function Composer({ ref, value, onChange, onSend, onStop, running, workspace, model, onModel, onPick }: ComposerProps) {
+export function Composer({ ref, value, onChange, onSend, onStop, running, workspace, model, onPick }: ComposerProps) {
   const { t } = useI18n();
   const ready = value.trim().length > 0;
 
@@ -27,9 +27,6 @@ export function Composer({ ref, value, onChange, onSend, onStop, running, worksp
     event.preventDefault();
     if (!running && ready) onSend();
   };
-
-  const place = <><Folder size={15} aria-hidden /><span>{workspace ? baseName(workspace) : t("emptyPickWorkspace")}</span></>;
-  const title = workspace ? shortPath(workspace) : undefined;
 
   return (
     <form className={onPick ? "composer composer--home" : "composer"} onSubmit={(event) => { event.preventDefault(); if (!running && ready) onSend(); }}>
@@ -45,19 +42,17 @@ export function Composer({ ref, value, onChange, onSend, onStop, running, worksp
           onKeyDown={onKeyDown}
         />
         <div className="composer__foot">
+          {onPick && (
+            <button type="button" className="composer__pick" title={workspace ? shortPath(workspace) : undefined} onClick={onPick}>
+              <Folder size={15} aria-hidden /><span>{workspace ? baseName(workspace) : t("emptyPickWorkspace")}</span>
+            </button>
+          )}
           <span className="composer__rule" title={t("composerRuleTip")}><ShieldAlert size={15} aria-hidden />{t("composerRule")}</span>
-          <button type="button" className="composer__model" title={t("composerModelTip")} onClick={onModel}><span>{model}</span><ChevronDown size={14} aria-hidden /></button>
+          {model}
           {running
             ? <button type="button" className="composer__send" aria-label={t("composerStop")} title={t("composerStop")} onClick={onStop}><Square size={11} fill="currentColor" aria-hidden /></button>
-            : <button type="submit" className="composer__send" aria-label={t("composerSend")} title={t("composerSend")} disabled={!ready}><ArrowUp size={17} aria-hidden /></button>}
+            : <button type="submit" className="composer__send" aria-label={t("composerSend")} title={t("composerHint")} disabled={!ready}><ArrowUp size={17} aria-hidden /></button>}
         </div>
-      </div>
-      <div className="composer__tray">
-        {onPick
-          ? <button type="button" className="composer__place" title={title} onClick={onPick}>{place}</button>
-          : <span className="composer__place" title={title}>{place}</span>}
-        <span className="composer__place"><Laptop size={15} aria-hidden /><span>{t("composerLocal")}</span></span>
-        <span className="composer__hint">{t("composerHint")}</span>
       </div>
     </form>
   );

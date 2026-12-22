@@ -14,11 +14,14 @@ async function tour(open, theme, options = {}, english = false) {
   if (english) {
     await page.getByRole("button", { name: "设置" }).click();
     await page.getByRole("radio", { name: "English" }).click({ force: true });
-    await page.getByRole("button", { name: "New task" }).click();
+    await page.getByRole("button", { name: "New task", exact: true }).click();
   }
   const allow = page.getByRole("button", { name: /允许这一次|Allow once/ });
 
   if (!english) await shot("empty");
+  await page.locator(".modelbtn").click();
+  await shot("model");
+  await page.keyboard.press("Escape");
   await send(page, english ? "The save-50-over-300 coupon does nothing at exactly 300. Please fix it. Call me at 13800138000." : TASK);
   await approval(page).waitFor();
   await shot("approval-command");

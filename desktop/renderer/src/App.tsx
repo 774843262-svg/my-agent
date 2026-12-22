@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import type { AgentBridge, SessionSummary, Settings } from "./bridge/types";
 import { Composer } from "./components/Composer";
 import { Home } from "./components/Home";
+import { ModelMenu } from "./components/ModelMenu";
 import { Notice } from "./components/Notice";
 import { NotebookPage } from "./components/NotebookPage";
 import { PrivacyPage } from "./components/PrivacyPage";
@@ -105,7 +106,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   }, []);
 
   const inSession = view === "chat" || view === "privacy" ? current : undefined;
-  const openSettings = () => setView("settings");
+  const model = <ModelMenu bridge={bridge} settings={settings} onSettings={onSettings} onManage={() => setView("settings")} />;
 
   return (
     <div className="app">
@@ -114,9 +115,9 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
           sessions={sessions}
           currentId={currentId}
           view={view}
-          model={settings.model}
           onHide={() => setSidebarOpen(false)}
           onNew={openNew}
+          onNewIn={(path) => { setPicked(path); openNew(); }}
           onOpen={(id) => { setCurrentId(id); setView("chat"); }}
           onView={setView}
         />
@@ -125,9 +126,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
         <TitleBar
           title={inSession && (inSession.title || t("untitled"))}
           sidebarOpen={sidebarOpen}
-          privacyOpen={view === "privacy"}
           onSidebar={() => setSidebarOpen(true)}
-          onPrivacy={() => setView(view === "privacy" ? "chat" : "privacy")}
         />
         {view === "settings" ? <SettingsPage bridge={bridge} settings={settings} onSaved={onSettings} />
           : view === "notebook" ? <NotebookPage bridge={bridge} workspace={current?.workspace ?? workspace} />
@@ -136,17 +135,16 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               key={current.id}
               bridge={bridge}
               session={current}
-              model={settings.model}
+              model={model}
               view={view}
               draft={drafts[current.id] ?? ""}
               onDraft={(text) => setDraft(current.id, text)}
               takeFirst={takeFirst}
               onChange={refresh}
               onNewSession={openNew}
-              onSettings={openSettings}
             />
           ) : view === "privacy" ? <PrivacyPage events={null} /> : (
-            <Home onExample={(text) => { setDraft("", text); composer.current?.focus(); }}>
+            <Home>
               {startError !== undefined && <Notice bad title={t("startFailed")} detail={startError} />}
               <Composer
                 ref={composer}
@@ -154,8 +152,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
                 onChange={(text) => setDraft("", text)}
                 onSend={() => { void start(); }}
                 workspace={workspace}
-                model={settings.model}
-                onModel={openSettings}
+                model={model}
                 onPick={() => { void pick(); }}
               />
             </Home>

@@ -37,6 +37,8 @@ export interface OpenOptions {
   resume?: string | undefined;
   reminders: ReminderStore;
   client?: LLMClient;
+  /** The model in use now, when it can change after opening. */
+  model?: () => string;
   /** Sees every audit event after it has been written. */
   onAudit?: Audit;
 }
@@ -51,7 +53,7 @@ export interface OpenedAgent {
 }
 
 /** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
-export async function openAgent({ config, root, resume, reminders, client, onAudit }: OpenOptions): Promise<OpenedAgent> {
+export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, onAudit }: OpenOptions): Promise<OpenedAgent> {
   // Problems in the MCP file should not leave an empty session behind.
   const external = mcpConfig(config.dataDir, root);
   const store = openSession(config.dataDir, root, config.model, resume);
@@ -68,7 +70,7 @@ export async function openAgent({ config, root, resume, reminders, client, onAud
   function system() {
     let next: Message[];
     try {
-      next = [systemPrompt(root, config.model), memoryMessage(memory), ...notes];
+      next = [systemPrompt(root, model()), memoryMessage(memory), ...notes];
     } catch (error) {
       // Keep the session going with what was loaded, for example when the data drive is unplugged.
       if (current.length) return current;

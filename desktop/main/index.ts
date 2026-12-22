@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, No
 import type { IpcMainInvokeEvent } from "electron";
 import { sanitize } from "../../src/cli/sanitize.ts";
 import { token } from "../../src/redact/vault.ts";
+import { listModels } from "../../src/llm/models.ts";
 import { reminderStore } from "../../src/reminders/store.ts";
 import { startReminders } from "../../src/reminders/scheduler.ts";
 import type { AgentBridge, SettingsPatch } from "../renderer/src/bridge/types.ts";
@@ -121,6 +122,10 @@ function start() {
     async pickWorkspace() {
       const { filePaths: [path] } = await dialog.showOpenDialog(window!, { properties: ["openDirectory", "createDirectory"], message: "选择 agent 可以读写的项目文件夹" });
       return path ? host.allow(path) : null;
+    },
+    async listModels() {
+      if (!settings.hasKey()) throw new Error("还没有填写 API 密钥，请到“设置”里填写。");
+      return listModels(settings.config());
     },
     async getSettings() {
       return settings.get();
