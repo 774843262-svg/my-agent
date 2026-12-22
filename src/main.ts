@@ -11,6 +11,8 @@ import { systemPrompt } from "./agent/system-prompt.ts";
 import { repl } from "./cli/repl.ts";
 import { sanitize } from "./cli/sanitize.ts";
 import { loadConfig } from "./config.ts";
+import { memoryMessage } from "./memory/prompt.ts";
+import { memoryStore } from "./memory/store.ts";
 import { pipeline } from "./hooks/pipeline.ts";
 import { createOpenAICompatClient } from "./llm/openai-compat.ts";
 import { childEnv } from "./security/env-allowlist.ts";
@@ -18,7 +20,9 @@ import { openSession } from "./session/jsonl-store.ts";
 import { systemNotice } from "./reminders/notify.ts";
 import { reminderStore } from "./reminders/store.ts";
 import { coreTools, registry } from "./tools/registry.ts";
+import { memoryTools } from "./tools/memory.ts";
 import { reminderTools } from "./tools/reminders.ts";
+import type { Message } from "./llm/types.ts";
 
 export const VERSION = "0.1.0";
 
@@ -52,16 +56,31 @@ async function main() {
   const notes = projectNotes(root, hooks);
   if (notes.length) console.log("已读取 AGENTS.md");
   const reminders = reminderStore(config.dataDir);
-  const system = () => systemPrompt(root, config.model);
+  const memory = memoryStore(config.dataDir, root);
+  const count = memory.all().length;
+  if (count) console.log("已读取长期记忆 " + count + " 条，输入 /memory 查看");
+  let current: Message[] = [];
+  function system() {
+    let next: Message[];
+    try {
+      next = [systemPrompt(root, config.model), memoryMessage(memory), ...notes];
+    } catch (error) {
+      // Keep the session going with what was loaded, for example when the data drive is unplugged.
+      if (current.length) return current;
+      throw error;
+    }
+    if (next.some((m, i) => m.content !== current[i]?.content)) current = next;
+    return current;
+  }
   await repl({
-    client: createOpenAICompatClient(config), registry: registry([...coreTools, ...reminderTools(reminders)]), hooks, contextTokens: config.contextTokens, thinking: config.thinking,
-    store, system, history: [system(), ...notes, ...store.history],
-  }, root, { store: reminders, notify: systemNotice });
+    client: createOpenAICompatClient(config), registry: registry([...coreTools, ...reminderTools(reminders), ...memoryTools(memory)]), hooks, contextTokens: config.contextTokens, thinking: config.thinking,
+    store, system, history: store.history,
+  }, root, { store: reminders, notify: systemNotice }, memory);
 }
 
 if (import.meta.main) {
   main().catch((error: unknown) => {
-    console.error(error instanceof Error && /^(请指定独立|请设置环境|搜索组件|会话|审计)/.test(error.message) ? error.message : "启动或运行失败，请检查参数和数据目录权限");
+    console.error(error instanceof Error && /^(请指定独立|请设置环境|搜索组件|会话|审计|记忆)/.test(error.message) ? error.message : "启动或运行失败，请检查参数和数据目录权限");
     process.exitCode = 1;
   });
 }

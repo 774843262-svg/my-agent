@@ -32,6 +32,10 @@ Session logs append pruning and summary events. Compression reduces future reque
 
 Ask for a reminder in plain words, for example "remind me every weekday at 9". Each one needs approval and can repeat daily, on weekdays, weekly or monthly. It appears in the terminal and as a macOS notification. Use `/reminders` to list them. They fire only while the agent is running, and missed ones appear at the next start. `reminders.json` in the data directory holds the real text, because placeholders do not survive a restart. The model only sees placeholders, and secrets are refused.
 
+## Memory
+
+The agent can save lasting facts with your approval, either about you (all projects) or about the current project. They load at the start of every session. `/memory` lists them with the file paths, and `/forget u1` deletes one. The files are plain Markdown in the data directory, so you can edit them. Like reminders, they hold real values locally while the model sees placeholders, and secrets are refused.
+
 ## Security
 
 The agent masks recognized phone numbers, identity numbers, payment cards, email addresses and credentials before sending messages and recording turns. The reversible mapping lives only in memory. Replies show labels such as `〔手机号 1〕`. After a restart, read the file again to get fresh placeholders. Existing session files are not retroactively scrubbed. Keep `MY_AGENT_DATA_DIR` outside the workspace. Session headers include the workspace and model.

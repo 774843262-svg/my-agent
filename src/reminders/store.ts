@@ -1,7 +1,8 @@
-import { chmodSync, lstatSync, mkdirSync, readFileSync, rmdirSync, statSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { atomicWrite } from "../fs/atomic-write.ts";
+import { withLock } from "../fs/lock.ts";
 import { nextOccurrence, repeats } from "./schedule.ts";
 import type { Reminder, Repeat } from "./schedule.ts";
 
@@ -20,7 +21,6 @@ export const MAX_REMINDERS = 200;
 /** Reminders are the user's own data and stay on this machine, so they hold real values, not placeholders. */
 export function reminderStore(dataDir: string) {
   const path = join(dataDir, "reminders.json");
-  const lock = path + ".lock";
 
   function read(): State {
     let text: string;
@@ -39,39 +39,17 @@ export function reminderStore(dataDir: string) {
     }
   }
 
-  // Several agents may run at once. mkdir is atomic on every file system, including exFAT.
+  // Several agents may run at once.
   function update<T>(change: (state: State) => T): T {
-    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-    for (let attempt = 0; ; attempt++) {
-      try {
-        mkdirSync(lock);
-        break;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST" || attempt >= 100) throw error;
-        try {
-          if (Date.now() - statSync(lock).mtimeMs > 10_000) rmdirSync(lock);
-        } catch {
-          // Another process released it first.
-        }
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-      }
-    }
-    try {
+    return withLock(path, () => {
       const state = read();
       const before = JSON.stringify(state);
       const result = change(state);
       if (JSON.stringify(state) !== before) {
         atomicWrite(path, Buffer.from(JSON.stringify(state, null, 2) + "\n"), 0o600, () => {});
-        try {
-          chmodSync(path, 0o600);
-        } catch {
-          // exFAT has no permissions.
-        }
       }
       return result;
-    } finally {
-      rmdirSync(lock);
-    }
+    });
   }
 
   return {

@@ -7,6 +7,9 @@ import type { Kind } from "./detect.ts";
 import { createVault, Refusal, token } from "./vault.ts";
 import type { Counts } from "./vault.ts";
 
+// Tools whose text stays in the user's own data directory and so keeps real values.
+const local = new Set(["set_reminder", "remember"]);
+
 export class AuditFailure extends Error {}
 
 export function redaction(root: string, audit: Audit) {
@@ -80,12 +83,12 @@ export function redaction(root: string, audit: Audit) {
         try {
           const search = name === "search" && field === "pattern";
           if (!search && !(name === "edit_file" && ["old_string","new_string"].includes(field))
-            && !(name === "set_reminder" && field === "text")) {
+            && !(local.has(name) && field === "text")) {
             throw new Refusal("Placeholders are prohibited in shell commands, paths and globs.");
           }
           args[field] = vault.restore(text, (value, type) => {
             if (search) return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            if (type === "api_key" && name === "set_reminder") throw new Refusal("Secrets cannot be stored in reminders.");
+            if (type === "api_key" && local.has(name)) throw new Refusal("Secrets cannot be stored in reminders or memory.");
             if (type === "api_key") {
               try {
                 file ??= snapshot(guardedPath(root, String(args.path), true)).text;

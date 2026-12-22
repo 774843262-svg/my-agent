@@ -11,10 +11,11 @@ import type { Kind } from "../redact/detect.ts";
 import { formatLocal } from "../reminders/schedule.ts";
 import { startReminders } from "../reminders/scheduler.ts";
 import type { Notice } from "../reminders/scheduler.ts";
+import type { MemoryStore } from "../memory/store.ts";
 import type { ReminderStore } from "../reminders/store.ts";
 import { repeatNames } from "../tools/reminders.ts";
 
-const help = "/help 帮助，/undo 撤销，/reminders 查看提醒，/compact 压缩，/think on|off 思考模式，/exit 退出。执行时按 Esc 或 Ctrl+C 取消，连按两次 Ctrl+C 退出。";
+const help = "/help 帮助，/undo 撤销，/reminders 查看提醒，/memory 查看记忆，/forget 编号 删除记忆，/compact 压缩，/think on|off 思考模式，/exit 退出。执行时按 Esc 或 Ctrl+C 取消，连按两次 Ctrl+C 退出。";
 
 function show(text: string) {
   console.log(display(text));
@@ -46,7 +47,7 @@ function summary(result: Outcome, agent: Agent, edits: Edit[]) {
 }
 
 export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRoot: string,
-  reminders?: { store: ReminderStore; notify(notice: Notice): void }) {
+  reminders?: { store: ReminderStore; notify(notice: Notice): void }, memory?: MemoryStore) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const lines = process.stdin.isTTY ? undefined : rl[Symbol.asyncIterator]();
   const fileState = new Map<string, string>();
@@ -149,6 +150,20 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
         continue;
       }
       const command = line.trim();
+      const forget = /^\/forget ([up]\d+)$/.exec(command)?.[1];
+      if (memory && (command === "/memory" || forget)) {
+        try {
+          if (forget) show(memory.remove(forget) ? "已忘记 " + forget : "没有这条记忆");
+          else {
+            const items = memory.all();
+            show(items.map(m => `[${m.id}] ${m.text}`).join("\n") || "还没有记忆");
+            show("可直接修改：\n" + memory.paths.user + "\n" + memory.paths.project);
+          }
+        } catch (error) {
+          show("记忆不可用：" + (error as Error).message);
+        }
+        continue;
+      }
       if (command === "/reminders") {
         try {
           const items = reminders?.store.list() ?? [];

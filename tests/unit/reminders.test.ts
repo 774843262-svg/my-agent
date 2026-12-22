@@ -145,7 +145,7 @@ it("refreshes the date in the first message at each turn", async () => {
   let today = "Date: Monday";
   const agent: Agent = {
     hooks: pipeline(ctx.workspaceRoot), store: { append() {} }, history: [{ role: "system", content: today }],
-    system: () => ({ role: "system", content: today }), registry: registry([]),
+    system: () => [{ role: "system", content: today }], registry: registry([]),
     approver: { async approve() { return { approved: false }; } }, events: { reply() {}, tool() {}, length() {} },
     client: { async chat({ messages }) { return { message: { role: "assistant", content: messages[0]!.content }, finishReason: "stop" }; } },
   };
