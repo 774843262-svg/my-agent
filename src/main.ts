@@ -45,7 +45,7 @@ async function main() {
   console.log(sanitize(["会话：" + store.id, "模型：" + config.model, "工作区：" + root].join("\n")));
   await repl({
     client: createOpenAICompatClient(config), registry: registry(), hooks: pipeline(root),
-    store, history: [systemPrompt(root), ...store.history],
+    store, history: [systemPrompt(root, config.model), ...store.history],
   }, root);
 }
 

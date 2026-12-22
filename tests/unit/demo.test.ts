@@ -14,7 +14,7 @@ it("runs the four tools against a disposable demo and replays the transcript", a
   cpSync("tests/fixtures/demo-repo", root, { recursive: true });
   const data = temp().workspaceRoot;
   const store = openSession(data, root, "scripted");
-  const history: Message[] = [systemPrompt(root)];
+  const history: Message[] = [systemPrompt(root, "test-model")];
   const approved: string[] = [];
   function call(name: string, args: object): ToolCall {
     return { id: name, type: "function", function: { name, arguments: JSON.stringify(args) } };
