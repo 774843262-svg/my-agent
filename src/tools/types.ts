@@ -32,6 +32,7 @@ export interface Tool<A extends Args = Args> {
   risk: "read" | "write" | "exec";
   schema: z.ZodType<A>;
   check?(args: A, ctx: ToolContext): ToolResult | undefined | Promise<ToolResult | undefined>;
+  preview?(args: A): string;
   execute(args: A, ctx: ToolContext): Promise<ToolResult>;
 }
 

@@ -28,6 +28,10 @@ Replies stream over SSE with a JSON fallback. The client waits up to 120 seconds
 
 Session logs append pruning and summary events. Compression reduces future requests but leaves earlier records on disk. Context percentages use provider usage when available and estimates for new messages. Very small budgets, large project notes or a failed summary can still exceed a provider limit.
 
+## Reminders
+
+Ask for a reminder in plain words, for example "remind me every weekday at 9". Each one needs approval and can repeat daily, on weekdays, weekly or monthly. It appears in the terminal and as a macOS notification. Use `/reminders` to list them. They fire only while the agent is running, and missed ones appear at the next start. `reminders.json` in the data directory holds the real text, because placeholders do not survive a restart. The model only sees placeholders, and secrets are refused.
+
 ## Security
 
 The agent masks recognized phone numbers, identity numbers, payment cards, email addresses and credentials before sending messages and recording turns. The reversible mapping lives only in memory. Replies show labels such as `〔手机号 1〕`. After a restart, read the file again to get fresh placeholders. Existing session files are not retroactively scrubbed. Keep `MY_AGENT_DATA_DIR` outside the workspace. Session headers include the workspace and model.

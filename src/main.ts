@@ -15,7 +15,10 @@ import { pipeline } from "./hooks/pipeline.ts";
 import { createOpenAICompatClient } from "./llm/openai-compat.ts";
 import { childEnv } from "./security/env-allowlist.ts";
 import { openSession } from "./session/jsonl-store.ts";
-import { registry } from "./tools/registry.ts";
+import { systemNotice } from "./reminders/notify.ts";
+import { reminderStore } from "./reminders/store.ts";
+import { coreTools, registry } from "./tools/registry.ts";
+import { reminderTools } from "./tools/reminders.ts";
 
 export const VERSION = "0.1.0";
 
@@ -48,10 +51,12 @@ async function main() {
   const hooks = pipeline(root, auditLog(config.dataDir, store.id));
   const notes = projectNotes(root, hooks);
   if (notes.length) console.log("已读取 AGENTS.md");
+  const reminders = reminderStore(config.dataDir);
+  const system = () => systemPrompt(root, config.model);
   await repl({
-    client: createOpenAICompatClient(config), registry: registry(), hooks, contextTokens: config.contextTokens, thinking: config.thinking,
-    store, history: [systemPrompt(root, config.model), ...notes, ...store.history],
-  }, root);
+    client: createOpenAICompatClient(config), registry: registry([...coreTools, ...reminderTools(reminders)]), hooks, contextTokens: config.contextTokens, thinking: config.thinking,
+    store, system, history: [system(), ...notes, ...store.history],
+  }, root, { store: reminders, notify: systemNotice });
 }
 
 if (import.meta.main) {

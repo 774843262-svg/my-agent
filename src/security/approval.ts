@@ -5,9 +5,10 @@ function diff(prefix: string, text: unknown) {
   return text === "" ? "" : String(text).split("\n").map(line => prefix + " " + line).join("\n");
 }
 
-function prompt({ name, args }: Action) {
+function prompt({ name, args, preview }: Action) {
   const lines = ["⚠ agent 想执行：" + name];
-  if (name === "shell") {
+  if (preview !== undefined) lines.push(preview);
+  else if (name === "shell") {
     if (args.network === true) lines.push("⚠ 需要联网");
     lines.push(String(args.command));
   } else if (name === "edit_file") {

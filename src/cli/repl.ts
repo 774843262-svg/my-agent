@@ -8,8 +8,13 @@ import { budget, compact, contextSize } from "../context/compact.ts";
 import { undoHistory } from "../agent/undo.ts";
 import type { Edit } from "../fs/undo.ts";
 import type { Kind } from "../redact/detect.ts";
+import { formatLocal } from "../reminders/schedule.ts";
+import { startReminders } from "../reminders/scheduler.ts";
+import type { Notice } from "../reminders/scheduler.ts";
+import type { ReminderStore } from "../reminders/store.ts";
+import { repeatNames } from "../tools/reminders.ts";
 
-const help = "/help 帮助，/undo 撤销，/compact 压缩，/think on|off 思考模式，/exit 退出。执行时按 Esc 或 Ctrl+C 取消，连按两次 Ctrl+C 退出。";
+const help = "/help 帮助，/undo 撤销，/reminders 查看提醒，/compact 压缩，/think on|off 思考模式，/exit 退出。执行时按 Esc 或 Ctrl+C 取消，连按两次 Ctrl+C 退出。";
 
 function show(text: string) {
   console.log(display(text));
@@ -20,7 +25,7 @@ function describe({ function: { name, arguments: raw } }: ToolCall) {
   let subject = "";
   try {
     const args = JSON.parse(raw) as Record<string, unknown>;
-    subject = String(args.command ?? args.pattern ?? args.path ?? "").split("\n")[0] ?? "";
+    subject = String(args.command ?? args.pattern ?? args.path ?? args.text ?? "").split("\n")[0] ?? "";
   } catch {
     // Malformed arguments are reported by the tool result.
   }
@@ -40,7 +45,8 @@ function summary(result: Outcome, agent: Agent, edits: Edit[]) {
   show(`本轮用量：${result.tokens} 词元（缓存命中 ${agent.cachedTokens ?? 0}）· 上下文 ${percent}%`);
 }
 
-export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRoot: string) {
+export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRoot: string,
+  reminders?: { store: ReminderStore; notify(notice: Notice): void }) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const lines = process.stdin.isTTY ? undefined : rl[Symbol.asyncIterator]();
   const fileState = new Map<string, string>();
@@ -55,9 +61,22 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
     if (writing) console.log();
     writing = false;
   }
+  // Lines typed while the agent works become the next inputs. They never answer an approval.
+  const typed: string[] = [];
+  if (!lines) rl.on("line", line => typed.push(line));
+  let waiting = 0;
+  // Remembers that a question is open, so a reminder can redraw it.
+  async function request(prompt: string, signal: AbortSignal) {
+    waiting++;
+    try {
+      return await rl.question(prompt, { signal });
+    } finally {
+      waiting--;
+    }
+  }
   const agent: Agent = {
     ...base, undo,
-    approver: terminalApprover((prompt, signal) => rl.question(prompt, { signal })),
+    approver: terminalApprover(request),
     events: {
       reply: show, reply_delta: output.push, replyEnd: end,
       thinking: () => show("思考中…"),
@@ -67,7 +86,7 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
         if (lines) return undefined;
         show(question);
         options?.forEach((option, i) => show((i + 1) + ". " + option));
-        const answer = await rl.question(options ? "请输入编号或回答 > " : "回答 > ", { signal });
+        const answer = await request(options ? "请输入编号或回答 > " : "回答 > ", signal);
         return /^[1-4]$/.test(answer.trim()) ? options?.[Number(answer) - 1] ?? answer : answer;
       },
       masked: counts => show("已遮住：" + Object.entries(counts).map(([type, n]) =>
@@ -108,11 +127,21 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
     exit.abort();
     current?.abort();
   });
+  function announce(text: string) {
+    end();
+    if (waiting && !lines) process.stdout.write("\r\x1b[2K");
+    show(text);
+    if (waiting && !lines) rl.prompt(true);
+  }
+  const stopReminders = reminders && startReminders(reminders.store, notice => {
+    announce("🔔 " + notice.title + "：" + notice.text);
+    reminders.notify(notice);
+  }, announce);
   try {
     while (!exit.signal.aborted) {
       const line: string | undefined = lines
         ? (await lines.next()).value
-        : await rl.question("你 > ", { signal: exit.signal }).catch(() => undefined);
+        : typed.shift() ?? await request("你 > ", exit.signal).catch(() => undefined);
       if (line === undefined || line.trim() === "/exit") break;
       if (!line.trim()) continue;
       if (line.trim() === "/help") {
@@ -120,6 +149,15 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
         continue;
       }
       const command = line.trim();
+      if (command === "/reminders") {
+        try {
+          const items = reminders?.store.list() ?? [];
+          show(items.map(({ text, at, repeat }) => formatLocal(at, "zh-CN") + (repeat ? "（" + repeatNames[repeat] + "）" : "") + " " + text).join("\n") || "没有提醒");
+        } catch (error) {
+          show(String((error as Error).message));
+        }
+        continue;
+      }
       if (command === "/undo") {
         const results = undo.revert(agent, { workspaceRoot, fileState });
         if (!results.length) show("没有可撤销的编辑");
@@ -154,6 +192,7 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
       current = undefined;
     }
   } finally {
+    stopReminders?.();
     rl.close();
     process.off("SIGINT", interrupt);
     if (!lines) {

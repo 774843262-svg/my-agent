@@ -43,7 +43,7 @@ export async function invoke(agent: Agent, call: ToolCall, ctx: ToolContext, tru
     const checked = tool.schema.safeParse(transformed);
     if (!checked.success) return failure("Invalid transformed arguments");
     const args = freeze(structuredClone(checked.data));
-    const action = Object.freeze({ name, risk: tool.risk, args });
+    const action = { name, risk: tool.risk, args };
     const policy = await hooks.beforeToolCall.run("allow", action);
     ctx.signal.throwIfAborted();
     if (policy !== "deny") {
@@ -52,7 +52,8 @@ export async function invoke(agent: Agent, call: ToolCall, ctx: ToolContext, tru
       if (invalid) return invalid;
     }
     if (policy === "ask") {
-      const answer = await approver.approve(action, ctx.signal);
+      const preview = tool.preview?.(args);
+      const answer = await approver.approve({ ...action, ...(preview !== undefined && { preview }) }, ctx.signal);
       ctx.signal.throwIfAborted();
       record(answer.approved ? "user_approved" : "user_denied");
       if (!answer.approved) return failure("Denied by user" + (answer.reason ? ": " + answer.reason : ""));

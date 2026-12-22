@@ -30,6 +30,8 @@ export interface Agent {
   approver: Approver;
   store: { append(event: SessionEvent): void };
   history: Message[];
+  /** Rebuilds the first message, so the date stays right in a session that runs past midnight. */
+  system?(): Message;
   events: {
     ask?: NonNullable<ToolContext["ask"]>;
     reply_delta?(text: string): void;
@@ -71,6 +73,8 @@ async function turn(agent: Agent, input: string, ctx: ToolContext): Promise<Outc
   const { signal } = ctx;
   let tokens = 0;
   if (signal.aborted) return { status: "aborted", tokens };
+  const system = agent.system?.();
+  if (system && history[0]?.role === "system" && history[0].content !== system.content) history[0] = system;
   const content = await hooks.onUserInput.run((agent.undo?.note() ?? "") + input).catch(() => null);
   if (signal.aborted) return { status: "aborted", tokens };
   if (content === null) return { status: "rejected", tokens };

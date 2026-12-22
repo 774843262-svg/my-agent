@@ -6,7 +6,9 @@ import { search, listFiles } from "./search.ts";
 import { shell } from "./shell.ts";
 import type { Registry, Tool } from "./types.ts";
 
-export function registry(tools: Tool[] = [readFile, search, editFile, shell, listFiles, askUser]): Registry {
+export const coreTools: Tool[] = [readFile, search, editFile, shell, listFiles, askUser];
+
+export function registry(tools: Tool[] = coreTools): Registry {
   return {
     get: name => tools.find(tool => tool.name === name),
     specs: tools.map(({ name, description, schema }) => {

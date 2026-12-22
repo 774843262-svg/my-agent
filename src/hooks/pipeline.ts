@@ -8,6 +8,8 @@ export interface Action {
   readonly name: string;
   readonly risk: Tool["risk"];
   readonly args: Readonly<Args>;
+  /** What the user should see before approving, when the raw arguments are not clear enough. */
+  readonly preview?: string;
 }
 
 export type Policy = "allow" | "ask" | "deny";

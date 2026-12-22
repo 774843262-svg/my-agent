@@ -79,11 +79,13 @@ export function redaction(root: string, audit: Audit) {
         }
         try {
           const search = name === "search" && field === "pattern";
-          if (!search && !(name === "edit_file" && ["old_string","new_string"].includes(field))) {
+          if (!search && !(name === "edit_file" && ["old_string","new_string"].includes(field))
+            && !(name === "set_reminder" && field === "text")) {
             throw new Refusal("Placeholders are prohibited in shell commands, paths and globs.");
           }
           args[field] = vault.restore(text, (value, type) => {
             if (search) return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            if (type === "api_key" && name === "set_reminder") throw new Refusal("Secrets cannot be stored in reminders.");
             if (type === "api_key") {
               try {
                 file ??= snapshot(guardedPath(root, String(args.path), true)).text;
