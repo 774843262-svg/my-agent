@@ -11,7 +11,8 @@ export const coreTools: Tool[] = [readFile, search, editFile, shell, listFiles, 
 export function registry(tools: Tool[] = coreTools): Registry {
   return {
     get: name => tools.find(tool => tool.name === name),
-    specs: tools.map(({ name, description, schema }) => {
+    specs: tools.map(({ name, description, schema, parameters: given }) => {
+      if (given) return { type: "function", function: { name, description, parameters: given } };
       const { $schema, ...parameters } = z.toJSONSchema(schema);
       return { type: "function", function: { name, description, parameters } };
     }),

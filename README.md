@@ -36,6 +36,29 @@ Ask for a reminder in plain words, for example "remind me every weekday at 9". E
 
 The agent can save lasting facts with your approval, either about you (all projects) or about the current project. They load at the start of every session. `/memory` lists them with the file paths, and `/forget u1` deletes one. The files are plain Markdown in the data directory, so you can edit them. Like reminders, they hold real values locally while the model sees placeholders, and secrets are refused.
 
+## MCP servers
+
+Add local [Model Context Protocol](https://modelcontextprotocol.io) servers to `mcp.json` in the data directory. Install a server first, then point to it. Project folders are never searched for this file, so a cloned repository cannot start programs.
+
+```json
+{
+  "mcpServers": {
+    "files": {
+      "command": "node",
+      "args": ["/path/to/server/dist/index.js", "/path/to/project"],
+      "read": ["/path/to/server"],
+      "workspace": "read",
+      "network": false,
+      "env": []
+    }
+  }
+}
+```
+
+Each server runs in its own Seatbelt sandbox. By default it has no network and cannot see the workspace. `workspace` accepts `none`, `read` or `write`, `read` lists extra readable paths, and `env` lists the names of variables to pass on. Every call asks for approval and shows the real arguments. `a` allows that tool for the rest of the run, except for calls that contain restored private values. Definitions and results are masked, and secrets are refused. Servers get no access to the model. If a server restarts with different tools, its calls fail until you restart the agent. `/mcp` lists servers and tools.
+
+Servers with network access can transmit whatever they can read. `/undo` does not cover changes made by servers. Only stdio servers are supported, so remote servers that need a login are not available yet.
+
 ## Security
 
 The agent masks recognized phone numbers, identity numbers, payment cards, email addresses and credentials before sending messages and recording turns. The reversible mapping lives only in memory. Replies show labels such as `〔手机号 1〕`. After a restart, read the file again to get fresh placeholders. Existing session files are not retroactively scrubbed. Keep `MY_AGENT_DATA_DIR` outside the workspace. Session headers include the workspace and model.

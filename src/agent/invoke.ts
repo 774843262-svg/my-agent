@@ -53,7 +53,9 @@ export async function invoke(agent: Agent, call: ToolCall, ctx: ToolContext, tru
     }
     if (policy === "ask") {
       const preview = tool.preview?.(args);
-      const answer = await approver.approve({ ...action, ...(preview !== undefined && { preview }) }, ctx.signal);
+      const answer = await approver.approve({ ...action, ...(preview !== undefined && { preview }),
+        // Restored private values are confirmed every time.
+        ...(tool.risk === "external" && !argsRewritten && { remember: name }) }, ctx.signal);
       ctx.signal.throwIfAborted();
       record(answer.approved ? "user_approved" : "user_denied");
       if (!answer.approved) return failure("Denied by user" + (answer.reason ? ": " + answer.reason : ""));

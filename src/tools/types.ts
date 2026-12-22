@@ -29,8 +29,11 @@ export type Args = Record<string, unknown>;
 export interface Tool<A extends Args = Args> {
   name: string;
   description: string;
-  risk: "read" | "write" | "exec";
+  /** "external" tools belong to MCP servers. They always ask, and the sandbox limits their files. */
+  risk: "read" | "write" | "exec" | "external";
   schema: z.ZodType<A>;
+  /** JSON Schema shown to the model instead of one derived from `schema`. */
+  parameters?: Record<string, unknown>;
   check?(args: A, ctx: ToolContext): ToolResult | undefined | Promise<ToolResult | undefined>;
   preview?(args: A): string;
   execute(args: A, ctx: ToolContext): Promise<ToolResult>;

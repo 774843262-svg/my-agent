@@ -15,8 +15,9 @@ export function auditLog(dataDir: string, id: string): Audit {
   chmodSync(dir, 0o700);
   const path = join(dir, id + ".jsonl");
   return event => {
+    const external = "name" in event && /^mcp__[a-z0-9-]{1,20}(?=__)/.exec(event.name)?.[0];
     const fields = "decision" in event
-      ? { point: "beforeToolCall", name: ["shell","read_file","edit_file","search","list_files","ask_user","set_reminder","list_reminders","cancel_reminder","remember","forget"].includes(event.name) ? event.name : "unknown", decision: event.decision }
+      ? { point: "beforeToolCall", name: ["shell","read_file","edit_file","search","list_files","ask_user","set_reminder","list_reminders","cancel_reminder","remember","forget"].includes(event.name) ? event.name : external || "unknown", decision: event.decision }
       : event;
     const line = Buffer.from(JSON.stringify({ v: 1, ts: new Date().toISOString(), ...fields }) + "\n");
     const fd = openSync(path, constants.O_NOFOLLOW | constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NONBLOCK, 0o600);

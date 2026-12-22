@@ -5,8 +5,9 @@ function diff(prefix: string, text: unknown) {
   return text === "" ? "" : String(text).split("\n").map(line => prefix + " " + line).join("\n");
 }
 
-function prompt({ name, args, preview }: Action) {
+function prompt({ name, args, preview, risk, remember }: Action) {
   const lines = ["⚠ agent 想执行：" + name];
+  if (risk === "external" && !remember) lines.push("⚠ 含你的真实信息，批准后会交给这个外部工具");
   if (preview !== undefined) lines.push(preview);
   else if (name === "shell") {
     if (args.network === true) lines.push("⚠ 需要联网");
@@ -14,7 +15,7 @@ function prompt({ name, args, preview }: Action) {
   } else if (name === "edit_file") {
     lines.push((args.old_string === "" ? "新建 " : "修改 ") + String(args.path), diff("-", args.old_string), diff("+", args.new_string));
   } else lines.push(JSON.stringify(args));
-  const choices = name === "shell" && args.network !== true ? "y/n/a（本次运行记住相同命令和超时）" : "y/n";
+  const choices = name === "shell" && args.network !== true ? "y/n/a（本次运行记住相同命令和超时）" : remember ? "y/n/a（本次运行不再询问这个工具）" : "y/n";
   return sanitize(lines.join("\n") + "\n允许吗？[" + choices + "，拒绝时可附理由：n 理由] ");
 }
 
@@ -26,7 +27,7 @@ export function terminalApprover(ask: Ask, tty = !!process.stdin.isTTY): Approve
     async approve(action, signal) {
       if (!tty || signal.aborted) return { approved: false };
       const key = action.name === "shell" && action.args.network !== true
-        ? JSON.stringify([action.args.command, action.args.timeout_sec ?? 120]) : undefined;
+        ? JSON.stringify([action.args.command, action.args.timeout_sec ?? 120]) : action.remember;
       if (key && allowed.has(key)) return { approved: true };
       const answer = await new Promise<string>(resolve => {
         const cancel = () => resolve("");

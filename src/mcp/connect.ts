@@ -1,0 +1,141 @@
+import { isDeepStrictEqual } from "node:util";
+import { Client } from "@modelcontextprotocol/client";
+import type { CallToolResult, Tool as RemoteTool } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { z } from "zod";
+import { cap, prefix } from "../context/budget.ts";
+import { executable, sandbox } from "../sandbox/seatbelt.ts";
+import { defineTool, failure } from "../tools/types.ts";
+import type { Tool } from "../tools/types.ts";
+import type { ServerConfig } from "./config.ts";
+
+const MAX_TOOLS = 64;
+const MAX_SPEC = 16_000;
+const silent = { debug() {}, info() {}, warn() {}, error() {} };
+// Servers check their own arguments. Compiling schemas they supply would only add attack surface.
+const trusting = { getValidator: <T>() => (input: unknown) => ({ valid: true as const, data: input as T & {}, errorMessage: undefined }) };
+
+export interface Server {
+  name: string;
+  config: ServerConfig;
+  tools: Tool[];
+  skipped: string[];
+  error?: string;
+  close(): Promise<void>;
+}
+
+function text(result: CallToolResult) {
+  const parts = result.content.map(block => {
+    if (block.type === "text") return block.text;
+    if (block.type === "resource") return "text" in block.resource ? block.resource.text : "[binary resource omitted]";
+    if (block.type === "resource_link") return block.name + ": " + block.uri;
+    return "[" + block.type + " omitted]";
+  });
+  if (!parts.length && result.structuredContent !== undefined) parts.push(JSON.stringify(result.structuredContent));
+  return cap(parts.join("\n"), 512 * 1024) || "(empty result)";
+}
+
+function session(name: string, config: ServerConfig, root: string) {
+  let live: Client | undefined;
+  let opening: Promise<Client> | undefined;
+  let release = () => {};
+  let pinned: RemoteTool[] | undefined;
+  let log = "";
+  let closed = false;
+
+  async function open() {
+    release();
+    const plan = sandbox(root, 'exec "$@"', config.network, { workspace: config.workspace, read: config.read });
+    release = plan.cleanup;
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(plan.env)) if (value !== undefined) env[key] = value;
+    for (const key of config.env) {
+      const value = process.env[key];
+      if (value === undefined) throw Error("缺少环境变量 " + key);
+      env[key] = value;
+    }
+    const transport = new StdioClientTransport({
+      command: executable, args: [...plan.args, "mcp", config.command, ...config.args],
+      env, cwd: config.workspace === "none" ? plan.env.TMPDIR! : root, stderr: "pipe",
+    });
+    transport.stderr?.on("data", (chunk: Buffer) => { log = (log + chunk).slice(-2000); });
+    // No capabilities: servers cannot use the model, question the user or list folders.
+    const client = new Client({ name: "my-agent", version: "0.1.0" }, {
+      capabilities: {}, logger: silent, jsonSchemaValidator: trusting,
+      versionNegotiation: { mode: "auto", probe: { timeoutMs: 5000 } },
+    });
+    client.onclose = () => { if (live === client) live = undefined; };
+    try {
+      await client.connect(transport, { timeout: 15_000 });
+      const { tools } = await client.listTools(undefined, { timeout: 15_000 });
+      // The user and the model decided on these definitions, so a restarted server may not swap them.
+      if (pinned && !isDeepStrictEqual(pinned, tools)) throw Error("Tool definitions changed. Restart my-agent to review them.");
+      pinned = tools;
+      if (closed) throw Error("Closed");
+      return live = client;
+    } catch (error) {
+      await client.close().catch(() => {});
+      throw error;
+    }
+  }
+  function connect() {
+    return live ? Promise.resolve(live) : opening ??= open().finally(() => { opening = undefined; });
+  }
+  return {
+    connect,
+    tools: () => pinned ?? [],
+    log: () => log.trim(),
+    async close() {
+      closed = true;
+      await opening?.catch(() => {});
+      await live?.close().catch(() => {});
+      release();
+    },
+  };
+}
+
+function wrap(server: string, config: ServerConfig, remote: RemoteTool, connect: () => Promise<Client>,
+  clean: <T>(value: T) => T): Tool | undefined {
+  const name = "mcp__" + server + "__" + remote.name.replace(/[^\w-]/g, "_");
+  const parameters = clean(remote.inputSchema) as Record<string, unknown>;
+  const description = "[third-party: " + server + "] " + prefix(clean(remote.description ?? remote.title ?? ""), 2000);
+  if (name.length > 64 || clean(name) !== name || JSON.stringify(parameters).length > MAX_SPEC) return undefined;
+  return defineTool<Record<string, unknown>>({
+    name, description, parameters, risk: "external",
+    schema: z.record(z.string(), z.unknown()),
+    preview: args => [
+      "外部工具：" + server + " / " + remote.name + (config.network ? "（可联网）" : "（不能联网）"),
+      JSON.stringify(args, null, 2),
+    ].join("\n"),
+    async execute(args, { signal }) {
+      try {
+        const client = await connect();
+        signal.throwIfAborted();
+        const result = await client.callTool({ name: remote.name, arguments: args }, { signal, timeout: 120_000 });
+        return { content: text(result), ...(result.isError && { isError: true }) };
+      } catch (error) {
+        signal.throwIfAborted();
+        return failure("MCP call failed: " + cap(error instanceof Error ? error.message : "unknown error", 2000));
+      }
+    },
+  });
+}
+
+/** Starts every configured server. One that fails is reported and does not stop the others. */
+export async function connectServers(configs: Record<string, ServerConfig>, root: string, clean: <T>(value: T) => T): Promise<Server[]> {
+  return Promise.all(Object.entries(configs).map(async ([name, config]): Promise<Server> => {
+    const link = session(name, config, root);
+    const server: Server = { name, config, tools: [], skipped: [], close: link.close };
+    try {
+      await link.connect();
+      for (const remote of link.tools()) {
+        const tool = server.tools.length < MAX_TOOLS ? wrap(name, config, remote, link.connect, clean) : undefined;
+        if (tool && !server.tools.some(t => t.name === tool.name)) server.tools.push(tool);
+        else server.skipped.push(remote.name);
+      }
+    } catch (error) {
+      server.error = [error instanceof Error ? error.message : "连接失败", link.log().slice(-500)].filter(Boolean).join("\n");
+    }
+    return server;
+  }));
+}

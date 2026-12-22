@@ -10,6 +10,8 @@ export interface Action {
   readonly args: Readonly<Args>;
   /** What the user should see before approving, when the raw arguments are not clear enough. */
   readonly preview?: string;
+  /** Set when the user may allow this tool for the rest of the run. */
+  readonly remember?: string;
 }
 
 export type Policy = "allow" | "ask" | "deny";
@@ -51,7 +53,7 @@ export function pipeline(root: string, audit: Audit = () => {}) {
     (previous, next) => previous === "ask" && next === "allow" ? "ask" : next,
   );
   beforeToolCall.use((decision, { args, risk }) => {
-    if (risk !== "exec") {
+    if (risk === "read" || risk === "write") {
       if (args.path !== undefined && typeof args.path !== "string") return "deny";
       try {
         guardedPath(root, args.path ?? ".", risk === "write");

@@ -48,14 +48,21 @@ function toolchains() {
   return roots;
 }
 
-export function sandbox(root: string, command: string, network: boolean) {
+export interface Access {
+  workspace?: "none" | "read" | "write";
+  /** Extra readable paths. */
+  read?: string[];
+}
+
+export function sandbox(root: string, command: string, network: boolean, { workspace: access = "write", read = [] }: Access = {}) {
   if (process.platform !== "darwin") throw Error("macOS sandbox unavailable");
   accessSync(executable, constants.X_OK);
   const env = childEnv();
   if (!network) {
     for (const name of Object.keys(env)) if (/_proxy$/i.test(name)) delete env[name];
   }
-  const paths = [...toolchains()];
+  const paths = [...toolchains(), ...read];
+  if (access === "read") paths.push(root);
   if (paths.some(path => path === homedir())) throw Error("Unsafe toolchain root");
   const temp = mkdtempSync(join(realpathSync.native(tmpdir()), "agent-"));
   // The global Git config is outside the sandbox and may name credential helpers.
@@ -67,10 +74,9 @@ export function sandbox(root: string, command: string, network: boolean) {
     params.push("-D", key + "=" + path);
     return '(param "' + key + '")';
   }
-  const workspace = param(root);
-  const writable = "(subpath " + workspace + ") (subpath " + param(temp) + ")";
+  const writable = (access === "write" ? [root, temp] : [temp]).map(path => "(subpath " + param(path) + ")").join(" ");
   const ancestors = new Set<string>();
-  for (let dir of [root, temp, ...paths]) {
+  for (let dir of [...(access === "write" ? [root] : []), temp, ...paths]) {
     while (dir !== "/") {
       dir = dirname(dir);
       ancestors.add(dir);

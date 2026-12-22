@@ -11,6 +11,8 @@ import { systemPrompt } from "./agent/system-prompt.ts";
 import { repl } from "./cli/repl.ts";
 import { sanitize } from "./cli/sanitize.ts";
 import { loadConfig } from "./config.ts";
+import { mcpConfig } from "./mcp/config.ts";
+import { connectServers } from "./mcp/connect.ts";
 import { memoryMessage } from "./memory/prompt.ts";
 import { memoryStore } from "./memory/store.ts";
 import { pipeline } from "./hooks/pipeline.ts";
@@ -59,6 +61,10 @@ async function main() {
   const memory = memoryStore(config.dataDir, root);
   const count = memory.all().length;
   if (count) console.log("已读取长期记忆 " + count + " 条，输入 /memory 查看");
+  const servers = await connectServers(mcpConfig(config.dataDir, root), root, value => hooks.privacy.deep(value, "toolSpec"));
+  for (const { name, tools, error } of servers) {
+    console.log(sanitize("MCP " + name + (error ? " 连接失败：" + error : "：" + tools.length + " 个工具")));
+  }
   let current: Message[] = [];
   function system() {
     let next: Message[];
@@ -72,15 +78,21 @@ async function main() {
     if (next.some((m, i) => m.content !== current[i]?.content)) current = next;
     return current;
   }
-  await repl({
-    client: createOpenAICompatClient(config), registry: registry([...coreTools, ...reminderTools(reminders), ...memoryTools(memory)]), hooks, contextTokens: config.contextTokens, thinking: config.thinking,
-    store, system, history: store.history,
-  }, root, { store: reminders, notify: systemNotice }, memory);
+  try {
+    await repl({
+      client: createOpenAICompatClient(config),
+      registry: registry([...coreTools, ...reminderTools(reminders), ...memoryTools(memory), ...servers.flatMap(s => s.tools)]),
+      hooks, contextTokens: config.contextTokens, thinking: config.thinking,
+      store, system, history: store.history,
+    }, root, { store: reminders, notify: systemNotice }, memory, servers);
+  } finally {
+    await Promise.all(servers.map(s => s.close()));
+  }
 }
 
 if (import.meta.main) {
   main().catch((error: unknown) => {
-    console.error(error instanceof Error && /^(请指定独立|请设置环境|搜索组件|会话|审计|记忆)/.test(error.message) ? error.message : "启动或运行失败，请检查参数和数据目录权限");
+    console.error(error instanceof Error && /^(请指定独立|请设置环境|搜索组件|会话|审计|记忆|MCP)/.test(error.message) ? error.message : "启动或运行失败，请检查参数和数据目录权限");
     process.exitCode = 1;
   });
 }

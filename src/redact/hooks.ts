@@ -10,6 +10,8 @@ import type { Counts } from "./vault.ts";
 // Tools whose text stays in the user's own data directory and so keeps real values.
 const local = new Set(["set_reminder", "remember"]);
 
+const anyToken = /\[\[[\w-]+:\d+:[^\]\s]+\]\]/g;
+
 export class AuditFailure extends Error {}
 
 export function redaction(root: string, audit: Audit) {
@@ -59,6 +61,35 @@ export function redaction(root: string, audit: Audit) {
     report(point, counts);
     return list;
   }
+  // Arguments for MCP servers can be nested. The user sees the restored values before they leave.
+  function external(args: Record<string, unknown>, counts: Counts) {
+    function visit(value: unknown): unknown {
+      if (typeof value === "string") {
+        if ([...value.matchAll(token)].length !== (value.match(anyToken)?.length ?? 0)) {
+          throw new Refusal("Unknown placeholder. Read the file again.");
+        }
+        return vault.restore(value, (original, type) => {
+          counts[type] = (counts[type] ?? 0) + 1;
+          if (type === "api_key") throw new Refusal("Secrets cannot be sent to external tools.");
+          return original;
+        });
+      }
+      if (Array.isArray(value)) return value.map(visit);
+      if (!value || typeof value !== "object") return value;
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => {
+        if (key.match(anyToken)) throw new Refusal("Placeholders are prohibited in argument names.");
+        return [key, visit(item)];
+      }));
+    }
+    try {
+      const result = visit(args) as Record<string, unknown>;
+      report("transformToolArgs", counts, "restored");
+      return result;
+    } catch (error) {
+      report("transformToolArgs", counts, "blocked");
+      throw error;
+    }
+  }
   function register(hooks: CoreHooks) {
     hooks.onUserInput.use(value => value === null ? null : clean(value, "onUserInput"));
     hooks.beforeModelRequest.use(list => list && messages(list, "beforeModelRequest"));
@@ -68,11 +99,12 @@ export function redaction(root: string, audit: Audit) {
     hooks.transformToolArgs.use((args, name) => {
       const counts: Counts = {};
       if (name === "ask_user") return args;
+      if (name.startsWith("mcp__")) return external(args, counts);
       let file: string | undefined;
       for (const [field, text] of Object.entries(args)) {
         if (typeof text !== "string") continue;
         const matches = [...text.matchAll(token)];
-        if (matches.length !== (text.match(/\[\[[\w-]+:\d+:[^\]\s]+\]\]/g)?.length ?? 0)) {
+        if (matches.length !== (text.match(anyToken)?.length ?? 0)) {
           throw new Refusal("Unknown placeholder. Read the file again.");
         }
         if (!matches.length) continue;
@@ -111,6 +143,11 @@ export function redaction(root: string, audit: Audit) {
   return {
     register, messages, record,
     text: (value: string) => clean(value, "error"),
+    deep<T>(value: T, point: string): T {
+      const result = vault.maskDeep(value);
+      report(point, result.counts);
+      return result.value as T;
+    },
     flush(emit?: (counts: Counts) => void) {
       const counts = pending;
       pending = {};
