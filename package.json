@@ -2,6 +2,9 @@
   "name": "my-agent",
   "version": "0.1.0",
   "private": true,
+  "bin": {
+    "my-agent": "src/main.ts"
+  },
   "description": "A security-first coding and personal assistant agent.",
   "type": "module",
   "engines": {
@@ -15,6 +18,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@vscode/ripgrep": "^1.18.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

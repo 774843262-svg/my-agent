@@ -1,0 +1,34 @@
+import { sanitize } from "../cli/sanitize.ts";
+import type { Action, Approver } from "../hooks/pipeline.ts";
+
+function diff(prefix: string, text: unknown) {
+  return text === "" ? "" : String(text).split("\n").map(line => prefix + " " + line).join("\n");
+}
+
+function prompt({ name, args }: Action) {
+  const lines = ["⚠ agent 想执行：" + name];
+  if (name === "shell") lines.push(String(args.command));
+  else if (name === "edit_file") {
+    lines.push((args.old_string === "" ? "新建 " : "修改 ") + String(args.path), diff("-", args.old_string), diff("+", args.new_string));
+  } else lines.push(JSON.stringify(args));
+  return sanitize(lines.join("\n") + "\n允许吗？[y/n，拒绝时可附理由：n 理由] ");
+}
+
+type Ask = (prompt: string, signal: AbortSignal) => Promise<string>;
+
+export function terminalApprover(ask: Ask, tty = !!process.stdin.isTTY): Approver {
+  return {
+    async approve(action, signal) {
+      if (!tty || signal.aborted) return { approved: false };
+      const answer = await new Promise<string>(resolve => {
+        const cancel = () => resolve("");
+        signal.addEventListener("abort", cancel, { once: true });
+        ask(prompt(action), signal).then(resolve, cancel).finally(() => signal.removeEventListener("abort", cancel));
+      });
+      if (signal.aborted) return { approved: false };
+      const reason = /^n\s+(.+)$/i.exec(answer.trim())?.[1];
+      if (reason) return { approved: false, reason };
+      return { approved: /^(y|yes)$/i.test(answer.trim()) };
+    },
+  };
+}

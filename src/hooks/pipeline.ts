@@ -1,0 +1,63 @@
+import type { Message } from "../llm/types.ts";
+import type { Args, Tool, ToolResult } from "../tools/types.ts";
+import { guardedPath } from "../security/workspace-guard.ts";
+
+export interface Action {
+  readonly name: string;
+  readonly risk: Tool["risk"];
+  readonly args: Readonly<Args>;
+}
+
+export type Policy = "allow" | "ask" | "deny";
+export interface Approver {
+  approve(action: Action, signal: AbortSignal): Promise<{ approved: boolean; reason?: string }>;
+}
+
+type Handler<T, C> = (value: T, context: C) => T | Promise<T>;
+
+function chain<T, C = void>(
+  stop?: (value: T) => boolean,
+  combine: (previous: T, next: T) => T = (_, next) => next,
+) {
+  const handlers: Handler<T, C>[] = [];
+  return {
+    use(handler: Handler<T, C>) {
+      handlers.push(handler);
+    },
+    async run(value: T, context: C) {
+      for (const handler of handlers) {
+        value = combine(value, await handler(value, context));
+        if (stop?.(value)) break;
+      }
+      return value;
+    },
+  };
+}
+
+export function pipeline(root: string) {
+  const beforeToolCall = chain<Policy, Action>(
+    value => value === "deny",
+    (previous, next) => previous === "ask" && next === "allow" ? "ask" : next,
+  );
+  beforeToolCall.use((decision, { args, risk }) => {
+    if (risk !== "exec") {
+      if (args.path !== undefined && typeof args.path !== "string") return "deny";
+      try {
+        guardedPath(root, args.path ?? ".", risk === "write");
+      } catch {
+        return "deny";
+      }
+    }
+    return decision;
+  });
+  beforeToolCall.use((decision, { risk }) => risk === "read" ? decision : "ask");
+  return {
+    onUserInput: chain<string | null>(value => value === null),
+    beforeModelRequest: chain<Message[] | null>(value => value === null),
+    transformToolArgs: chain<Args, string>(),
+    beforeToolCall,
+    afterToolCall: chain<ToolResult, string>(),
+  };
+}
+
+export type Hooks = ReturnType<typeof pipeline>;

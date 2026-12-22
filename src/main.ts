@@ -1,6 +1,57 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import { realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { sep } from "node:path";
+import { parseArgs } from "node:util";
+import { rgPath } from "@vscode/ripgrep";
+import { systemPrompt } from "./agent/system-prompt.ts";
+import { repl } from "./cli/repl.ts";
+import { sanitize } from "./cli/sanitize.ts";
+import { loadConfig } from "./config.ts";
+import { pipeline } from "./hooks/pipeline.ts";
+import { createOpenAICompatClient } from "./llm/openai-compat.ts";
+import { childEnv } from "./security/env-allowlist.ts";
+import { openSession } from "./session/jsonl-store.ts";
+import { registry } from "./tools/registry.ts";
+
 export const VERSION = "0.1.0";
 
-// Entry point. The agent loop is wired in later steps.
+export function workspace(path: string) {
+  const root = realpathSync.native(path);
+  const home = realpathSync.native(homedir());
+  if (!statSync(root).isDirectory() || root === sep || home === root || home.startsWith(root + sep)) {
+    throw new Error("请指定独立的项目目录，不能使用主目录或其上级目录");
+  }
+  return root;
+}
+
+async function main() {
+  const { values } = parseArgs({
+    options: {
+      workspace: { type: "string" }, resume: { type: "string" },
+      help: { type: "boolean" }, version: { type: "boolean" },
+    },
+  });
+  if (values.help) return console.log("用法：my-agent [--workspace 目录] [--resume 会话编号] [--help] [--version]");
+  if (values.version) return console.log(VERSION);
+  const root = workspace(values.workspace ?? process.cwd());
+  if (spawnSync(rgPath, ["--no-config", "--version"], { env: childEnv() }).status !== 0) {
+    throw new Error("搜索组件 ripgrep 无法运行，请重新执行 pnpm install");
+  }
+  if (!process.env.MY_AGENT_API_KEY?.trim()) throw new Error("请设置环境变量 MY_AGENT_API_KEY");
+  const config = loadConfig();
+  const store = openSession(config.dataDir, root, config.model, values.resume);
+  console.log(sanitize(["会话：" + store.id, "模型：" + config.model, "工作区：" + root].join("\n")));
+  await repl({
+    client: createOpenAICompatClient(config), registry: registry(), hooks: pipeline(root),
+    store, history: [systemPrompt(root), ...store.history],
+  }, root);
+}
+
 if (import.meta.main) {
-  console.log(`my-agent v${VERSION}`);
+  main().catch((error: unknown) => {
+    console.error(sanitize("启动或运行失败：" + String(error)));
+    process.exitCode = 1;
+  });
 }
