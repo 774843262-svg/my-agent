@@ -1,4 +1,4 @@
-import { chmodSync, closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import type { Kind } from "../redact/detect.ts";
 
@@ -30,4 +30,25 @@ export function auditLog(dataDir: string, id: string): Audit {
       closeSync(fd);
     }
   };
+}
+
+export interface AuditedMask { ts: string; point: string; type: Kind; count: number; action: "masked" | "restored" | "blocked" }
+
+/** Masking records of one session, for display. Returns nothing when the log is missing. */
+export function readMasks(dataDir: string, id: string): AuditedMask[] {
+  if (!/^[\w-]+$/.test(id)) throw Error("审计编号无效");
+  let text: string;
+  try {
+    text = readFileSync(join(dataDir, "audit", id + ".jsonl"), "utf8");
+  } catch {
+    return [];
+  }
+  return text.split("\n").flatMap(row => {
+    try {
+      const event = JSON.parse(row) as Partial<AuditedMask>;
+      return event.type && event.ts && event.point && event.count && event.action ? [event as AuditedMask] : [];
+    } catch {
+      return [];
+    }
+  });
 }

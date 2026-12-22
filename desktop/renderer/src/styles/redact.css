@@ -1,0 +1,33 @@
+/* 遮盖条：整个界面唯一的视觉记忆点 */
+.redact {
+  display: inline-block;
+  height: 17px;
+  margin: 0 2px;
+  padding: 0 5px;
+  border: 1px solid var(--ink-border);
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--ink-text);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  vertical-align: 1px;
+  cursor: default;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 50;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 8px));
+}

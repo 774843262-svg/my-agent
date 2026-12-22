@@ -1,11 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, truncateSync, writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { isUtf8 } from "node:buffer";
 import { z } from "zod";
 import type { SessionEvent } from "../agent/loop.ts";
 import type { Message, ToolCall } from "../llm/types.ts";
 
+const idPattern = /^[0-9]{13}-[a-f0-9]{12}$/;
 const text = z.string();
 const call = z.strictObject({
   id: text, type: z.literal("function"), function: z.strictObject({ name: text, arguments: text }),
@@ -46,7 +49,7 @@ function line(event: object) {
 
 export function openSession(dataDir: string, workspace: string, model: string, resume?: string) {
   const id = resume ?? Date.now() + "-" + randomBytes(6).toString("hex");
-  if (!/^[0-9]{13}-[a-f0-9]{12}$/.test(id)) throw new Error("会话编号无效");
+  if (!idPattern.test(id)) throw new Error("会话编号无效");
   const dir = join(dataDir, "sessions");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!lstatSync(dir).isDirectory()) throw new Error("会话目录无效");
@@ -132,4 +135,58 @@ function restore(path: string, workspace: string, history: Message[], append: (e
     append({ type: "tool_result", id, content: "Interrupted", ms: 0, isError: true });
     history.push({ role: "tool", tool_call_id: id, content: "Interrupted" });
   }
+}
+
+export type StoredSessionEvent = z.infer<typeof eventSchema>;
+
+export interface SessionInfo { id: string; workspace: string; title: string; updatedAt: number }
+
+/** Reads events for display only. Unreadable lines are skipped, and nothing is repaired. */
+export function readSession(dataDir: string, id: string): StoredSessionEvent[] {
+  if (!idPattern.test(id)) throw new Error("会话编号无效");
+  const path = join(dataDir, "sessions", id + ".jsonl");
+  if (!lstatSync(path).isFile()) throw new Error("会话文件无效");
+  return parseLines(readFileSync(path, "utf8"));
+}
+
+function parseLines(text: string) {
+  return text.split("\n").flatMap(row => {
+    try {
+      const parsed = eventSchema.safeParse(JSON.parse(row));
+      return parsed.success ? [parsed.data] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Lists sessions that have at least one message, newest first. Only the start of each file is read. */
+export function listSessions(dataDir: string): SessionInfo[] {
+  const dir = join(dataDir, "sessions");
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  const head = Buffer.alloc(64 * 1024);
+  return names.flatMap(name => {
+    const id = name.replace(/\.jsonl$/, "");
+    if (!name.endsWith(".jsonl") || !idPattern.test(id)) return [];
+    let fd: number | undefined;
+    try {
+      fd = openSync(join(dir, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      const stat = fstatSync(fd);
+      if (!stat.isFile()) return [];
+      const [start, ...rest] = parseLines(head.toString("utf8", 0, readSync(fd, head)));
+      const first = rest.find(event => event.type === "user");
+      if (start?.type !== "session_start" || (!first && stat.size <= head.length)) return [];
+      return [{ id, workspace: start.workspace, title: first?.content ?? "", updatedAt: stat.mtimeMs }];
+    } catch {
+      return [];
+    } finally {
+      if (fd !== undefined) closeSync(fd);
+    }
+  }).sort((a, b) => b.updatedAt - a.updatedAt);
 }

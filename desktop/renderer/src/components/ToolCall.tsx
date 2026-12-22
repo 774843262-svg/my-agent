@@ -1,0 +1,147 @@
+import { Ban, BellPlus, Check, ChevronRight, CircleHelp, FileText, FolderTree, LoaderCircle, NotebookPen, PencilLine, Plug, Search, SquareTerminal, Wrench, X, type LucideIcon } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { useI18n } from "../i18n/I18nContext";
+import type { MessageKey } from "../i18n/messages";
+import { formatDuration } from "../lib/format";
+import { targetOf, type ToolCall } from "../lib/timeline";
+import { summarize } from "../lib/toolSummary";
+import { DiffView } from "./DiffView";
+import { SafeText, Template } from "./Text";
+
+const ICONS: Record<string, LucideIcon> = {
+  read_file: FileText,
+  search: Search,
+  edit_file: PencilLine,
+  shell: SquareTerminal,
+  list_files: FolderTree,
+  ask_user: CircleHelp,
+  set_reminder: BellPlus,
+  remember: NotebookPen,
+};
+
+// 一行摘要，点开看完整内容。没有可看的内容时这一行不能点。
+function Row({ icon, running, summary, meta, error, children }: {
+  icon: LucideIcon; running?: boolean; summary: ReactNode; meta: ReactNode; error?: boolean; children?: ReactNode;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const Icon = running ? LoaderCircle : icon;
+  return (
+    <div className={error ? "tool tool--error" : "tool"}>
+      <button
+        type="button"
+        className="tool__head"
+        disabled={!children}
+        aria-expanded={children ? open : undefined}
+        aria-controls={children ? id : undefined}
+        title={children ? t(open ? "collapseOutput" : "expandOutput") : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon size={14} className={running ? "tool__icon spin" : "tool__icon"} aria-hidden />
+        <span className="tool__summary">{summary}</span>
+        <span className="tool__meta">{meta}</span>
+        {children ? <ChevronRight size={14} className={open ? "tool__chevron is-open" : "tool__chevron"} aria-hidden /> : <span />}
+      </button>
+      {children && (
+        <div id={id} className={open ? "tool__panel is-open" : "tool__panel"} inert={!open}>
+          <div className="tool__panel-inner">{children}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ToolRow({ call }: { call: ToolCall }) {
+  const { t } = useI18n();
+  const { key, args, code, clause } = summarize(call);
+  const { finished, approval } = call;
+  const waiting = Boolean(approval && !call.decision);
+  const { old_string: oldText, new_string: newText } = call.args;
+  const values = clause ? [...args, t(clause.key, ...clause.args)] : args;
+  const meta = finished ? formatDuration(finished.ms)
+    : call.cancelled ? t("toolCancelled")
+    : waiting ? <span className="tool__waiting">{t("toolAwaitingApproval")}</span>
+    : call.name === "ask_user" ? <span className="tool__waiting">{t("toolAwaitingAnswer")}</span>
+    : t("toolRunning");
+
+  return (
+    <Row
+      icon={ICONS[call.name] ?? (call.name.startsWith("mcp__") ? Plug : Wrench)}
+      running={!finished && !call.cancelled && !waiting && call.name !== "ask_user"}
+      summary={<Template name={key} args={values} code={code} />}
+      meta={meta}
+      error={finished?.isError}
+    >
+      {finished && (
+        <div className="tool__detail">
+          {call.name === "edit_file" && typeof oldText === "string" && typeof newText === "string" && <DiffView oldText={oldText} newText={newText} />}
+          <pre className="tool__output" aria-label={t("toolOutput")}><SafeText text={finished.content} /></pre>
+        </div>
+      )}
+    </Row>
+  );
+}
+
+function DecisionLine({ call }: { call: ToolCall }) {
+  const edit = call.name === "edit_file";
+  const decision = call.decision?.decision;
+  const reason = call.decision?.reason;
+  let name: MessageKey;
+  let Icon = Check;
+  if (decision === "deny") {
+    name = "decisionBlocked";
+    Icon = Ban;
+  } else if (decision === "user_denied") {
+    name = edit ? (reason ? "decisionDeniedEdit" : "decisionDeniedEditPlain") : (reason ? "decisionDenied" : "decisionDeniedPlain");
+    Icon = X;
+  } else if (decision) {
+    name = edit ? "decisionAllowedEdit" : "decisionAllowed";
+  } else {
+    name = edit ? "decisionCancelledEdit" : "decisionCancelled";
+    Icon = X;
+  }
+  return (
+    <div className={decision === "deny" ? "decision decision--bad" : "decision"}>
+      <Icon size={14} aria-hidden />
+      <span><Template name={name} args={[targetOf(call.name, call.args), reason ?? ""]} code={[0]} /></span>
+    </div>
+  );
+}
+
+export function ToolCallView({ call }: { call: ToolCall }) {
+  const decision = call.decision?.decision;
+  const refused = decision === "deny" || decision === "user_denied";
+  const decided = refused || decision === "user_approved" || Boolean(call.approval && call.cancelled);
+  return (
+    <>
+      {decided && <DecisionLine call={call} />}
+      {!refused && !(call.cancelled && !decision && call.approval) && <ToolRow call={call} />}
+    </>
+  );
+}
+
+const GROUP_AT = 5;
+
+// 连续的读取和搜索。超过几条就收成一行，运行时只多露出正在进行的那一条。
+export function ReadGroup({ calls }: { calls: ToolCall[] }) {
+  const { t } = useI18n();
+  if (calls.length < GROUP_AT) {
+    return <div className="toolgroup">{calls.map((call) => <ToolCallView key={call.callId} call={call} />)}</div>;
+  }
+  const searches = calls.filter((call) => call.name === "search").length;
+  const reads = calls.length - searches;
+  const summary = !searches ? t("toolGroupReads", reads)
+    : !reads ? t("toolGroupSearches", searches)
+    : t("toolGroupBoth", reads, searches);
+  const total = calls.reduce((sum, call) => sum + (call.finished?.ms ?? 0), 0);
+  const current = calls.find((call) => !call.finished && !call.cancelled && call.decision?.decision !== "deny");
+  return (
+    <div className="toolgroup">
+      <Row icon={FileText} summary={summary} meta={formatDuration(total)}>
+        <div className="tool__nested">{calls.map((call) => <ToolCallView key={call.callId} call={call} />)}</div>
+      </Row>
+      {current && <ToolRow call={current} />}
+    </div>
+  );
+}

@@ -1,0 +1,39 @@
+.composer {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+}
+.composer:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
+
+.composer__input {
+  width: 100%;
+  max-height: 200px;
+  field-sizing: content;
+  overflow-y: auto;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.composer__input::placeholder { color: var(--text-secondary); }
+
+.composer__foot { display: flex; align-items: center; gap: 14px; }
+.composer__ctx {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.composer__ctx span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer__sep { color: var(--border-strong); }
+.composer__hint { flex-shrink: 0; margin-left: auto; font-size: 12px; color: var(--text-secondary); }
+.composer__send { flex-shrink: 0; margin-left: auto; }
+.composer__foot .composer__hint + .composer__send { margin-left: 0; }

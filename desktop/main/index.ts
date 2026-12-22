@@ -1,0 +1,203 @@
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { extname, join, sep } from "node:path";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, safeStorage, session, Tray } from "electron";
+import type { IpcMainInvokeEvent } from "electron";
+import { sanitize } from "../../src/cli/sanitize.ts";
+import { token } from "../../src/redact/vault.ts";
+import { reminderStore } from "../../src/reminders/store.ts";
+import { startReminders } from "../../src/reminders/scheduler.ts";
+import type { AgentBridge, SettingsPatch } from "../renderer/src/bridge/types.ts";
+import { createHost } from "./host.ts";
+import { calls } from "./ipc.ts";
+import type { Reply } from "./ipc.ts";
+import { settingsStore } from "./settings.ts";
+import { loadShellEnv } from "./shell-env.ts";
+
+const origin = "app://my-agent";
+const root = join(import.meta.dirname, "renderer");
+const types: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".woff2": "font/woff2", ".woff": "font/woff", ".svg": "image/svg+xml",
+};
+const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; "
+  + "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+// A separate profile keeps automated tests away from the user's settings.
+if (process.env.MY_AGENT_PROFILE) app.setPath("userData", process.env.MY_AGENT_PROFILE);
+protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true } }]);
+app.enableSandbox();
+
+let window: BrowserWindow | undefined;
+let tray: Tray | undefined;
+let quitting = false;
+
+async function serve(request: Request) {
+  const url = new URL(request.url);
+  const path = join(root, decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname));
+  if (request.method !== "GET" || url.origin !== origin && url.host !== "my-agent" || !path.startsWith(root + sep)) return new Response(null, { status: 404 });
+  try {
+    return new Response(new Uint8Array(await readFile(path)), {
+      headers: { "content-type": types[extname(path)] ?? "application/octet-stream", "content-security-policy": policy, "x-content-type-options": "nosniff" },
+    });
+  } catch {
+    return new Response(null, { status: 404 });
+  }
+}
+
+function show() {
+  if (window) {
+    window.show();
+    window.focus();
+    return;
+  }
+  window = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 960, minHeight: 640, show: false, title: "my-agent",
+    titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 12 },
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#111615" : "#EEF1F0",
+    webPreferences: { preload: join(import.meta.dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+  });
+  window.once("ready-to-show", () => window?.show());
+  // Closing keeps the agent and reminders running in the menu bar.
+  window.on("close", event => {
+    if (quitting) return;
+    event.preventDefault();
+    window?.hide();
+  });
+  window.on("closed", () => { window = undefined; });
+  void window.loadURL(origin + "/");
+}
+
+function notify(title: string, body: string) {
+  const notice = new Notification({ title, body: sanitize(body) });
+  notice.on("click", show);
+  notice.show();
+}
+
+function lockDown() {
+  session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(permission === "clipboard-sanitized-write"));
+  session.defaultSession.setPermissionCheckHandler((_, permission) => permission === "clipboard-sanitized-write");
+  app.on("web-contents-created", (_, contents) => {
+    contents.on("will-navigate", event => event.preventDefault());
+    contents.on("will-attach-webview", event => event.preventDefault());
+    contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  });
+}
+
+function start() {
+  if (app.isPackaged) loadShellEnv();
+  lockDown();
+  protocol.handle("app", serve);
+  const settings = settingsStore(app.getPath("userData"), {
+    encrypt: text => {
+      if (!safeStorage.isEncryptionAvailable()) throw new Error("系统钥匙串不可用，没有保存密钥。");
+      return safeStorage.encryptString(text);
+    },
+    decrypt: bytes => safeStorage.decryptString(bytes),
+  });
+  const applyTheme = () => { nativeTheme.themeSource = settings.get().appearance; };
+  applyTheme();
+
+  const host = createHost({
+    config: settings.config,
+    emit: (id, event) => window?.webContents.send("agent:event", id, event),
+    attention(kind, title) {
+      if (window?.isFocused()) return;
+      const text = { approval: "等你批准", question: "有个问题要问你", done: "这一轮结束了" }[kind];
+      notify(text, title.replace(token, "〔已遮住〕"));
+      if (kind !== "done") app.dock?.bounce("informational");
+    },
+  });
+  const bridge: Omit<Required<AgentBridge>, "subscribe"> = {
+    ...host,
+    async createSession(path) {
+      if (!settings.hasKey()) throw new Error("还没有填写 API 密钥，请到“设置”里填写。");
+      return host.createSession(path);
+    },
+    async send(id, text) {
+      if (!settings.hasKey()) throw new Error("还没有填写 API 密钥，请到“设置”里填写。");
+      return host.send(id, text);
+    },
+    async pickWorkspace() {
+      const { filePaths: [path] } = await dialog.showOpenDialog(window!, { properties: ["openDirectory", "createDirectory"], message: "选择 agent 可以读写的项目文件夹" });
+      return path ? host.allow(path) : null;
+    },
+    async getSettings() {
+      return settings.get();
+    },
+    async saveSettings(patch: SettingsPatch) {
+      const current = settings.get();
+      // The key goes to this address, so a new one needs the user's word outside the page.
+      if (patch.baseURL && new URL(patch.baseURL).origin !== new URL(current.baseURL).origin) {
+        const { response } = await dialog.showMessageBox(window!, {
+          type: "warning", buttons: ["使用新地址", "取消"], defaultId: 1, cancelId: 1,
+          message: "把对话和 API 密钥发到新的地址？", detail: new URL(patch.baseURL).origin,
+        });
+        if (response !== 0) return current;
+      }
+      settings.save(patch);
+      applyTheme();
+      return settings.get();
+    },
+    async saveApiKey(key) {
+      settings.saveKey(key);
+    },
+    async changeDataDir() {
+      const { filePaths: [path] } = await dialog.showOpenDialog(window!, {
+        properties: ["openDirectory", "createDirectory"], message: "选择存放会话、记忆和提醒的文件夹。应用会重新启动，旧数据留在原处。",
+      });
+      if (!path) return false;
+      settings.save({ dataDir: path });
+      app.relaunch();
+      app.quit();
+      return true;
+    },
+  };
+  ipcMain.handle("agent:call", async (event: IpcMainInvokeEvent, method: unknown, args: unknown): Promise<Reply> => {
+    try {
+      if (event.senderFrame !== window?.webContents.mainFrame || new URL(event.senderFrame!.url).host !== "my-agent") throw new Error("来源不对");
+      if (typeof method !== "string" || !Object.hasOwn(calls, method)) throw new Error("没有这个接口");
+      const name = method as keyof typeof calls;
+      const parsed = calls[name].safeParse(args);
+      if (!parsed.success) throw new Error("参数不对");
+      return { ok: true, value: await (bridge[name] as (...values: unknown[]) => Promise<unknown>)(...parsed.data) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "未知错误" };
+    }
+  });
+
+  const stopReminders = startReminders(reminderStore(settings.config().dataDir), ({ title, text }) => notify(title, text), message => notify("提醒", message));
+
+  const quit = { label: "退出 my-agent", accelerator: "Cmd+Q", click: () => app.quit() };
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: "my-agent", submenu: [{ role: "about", label: "关于 my-agent" }, { type: "separator" }, { role: "hide", label: "隐藏" }, { role: "hideOthers", label: "隐藏其他" }, { type: "separator" }, quit] },
+    { label: "编辑", submenu: [{ role: "undo", label: "撤销" }, { role: "redo", label: "重做" }, { type: "separator" }, { role: "cut", label: "剪切" }, { role: "copy", label: "复制" }, { role: "paste", label: "粘贴" }, { role: "selectAll", label: "全选" }] },
+    { label: "窗口", submenu: [{ role: "minimize", label: "最小化" }, { role: "close", label: "关闭窗口" }, { role: "togglefullscreen", label: "全屏" }] },
+  ]));
+  const icon = nativeImage.createFromPath(join(import.meta.dirname, "trayTemplate.png"));
+  tray = new Tray(icon);
+  tray.setToolTip("my-agent");
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: "打开窗口", click: show }, { type: "separator" }, quit]));
+
+  app.on("activate", show);
+  app.on("second-instance", show);
+  app.on("before-quit", () => { quitting = true; });
+  app.on("will-quit", event => {
+    // MCP servers are separate programs, so give them a moment to stop.
+    event.preventDefault();
+    stopReminders();
+    const limit = new Promise(resolve => setTimeout(resolve, 5000));
+    void Promise.race([host.close(), limit]).finally(() => app.exit(0));
+  });
+  show();
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  process.chdir(homedir());
+  app.on("window-all-closed", () => {});
+  void app.whenReady().then(start).catch((error: unknown) => {
+    dialog.showErrorBox("my-agent 无法启动", error instanceof Error ? error.message : "未知错误");
+    app.exit(1);
+  });
+}

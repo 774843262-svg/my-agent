@@ -1,0 +1,318 @@
+import { runTurn } from "../../src/agent/loop.ts";
+import type { Agent } from "../../src/agent/loop.ts";
+import { undoHistory } from "../../src/agent/undo.ts";
+import { readMasks } from "../../src/audit/log.ts";
+import type { AgentConfig } from "../../src/config.ts";
+import { snapshot } from "../../src/fs/file-state.ts";
+import type { Edit } from "../../src/fs/undo.ts";
+import type { Action } from "../../src/hooks/pipeline.ts";
+import { createOpenAICompatClient } from "../../src/llm/openai-compat.ts";
+import type { LLMClient } from "../../src/llm/types.ts";
+import { memoryStore } from "../../src/memory/store.ts";
+import { token } from "../../src/redact/vault.ts";
+import { reminderStore } from "../../src/reminders/store.ts";
+import { rememberKey } from "../../src/security/approval.ts";
+import { guardedPath } from "../../src/security/workspace-guard.ts";
+import { listSessions, readSession } from "../../src/session/jsonl-store.ts";
+import { openAgent, workspace } from "../../src/session/open-agent.ts";
+import type { AgentBridge, AgentEvent, ApprovalAction, SessionSummary, StoredEvent } from "../renderer/src/bridge/types.ts";
+import { converter, fromMask, history } from "./convert.ts";
+
+const PARTIAL_MS = 40;
+
+type Request = { callId: string; event: AgentEvent; answer(value: { text: string; approved: boolean; remember: boolean } | undefined): void };
+
+interface Live {
+  id: string;
+  root: string;
+  title: string;
+  updatedAt: number;
+  events: StoredEvent[];
+  partial: string;
+  request?: Request | undefined;
+  controller?: AbortController | undefined;
+  send(text: string, controller: AbortController): Promise<void>;
+  undo(): void;
+  close(): Promise<void>;
+}
+
+export interface HostOptions {
+  config(): AgentConfig;
+  emit(sessionId: string, event: StoredEvent): void;
+  /** Called when the agent starts waiting for the user, or finishes. */
+  attention?(kind: "approval" | "question" | "done", title: string): void;
+  client?: LLMClient;
+}
+
+type Host = Omit<AgentBridge, "subscribe" | "getSettings" | "saveSettings" | "saveApiKey" | "pickWorkspace" | "changeDataDir">;
+
+export function titleFrom(text: string) {
+  const units = text.replace(/^\[User undid[^\n]*\n/, "").replace(/\s+/g, " ").trim().match(new RegExp(token.source + "|.", "gu")) ?? [];
+  return units.length > 24 ? units.slice(0, 24).join("") + "…" : units.join("");
+}
+
+function describe({ name, args, risk, preview, remember, ...action }: Action, root: string): ApprovalAction {
+  const canRemember = rememberKey({ name, args, risk, ...action, ...(remember && { remember }) }) !== undefined;
+  if (name === "shell") return { kind: "shell", command: String(args.command), cwd: root, network: args.network === true, canRemember };
+  if (name === "edit_file") {
+    const oldText = String(args.old_string);
+    let startLine = 1;
+    try {
+      const { text } = snapshot(guardedPath(root, String(args.path)));
+      startLine = text.slice(0, Math.max(0, text.indexOf(oldText))).split("\n").length;
+    } catch {
+      // A new file starts at line 1.
+    }
+    return { kind: "edit", path: String(args.path), oldText, newText: String(args.new_string), startLine };
+  }
+  const external = risk === "external";
+  return { kind: "tool", name, detail: preview ?? JSON.stringify(args, null, 2), external, sensitive: external && !remember, canRemember };
+}
+
+export function createHost({ config, emit, attention, client }: HostOptions) {
+  const live = new Map<string, Live>();
+  const opening = new Map<string, Promise<Live>>();
+  // The window may only open folders the user picked or used before.
+  const allowed = new Set<string>();
+
+  async function open(root: string, resume?: string): Promise<Live> {
+    const settings = config();
+    const past = resume ? history(readSession(settings.dataDir, resume), readMasks(settings.dataDir, resume)) : undefined;
+    const events = past?.events ?? [];
+    let id = resume ?? "";
+    let begun = false;
+    const turnId = () => begun ? convert.turnId() : convert.nextTurnId();
+    function push(stored: StoredEvent) {
+      events.push(stored);
+      if (id) emit(id, stored);
+    }
+    // The converter that read the file continues with the live turns, so turn numbers stay in step.
+    const convert = past?.convert ?? converter(push);
+    past?.redirect(push);
+    const before = events.length;
+    const opened = await openAgent({
+      config: settings, root, resume, reminders: reminderStore(settings.dataDir),
+      client: client ?? { chat: request => createOpenAICompatClient(config()).chat(request) },
+      onAudit(event) {
+        if ("type" in event) push(fromMask({ ts: new Date().toISOString(), ...event }, turnId()));
+      },
+    });
+    id = opened.id;
+    for (const stored of events.slice(before)) emit(id, stored);
+    for (const { name, error } of opened.servers) {
+      if (error) push({ ts: new Date().toISOString(), event: { type: "warning", turnId: convert.nextTurnId(), text: "MCP " + name + "：" + error } });
+    }
+    const { base } = opened;
+    const now = () => new Date().toISOString();
+    const remembered = new Set<string>();
+    const fileState = new Map<string, string>();
+    let callId = "";
+    let timer: NodeJS.Timeout | undefined;
+
+    function setPartial(text: string) {
+      session.partial = text;
+      if (!text) {
+        clearTimeout(timer);
+        timer = undefined;
+      } else timer ??= setTimeout(() => {
+        timer = undefined;
+        if (session.partial) emit(id, { ts: now(), event: { type: "reply_partial", turnId: convert.turnId(), content: session.partial } });
+      }, PARTIAL_MS);
+    }
+    function request(event: AgentEvent, signal: AbortSignal) {
+      return new Promise<Parameters<Request["answer"]>[0]>(resolve => {
+        const done: Request["answer"] = value => {
+          signal.removeEventListener("abort", cancel);
+          session.request = undefined;
+          resolve(value);
+        };
+        const cancel = () => done(undefined);
+        if (signal.aborted) return resolve(undefined);
+        signal.addEventListener("abort", cancel, { once: true });
+        session.request = { callId, event, answer: done };
+        emit(id, { ts: now(), event });
+        attention?.(event.type === "question_requested" ? "question" : "approval", session.title);
+      });
+    }
+    const agent: Agent = {
+      ...base, undo: undoHistory(),
+      store: {
+        append(event) {
+          base.store.append(event);
+          if (event.type === "user") {
+            begun = true;
+            session.title ||= titleFrom(event.content);
+          }
+          if (event.type === "assistant") setPartial("");
+          const stored = { v: 1 as const, ts: now(), ...event };
+          if (stored.type !== "prune" && stored.type !== "compaction") convert.add(stored);
+        },
+      },
+      approver: {
+        async approve(action, signal) {
+          const key = rememberKey(action);
+          if (key && remembered.has(key)) return { approved: true };
+          const answer = await request({ type: "approval_requested", turnId: convert.turnId(), callId, action: describe(action, root) }, signal);
+          if (!answer) return { approved: false };
+          if (answer.approved && answer.remember && key) remembered.add(key);
+          return { approved: answer.approved, ...(!answer.approved && answer.text && { reason: answer.text }) };
+        },
+      },
+      events: {
+        reply() {}, length() {},
+        reply_delta: text => setPartial(session.partial + text),
+        restart: () => {
+          setPartial("");
+          emit(id, { ts: now(), event: { type: "reply_partial", turnId: convert.turnId(), content: "" } });
+        },
+        tool(call, result) {
+          if (result) return;
+          convert.start(call, now());
+          callId = convert.callId(call.id);
+        },
+        async ask({ question, options }, signal) {
+          return (await request({ type: "question_requested", turnId: convert.turnId(), callId, question, ...(options && { options }) }, signal))?.text;
+        },
+      },
+    };
+    const session: Live = {
+      id, root, events, partial: "", updatedAt: Date.now(),
+      title: titleFrom(events.map(e => e.event).find(e => e.type === "user")?.content ?? ""),
+      async send(text, controller) {
+        session.controller = controller;
+        begun = false;
+        const edits: Edit[] = [];
+        try {
+          const outcome = await runTurn(agent, text, { workspaceRoot: root, fileState, signal: controller.signal, edits });
+          const error = outcome.error ? [outcome.error, outcome.detail].filter(Boolean).join("：") : undefined;
+          finish(outcome.status, outcome.tokens, error);
+        } catch (error) {
+          finish("error", 0, "内部错误：" + (error instanceof Error ? base.hooks.privacy.text(error.message) : "未知"));
+        } finally {
+          setPartial("");
+          session.controller = undefined;
+          session.updatedAt = Date.now();
+        }
+        function finish(status: Extract<AgentEvent, { type: "turn_finished" }>["status"], tokens: number, error?: string) {
+          const files = new Set(edits.map(e => e.path)).size;
+          // A message the hooks refused was never stored, so there is no turn to close.
+          if (!begun) push({ ts: now(), event: { type: "warning", turnId: convert.nextTurnId(), text: "这条消息没有发出：隐私检查或审计写入失败。" } });
+          else convert.finish(now(), { status, tokens, ...(error && { error }), ...(files && { edits: files }) });
+          if (status !== "aborted") attention?.("done", session.title);
+        }
+      },
+      undo() {
+        const files = agent.undo!.revert(agent, { workspaceRoot: root, fileState });
+        push({ ts: now(), event: { type: "undone", turnId: convert.turnId(), files } });
+      },
+      async close() {
+        session.controller?.abort();
+        await opened.close();
+      },
+    };
+    live.set(id, session);
+    return session;
+  }
+
+  function known(): SessionSummary[] {
+    const { dataDir } = config();
+    const list = new Map(listSessions(dataDir).map(({ id, workspace: path, title, updatedAt }) =>
+      [id, { id, workspace: path, title: titleFrom(title), updatedAt: new Date(updatedAt).toISOString() }]));
+    for (const { id, root, title, updatedAt } of live.values()) {
+      list.set(id, { id, workspace: root, title, updatedAt: new Date(updatedAt).toISOString() });
+    }
+    for (const session of list.values()) allowed.add(session.workspace);
+    return [...list.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  function permit(path: string) {
+    if (!allowed.has(path)) known();
+    if (!allowed.has(path)) throw Error("请先用“选择工作区”选择这个文件夹");
+    return workspace(path);
+  }
+  function resume(id: string) {
+    const found = live.get(id);
+    if (found) return Promise.resolve(found);
+    let pending = opening.get(id);
+    if (!pending) {
+      const info = known().find(s => s.id === id);
+      if (!info) throw Error("找不到这个会话");
+      pending = open(permit(info.workspace), id).finally(() => opening.delete(id));
+      opening.set(id, pending);
+    }
+    return pending;
+  }
+  function memories(path: string | null) {
+    // Without a project only the notes about the user matter.
+    const store = memoryStore(config().dataDir, path ? permit(path) : "/");
+    return { store, items: () => store.all().filter(m => path || m.scope === "user") };
+  }
+
+  const host: Host = {
+    async listSessions() {
+      return known();
+    },
+    async loadSession(id) {
+      const session = live.get(id) ?? await opening.get(id);
+      if (!session) {
+        const { dataDir } = config();
+        return history(readSession(dataDir, id), readMasks(dataDir, id)).events;
+      }
+      const ts = new Date().toISOString();
+      const turnId = session.events.at(-1)?.event.turnId ?? "t1";
+      return [...session.events,
+        ...(session.partial ? [{ ts, event: { type: "reply_partial" as const, turnId, content: session.partial } }] : []),
+        ...(session.request ? [{ ts, event: session.request.event }] : [])];
+    },
+    async createSession(path) {
+      const { id, root, title, updatedAt } = await open(permit(path));
+      return { id, workspace: root, title, updatedAt: new Date(updatedAt).toISOString() };
+    },
+    async send(id, text) {
+      const session = await resume(id);
+      if (session.controller) throw Error("上一轮还没有结束");
+      if (!text.trim()) return;
+      await session.send(text, new AbortController());
+    },
+    async cancel(id) {
+      live.get(id)?.controller?.abort();
+    },
+    async resolveApproval(id, callId, approved, reason, remember = false) {
+      const request = live.get(id)?.request;
+      if (request?.callId !== callId || request.event.type !== "approval_requested") throw Error("这个审批已经失效");
+      request.answer({ approved, text: reason ?? "", remember });
+    },
+    async answerQuestion(id, callId, answer) {
+      const request = live.get(id)?.request;
+      if (request?.callId !== callId || request.event.type !== "question_requested") throw Error("这个问题已经失效");
+      request.answer({ approved: true, text: answer, remember: false });
+    },
+    async undo(id) {
+      const session = live.get(id);
+      if (!session || session.controller) throw Error("现在不能撤销");
+      session.undo();
+    },
+    async getNotebook(path) {
+      return {
+        reminders: reminderStore(config().dataDir).list().map(({ id, text, at, repeat }) => ({ id, text, at, ...(repeat && { repeat }) })),
+        memories: memories(path).items(),
+      };
+    },
+    async cancelReminder(id) {
+      reminderStore(config().dataDir).remove(id);
+    },
+    async forget(path, id) {
+      memories(path).store.remove(id);
+    },
+  };
+  return {
+    ...host,
+    allow: (path: string) => {
+      const root = workspace(path);
+      allowed.add(root);
+      return root;
+    },
+    async close() {
+      await Promise.all([...live.values()].map(session => session.close()));
+    },
+  };
+}

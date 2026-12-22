@@ -1,6 +1,6 @@
 # my-agent
 
-A Node.js 24 TypeScript coding assistant with an OpenAI-compatible client, Chinese CLI, and resumable JSONL sessions.
+A security-first coding and personal assistant agent for macOS, written in TypeScript. It has a desktop app and a terminal interface, works with OpenAI-compatible models, asks before every change, and masks private data before the model sees it.
 
 ## Quick start
 
@@ -13,6 +13,21 @@ node src/main.ts --workspace ./tests/fixtures/demo-repo --resume SESSION_ID
 ```
 
 Try asking the agent to fix the cart discount and run the tests. Use a copy to preserve the failing fixture. Type `/help` or `/exit`. Esc or Ctrl+C cancels a running turn. Esc at an approval prompt rejects the action and cancels the turn. Ctrl+C exits when idle.
+
+## Desktop app
+
+```sh
+pnpm desktop        # build and run
+pnpm desktop:pack   # build desktop/dist/my-agent-darwin-*/my-agent.app
+```
+
+The desktop app and the terminal share the same kernel and data directory. `src/session/open-agent.ts` wires both. The Electron main process runs the agent. The window only draws events and sends back decisions through a small checked interface.
+
+- The page has no Node access, no network access and cannot navigate or open windows. Every call from it is validated in the main process. It can only open folders picked in the system dialog or used before.
+- Real values reach the page only inside a pending approval and are dropped after the decision.
+- An API key saved in settings is encrypted by the macOS keychain and cannot be read back by the page. Otherwise the app reads `MY_AGENT_*` and `PATH` from your login shell. Changing the service address needs confirmation in a system dialog.
+- Closing the window keeps the agent and reminders running in the menu bar. Quit from there or with Cmd+Q.
+- The packaged app is signed for the local Mac only. Set `electron_config_cache` to choose where the Electron download is kept. The output folder must be on a disk that supports symbolic links, so not exFAT.
 
 ## Long tasks
 
@@ -30,7 +45,7 @@ Session logs append pruning and summary events. Compression reduces future reque
 
 ## Reminders
 
-Ask for a reminder in plain words, for example "remind me every weekday at 9". Each one needs approval and can repeat daily, on weekdays, weekly or monthly. It appears in the terminal and as a macOS notification. Use `/reminders` to list them. They fire only while the agent is running, and missed ones appear at the next start. `reminders.json` in the data directory holds the real text, because placeholders do not survive a restart. The model only sees placeholders, and secrets are refused.
+Ask for a reminder in plain words, for example "remind me every weekday at 9". Each one needs approval and can repeat daily, on weekdays, weekly or monthly. It appears in the terminal and as a macOS notification. Use `/reminders` to list them. They fire only while the terminal agent or the desktop app is running, and missed ones appear at the next start. `reminders.json` in the data directory holds the real text, because placeholders do not survive a restart. The model only sees placeholders, and secrets are refused.
 
 ## Memory
 
@@ -73,4 +88,4 @@ Audit records in `audit/<sessionId>.jsonl` contain timestamps, processing points
 
 ## Tests
 
-Run `./node_modules/.bin/tsc --noEmit` and `./node_modules/.bin/vitest run`. The adapter tests need permission to listen on localhost. The demo has one intentional failure, excluded from Vitest. Run it with `cd tests/fixtures/demo-repo && node --test`.
+Run `pnpm typecheck` and `./node_modules/.bin/vitest run`. The adapter tests need permission to listen on localhost. For the desktop app, `pnpm desktop:ui` checks the interface with sample data in Chrome and `pnpm desktop:e2e` drives the real app against a local stand-in for the model. The demo has one intentional failure, excluded from Vitest. Run it with `cd tests/fixtures/demo-repo && node --test`.

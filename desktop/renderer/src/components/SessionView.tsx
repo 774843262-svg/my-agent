@@ -1,0 +1,159 @@
+import { ArrowDown, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { AgentBridge, SessionSummary } from "../bridge/types";
+import { useSession } from "../hooks/useSession";
+import { useI18n } from "../i18n/I18nContext";
+import { buildTimeline, isRunning, lastUserText, pendingApproval, pendingQuestion, undoable } from "../lib/timeline";
+import { ApprovalPanel } from "./ApprovalPanel";
+import { Composer } from "./Composer";
+import { Conversation } from "./Conversation";
+import { Notice } from "./Notice";
+import { PrivacyPage } from "./PrivacyPage";
+import { QuestionPanel } from "./QuestionPanel";
+
+interface SessionViewProps {
+  bridge: AgentBridge;
+  session: SessionSummary;
+  model: string;
+  view: "chat" | "privacy";
+  draft: string;
+  onDraft(text: string): void;
+  /** 新会话的第一句话，订阅好之后才发出，取一次就清空。 */
+  takeFirst(id: string): string | undefined;
+  onChange(): void;
+  onNewSession(): void;
+}
+
+export function SessionView({ bridge, session, model, view, draft, onDraft, takeFirst, onChange, onNewSession }: SessionViewProps) {
+  const { t, lang } = useI18n();
+  const { id, workspace } = session;
+  const { events, status, reload } = useSession(bridge, id, lang, onChange);
+  const [sendError, setSendError] = useState<string>();
+  const [atEnd, setAtEnd] = useState(true);
+  const stick = useRef(true);
+  const scroller = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+
+  const turns = useMemo(() => buildTimeline(events), [events]);
+  const pending = useMemo(() => pendingApproval(events), [events]);
+  const running = useMemo(() => isRunning(events), [events]);
+  const question = useMemo(() => pendingQuestion(events), [events]);
+  const changed = useMemo(() => undoable(events), [events]);
+  const lastEvent = events.findLast(({ event }) => event.type !== "redacted" && event.type !== "warning")?.event;
+  // 有工具在跑或在等批准时，那一行自己会说明状态。
+  const busy = lastEvent?.type === "tool_started" || lastEvent?.type === "approval_requested"
+    || lastEvent?.type === "question_requested" || lastEvent?.type === "reply_partial"
+    || (lastEvent?.type === "tool_decided" && lastEvent.decision !== "user_denied" && lastEvent.decision !== "deny");
+  const thinking = running && !busy;
+
+  const run = useCallback((task: Promise<void>) => {
+    setSendError(undefined);
+    task.catch((error: unknown) => setSendError(error instanceof Error ? error.message : String(error)));
+  }, []);
+  const send = useCallback((text: string) => run(bridge.send(id, text)), [bridge, id, run]);
+
+  useEffect(() => {
+    const first = takeFirst(id);
+    if (first) send(first);
+  }, [id, send, takeFirst]);
+
+  // 打开会话时草稿已经在输入框里，光标放到末尾，接着打的字才不会插到前面。
+  useLayoutEffect(() => {
+    const input = composer.current;
+    input?.setSelectionRange(input.value.length, input.value.length);
+  }, []);
+
+  // 审批结束后，面板带着焦点一起消失，把焦点还给输入框。
+  const pendingId = pending?.callId ?? question?.callId;
+  useLayoutEffect(() => {
+    if (!pendingId && document.activeElement === document.body) composer.current?.focus();
+  }, [pendingId]);
+
+  const measure = () => {
+    const element = scroller.current;
+    if (!element) return;
+    const end = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+    stick.current = end;
+    setAtEnd(end);
+  };
+  const toEnd = () => {
+    const element = scroller.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  };
+
+  // 停在底部时跟着新内容走；用户往上翻了就不动。自己发消息时总是回到底部。
+  useLayoutEffect(() => {
+    if (stick.current || lastEvent?.type === "user") toEnd();
+    measure();
+  }, [events, lastEvent, status, view]);
+  useLayoutEffect(() => {
+    if (!scroller.current) return;
+    const observer = new ResizeObserver(() => { if (stick.current) toEnd(); });
+    observer.observe(scroller.current);
+    return () => observer.disconnect();
+  }, [view]);
+
+  if (view === "privacy") return <PrivacyPage events={events} />;
+
+  const submit = () => { send(draft.trim()); onDraft(""); };
+  const actions = running ? undefined : {
+    onRetry: () => send(lastUserText(events)),
+    onContinue: () => send(t("continuePrompt")),
+    onNewSession,
+  };
+
+  return (
+    <main className="main">
+      <div ref={scroller} className="main__scroll" onScroll={measure} onTransitionEnd={measure}>
+        <div className="main__inner">
+          {status === "loading" && events.length === 0 && (
+            <div className="loading" role="status">
+              <span className="loading__text">{t("loadingSession")}</span>
+              {["62%", "88%", "74%"].map((width) => <div key={width} className="loading__line" style={{ width }} />)}
+            </div>
+          )}
+          {status === "failed" && (
+            <Notice bad title={t("loadFailed")} hint={t("loadFailedHint")}>
+              <button type="button" className="btn btn--sm" onClick={reload}>{t("noticeRetry")}</button>
+            </Notice>
+          )}
+          <Conversation turns={turns} thinking={thinking} actions={actions} />
+          {changed > 0 && !running && (
+            <div className="undo">
+              <span>{t("undoOffer", changed)}</span>
+              <button type="button" className="btn btn--sm" onClick={() => run(bridge.undo(id))}><Undo2 size={13} aria-hidden />{t("undoButton")}</button>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="dock">
+        {!atEnd && (
+          <button type="button" className="btn btn--sm dock__jump" onClick={toEnd}>
+            <ArrowDown size={13} aria-hidden />{t("backToLatest")}
+          </button>
+        )}
+        <div className="dock__inner">
+          {sendError !== undefined && <Notice bad title={t("noticeErrorTitle")} detail={sendError} />}
+          {pending && (
+            <ApprovalPanel
+              key={pending.callId}
+              action={pending.action}
+              onDecide={(approved, reason, remember) => bridge.resolveApproval(id, pending.callId, approved, reason, remember)}
+            />
+          )}
+          {question && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
+          <Composer
+            ref={composer}
+            value={draft}
+            onChange={onDraft}
+            onSend={submit}
+            onStop={() => { void bridge.cancel(id); }}
+            running={running}
+            workspace={workspace}
+            model={model}
+          />
+        </div>
+      </div>
+    </main>
+  );
+}

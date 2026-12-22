@@ -19,6 +19,11 @@ function prompt({ name, args, preview, risk, remember }: Action) {
   return sanitize(lines.join("\n") + "\n允许吗？[" + choices + "，拒绝时可附理由：n 理由] ");
 }
 
+/** What "do not ask again this run" would cover. Undefined when the action must be confirmed every time. */
+export function rememberKey({ name, args, remember }: Action) {
+  return name === "shell" && args.network !== true ? JSON.stringify([args.command, args.timeout_sec ?? 120]) : remember;
+}
+
 type Ask = (prompt: string, signal: AbortSignal) => Promise<string>;
 
 export function terminalApprover(ask: Ask, tty = !!process.stdin.isTTY): Approver {
@@ -26,8 +31,7 @@ export function terminalApprover(ask: Ask, tty = !!process.stdin.isTTY): Approve
   return {
     async approve(action, signal) {
       if (!tty || signal.aborted) return { approved: false };
-      const key = action.name === "shell" && action.args.network !== true
-        ? JSON.stringify([action.args.command, action.args.timeout_sec ?? 120]) : action.remember;
+      const key = rememberKey(action);
       if (key && allowed.has(key)) return { approved: true };
       let question = prompt(action);
       // Anything unclear is asked again, and never counts as a yes.

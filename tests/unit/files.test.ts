@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { expect, it } from "vitest";
 import { atomicWrite } from "../../src/fs/atomic-write.ts";
-import { workspace } from "../../src/main.ts";
+import { workspace } from "../../src/session/open-agent.ts";
 import { guardedPath } from "../../src/security/workspace-guard.ts";
 import { editFile } from "../../src/tools/edit-file.ts";
 import { readFile } from "../../src/tools/read-file.ts";

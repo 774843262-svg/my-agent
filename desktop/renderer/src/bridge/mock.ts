@@ -1,0 +1,305 @@
+import type { Lang } from "../i18n/messages";
+import { HISTORIES, buildHistorySession, type HistoryDef } from "./histories";
+import { createVault } from "./redact";
+import { cartStory } from "./story";
+import type { ApprovalResult, StoryContext, StoryFn } from "./storyContext";
+import type { AgentBridge, AgentEvent, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
+
+const WORKSPACES = ["~/projects/demo-shop", "~/projects/notes-cli", "~/projects/ledger-tools"];
+
+const delay = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
+// 一次播放的控制句柄：停止时让所有等待立刻结束，审批等待返回 null。
+class Run {
+  stopped = false;
+  private waiters = new Set<() => void>();
+  private approvals = new Map<string, (result: ApprovalResult | null) => void>();
+
+  wait(ms: number): Promise<void> {
+    if (this.stopped) return Promise.resolve();
+    return new Promise((resolve) => {
+      const wake = () => { clearTimeout(timer); this.waiters.delete(wake); resolve(); };
+      const timer = setTimeout(wake, ms);
+      this.waiters.add(wake);
+    });
+  }
+
+  ask(callId: string): Promise<ApprovalResult | null> {
+    if (this.stopped) return Promise.resolve(null);
+    return new Promise((resolve) => { this.approvals.set(callId, resolve); });
+  }
+
+  answer(callId: string, result: ApprovalResult): void {
+    const resolve = this.approvals.get(callId);
+    if (!resolve) return;
+    this.approvals.delete(callId);
+    resolve(result);
+  }
+
+  stop(): void {
+    this.stopped = true;
+    for (const wake of [...this.waiters]) wake();
+    this.waiters.clear();
+    for (const resolve of [...this.approvals.values()]) resolve(null);
+    this.approvals.clear();
+  }
+}
+
+interface SessionRecord {
+  id: string;
+  workspace: string;
+  story: StoryFn;
+  history?: HistoryDef;
+  title: string;
+  updatedAt: string;
+  appended: StoredEvent[];
+  mask: ReturnType<typeof createVault>;
+}
+
+// 标题取自脱敏后的文字，截断时不会把占位符切成两半。
+function titleFrom(masked: string): string {
+  const units = masked.replace(/\s+/g, " ").trim().match(/\[\[[a-z_]+:\d+\]\]|./gu) ?? [];
+  return units.length > 22 ? `${units.slice(0, 22).join("")}…` : units.join("");
+}
+
+export function createMockBridge(): AgentBridge {
+  return new MockBridge();
+}
+
+class MockBridge implements AgentBridge {
+  private settings: Settings = {
+    baseURL: "https://api.example.com/v1",
+    model: "deepseek-v3",
+    hasApiKey: true,
+    language: "zh",
+    appearance: "system",
+  };
+
+  private sessions = new Map<string, SessionRecord>();
+  private recordedCache: { lang: Lang; events: Map<string, StoredEvent[]> } | null = null;
+  private listeners = new Map<string, Set<(event: StoredEvent) => void>>();
+  private runs = new Map<string, Run>();
+  private attempts = new Map<string, number>();
+  private callSeq = 0;
+  private turnSeq = 0;
+  private liveSeq = 0;
+  private workspaceCursor = 0;
+
+  constructor() {
+    for (const def of HISTORIES) {
+      this.sessions.set(def.id, {
+        id: def.id,
+        workspace: def.workspace,
+        story: def.story,
+        history: def,
+        title: def.title.zh,
+        updatedAt: new Date(Date.now() - def.minutesAgo * 60_000).toISOString(),
+        appended: [],
+        mask: createVault(),
+      });
+    }
+  }
+
+  private async recorded(): Promise<Map<string, StoredEvent[]>> {
+    const lang = this.settings.language;
+    if (this.recordedCache && this.recordedCache.lang === lang) return this.recordedCache.events;
+    const events = new Map<string, StoredEvent[]>();
+    for (const def of HISTORIES) events.set(def.id, await buildHistorySession(def, lang));
+    this.recordedCache = { lang, events };
+    return events;
+  }
+
+  private push(sessionId: string, event: AgentEvent): void {
+    const stored: StoredEvent = { ts: new Date().toISOString(), event };
+    this.sessions.get(sessionId)?.appended.push(stored);
+    for (const listener of this.listeners.get(sessionId) ?? []) listener(stored);
+  }
+
+  private liveContext(sessionId: string, run: Run, turnId: string, attempt: number): { ctx: StoryContext; done: () => boolean } {
+    const lang = this.settings.language;
+    let finished = false;
+    const emit = (event: AgentEvent) => { if (!run.stopped) this.push(sessionId, event); };
+    const nextCallId = () => `call-${++this.callSeq}`;
+
+    const ctx: StoryContext = {
+      turnId,
+      lang,
+      recorded: false,
+      attempt,
+      cancelled: () => run.stopped,
+      emit,
+      wait: (ms) => run.wait(ms),
+      pick: (zh, en) => (lang === "zh" ? zh : en),
+      say: (zh, en) => emit({ type: "reply", turnId, content: lang === "zh" ? zh : en }),
+      redact: (at, items) => emit({ type: "redacted", turnId, at, items }),
+      finish: (status, tokens, error) => {
+        finished = true;
+        emit({ type: "turn_finished", turnId, status, tokens, ...(error !== undefined ? { error } : {}) });
+      },
+      tool: async (name, args, result, opts) => {
+        const callId = nextCallId();
+        const ms = opts?.ms ?? 120;
+        emit({ type: "tool_started", turnId, callId, name, args });
+        await run.wait(ms);
+        emit({ type: "tool_finished", turnId, callId, content: result, isError: opts?.isError ?? false, ms });
+      },
+      approval: async (input) => {
+        const callId = nextCallId();
+        emit({ type: "tool_started", turnId, callId, name: input.name, args: input.args });
+        emit({ type: "approval_requested", turnId, callId, action: input.action });
+        const answer = await run.ask(callId);
+        if (!answer) return null;
+        const reason = answer.reason ? this.sessions.get(sessionId)?.mask(answer.reason) : undefined;
+        if (reason?.items.length) emit({ type: "redacted", turnId, at: "user_input", items: reason.items });
+        const decision: ApprovalResult = { approved: answer.approved, ...(reason ? { reason: reason.masked } : {}) };
+        emit({
+          type: "tool_decided",
+          turnId,
+          callId,
+          decision: decision.approved ? "user_approved" : "user_denied",
+          ...(decision.reason !== undefined ? { reason: decision.reason } : {}),
+        });
+        if (!decision.approved) return decision;
+        await run.wait(input.ms);
+        emit({ type: "tool_finished", turnId, callId, content: input.result, isError: input.isError ?? false, ms: input.ms });
+        return decision;
+      },
+      blocked: (name, args, reason, items) => {
+        const callId = nextCallId();
+        if (items && items.length > 0) emit({ type: "redacted", turnId, at: "tool_args", action: "blocked", items });
+        emit({ type: "tool_started", turnId, callId, name, args });
+        emit({ type: "tool_decided", turnId, callId, decision: "deny", reason });
+      },
+    };
+
+    return { ctx, done: () => finished };
+  }
+
+  async listSessions(): Promise<SessionSummary[]> {
+    await delay(120);
+    const lang = this.settings.language;
+    const summaries: SessionSummary[] = [];
+    for (const record of this.sessions.values()) {
+      summaries.push({
+        id: record.id,
+        title: record.history ? record.history.title[lang] : record.title,
+        workspace: record.workspace,
+        updatedAt: record.updatedAt,
+      });
+    }
+    return summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async loadSession(id: string): Promise<StoredEvent[]> {
+    await delay(380);
+    const recorded = await this.recorded();
+    const record = this.sessions.get(id);
+    if (!record) return [];
+    return [...(recorded.get(id) ?? []), ...record.appended];
+  }
+
+  async createSession(workspace: string): Promise<SessionSummary> {
+    await delay(120);
+    const id = `s-live-${++this.liveSeq}`;
+    const updatedAt = new Date().toISOString();
+    this.sessions.set(id, { id, workspace, story: cartStory, title: "", updatedAt, appended: [], mask: createVault() });
+    return { id, title: "", workspace, updatedAt };
+  }
+
+  async pickWorkspace(): Promise<string | null> {
+    await delay(220);
+    const workspace = WORKSPACES[this.workspaceCursor % WORKSPACES.length] ?? "~/projects/demo-shop";
+    this.workspaceCursor += 1;
+    return workspace;
+  }
+
+  async send(sessionId: string, text: string): Promise<void> {
+    const record = this.sessions.get(sessionId);
+    if (!record || text.trim().length === 0 || this.runs.has(sessionId)) return;
+
+    const run = new Run();
+    this.runs.set(sessionId, run);
+    const turnId = `turn-${++this.turnSeq}`;
+    const attempt = (this.attempts.get(sessionId) ?? 0) + 1;
+    this.attempts.set(sessionId, attempt);
+
+    const { masked, items } = record.mask(text);
+    if (!record.history && !record.title) record.title = titleFrom(masked);
+    this.push(sessionId, { type: "user", turnId, content: masked });
+    if (items.length > 0) this.push(sessionId, { type: "redacted", turnId, at: "user_input", items });
+
+    const { ctx, done } = this.liveContext(sessionId, run, turnId, attempt);
+    try {
+      await record.story(ctx);
+    } finally {
+      if (run.stopped && !done()) {
+        this.push(sessionId, { type: "turn_finished", turnId, status: "aborted", tokens: 0 });
+      }
+      record.updatedAt = new Date().toISOString();
+      this.runs.delete(sessionId);
+    }
+  }
+
+  async cancel(sessionId: string): Promise<void> {
+    this.runs.get(sessionId)?.stop();
+  }
+
+  async resolveApproval(sessionId: string, callId: string, approved: boolean, reason?: string): Promise<void> {
+    await delay(60);
+    this.runs.get(sessionId)?.answer(callId, { approved, ...(reason !== undefined ? { reason } : {}) });
+  }
+
+  async answerQuestion(): Promise<void> {}
+
+  async undo(sessionId: string): Promise<void> {
+    const last = this.sessions.get(sessionId)?.appended.findLast(({ event }) => event.type === "turn_finished")?.event;
+    if (last) this.push(sessionId, { type: "undone", turnId: last.turnId, files: [{ path: "src/cart.js", ok: true }] });
+  }
+
+  private notebook: Notebook = {
+    reminders: [
+      { id: 1, text: "交周报", at: Date.now() + 3 * 3_600_000, repeat: "weekly" },
+      { id: 2, text: "检查测试环境的备份", at: Date.now() + 26 * 3_600_000 },
+    ],
+    memories: [
+      { id: "u1", scope: "user", text: "回答用中文，代码注释用英文" },
+      { id: "p1", scope: "project", text: "金额一律用分做单位" },
+    ],
+  };
+
+  async getNotebook(): Promise<Notebook> {
+    await delay(60);
+    return structuredClone(this.notebook);
+  }
+
+  async cancelReminder(id: number): Promise<void> {
+    this.notebook.reminders = this.notebook.reminders.filter((item) => item.id !== id);
+  }
+
+  async forget(_workspace: string | null, id: string): Promise<void> {
+    this.notebook.memories = this.notebook.memories.filter((item) => item.id !== id);
+  }
+
+  subscribe(sessionId: string, listener: (event: StoredEvent) => void): () => void {
+    const set = this.listeners.get(sessionId) ?? new Set<(event: StoredEvent) => void>();
+    this.listeners.set(sessionId, set);
+    set.add(listener);
+    return () => { set.delete(listener); };
+  }
+
+  async getSettings(): Promise<Settings> {
+    await delay(60);
+    return { ...this.settings };
+  }
+
+  async saveSettings(patch: SettingsPatch): Promise<Settings> {
+    await delay(140);
+    this.settings = { ...this.settings, ...patch };
+    return { ...this.settings };
+  }
+
+  async saveApiKey(key: string): Promise<void> {
+    await delay(160);
+    this.settings = { ...this.settings, hasApiKey: key.trim().length > 0 };
+  }
+}

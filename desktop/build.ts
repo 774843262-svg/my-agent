@@ -1,0 +1,26 @@
+import { copyFileSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { rgPath } from "@vscode/ripgrep";
+import { build } from "vite";
+import { VERSION } from "../src/main.ts";
+
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const mock = process.argv.includes("--mock");
+const out = here("build/app/");
+
+await build({ configFile: here("vite.config.ts"), mode: mock ? "mock" : "production", logLevel: "warn" });
+if (!mock) {
+  // The preload script runs in Electron's sandbox, which only loads CommonJS.
+  for (const [entry, file, format] of [["main/index.ts", "main.js", "es"], ["preload/index.ts", "preload.cjs", "cjs"]] as const) {
+    await build({
+      configFile: false, logLevel: "warn", publicDir: false,
+      resolve: { alias: { "@vscode/ripgrep": here("main/rg.ts") } },
+      ssr: { noExternal: true, external: ["electron"] },
+      build: { ssr: here(entry), target: "node24", outDir: out, emptyOutDir: false, minify: false, rollupOptions: { output: { entryFileNames: file, format, codeSplitting: false } } },
+    });
+  }
+  mkdirSync(out + "bin", { recursive: true });
+  copyFileSync(rgPath, out + "bin/rg");
+  cpSync(here("assets/"), out, { recursive: true, filter: path => !path.endsWith(".icns") && !path.endsWith(".svg") });
+  writeFileSync(out + "package.json", JSON.stringify({ name: "my-agent", productName: "my-agent", version: VERSION, type: "module", main: "main.js" }, null, 2) + "\n");
+}

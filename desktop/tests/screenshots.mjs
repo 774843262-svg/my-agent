@@ -1,0 +1,54 @@
+import { mkdir } from "node:fs/promises";
+import { approval, send, TASK, withApp } from "./browser.mjs";
+
+const out = new URL("../screenshots/", import.meta.url).pathname;
+await mkdir(out, { recursive: true });
+
+async function tour(open, theme, options = {}, english = false) {
+  const page = await open({ colorScheme: theme, ...options });
+  const suffix = english ? "en" : options.viewport ? "960" : theme;
+  const shot = async (name) => {
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: `${out}${name}-${suffix}.png` });
+  };
+  if (english) {
+    await page.getByRole("button", { name: "设置" }).click();
+    await page.getByRole("radio", { name: "English" }).click({ force: true });
+    await page.getByRole("button", { name: "New session" }).click();
+  }
+  const allow = page.getByRole("button", { name: /允许这一次|Allow once/ });
+
+  if (!english) await shot("empty");
+  await send(page, english ? "The save-50-over-300 coupon does nothing at exactly 300. Please fix it. Call me at 13800138000." : TASK);
+  await approval(page).waitFor();
+  await shot("approval-command");
+  await allow.click();
+  await page.getByText(/修改文件|edit a file/).waitFor();
+  await shot("approval-edit");
+  await allow.click();
+  await page.getByText(/修改文件|edit a file/).waitFor({ state: "detached" });
+  await allow.click();
+  await page.getByText(/4 项全部通过|all 4 tests/).waitFor();
+  await shot("main");
+  await page.getByRole("button", { name: /隐私记录|Privacy log/ }).click();
+  await shot("privacy");
+  await page.getByRole("button", { name: /设置|Settings/ }).click();
+  await shot("settings");
+  if (!english && !options.viewport) {
+    for (const [title, name] of [["同步 dist", "state-error"], ["写接口说明", "state-length"], ["拆分导出", "state-aborted"], ["迁移到 TypeScript", "state-limit"]]) {
+      await page.getByRole("button", { name: title }).click();
+      await page.locator(".notice").waitFor();
+      await shot(name);
+    }
+  }
+  if (page.problems.length) throw new Error(page.problems.join("\n"));
+}
+
+await withApp(async (open) => {
+  await Promise.all([
+    tour(open, "light"),
+    tour(open, "dark"),
+    tour(open, "light", { viewport: { width: 960, height: 640 } }),
+    tour(open, "light", {}, true),
+  ]);
+});

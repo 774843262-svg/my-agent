@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { approval, send, TASK, withApp } from "./browser.mjs";
+
+const box = (page) => page.getByRole("textbox", { name: "输入消息" });
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+
+const cases = {
+  async "审批前停下，焦点在标题上，回车不会误批"(page) {
+    await send(page, TASK);
+    await box(page).pressSequentially("正在打的字");
+    await approval(page).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName), "H2");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(1200);
+    assert.equal(await approval(page).count(), 1);
+    assert.equal(await box(page).inputValue(), "正在打的字");
+  },
+
+  async "发出第一句后接着打字，顺序不乱"(page) {
+    await send(page, TASK);
+    await page.keyboard.type("abcdefghijklmnopqrstuvwxyz", { delay: 15 });
+    assert.equal(await box(page).inputValue(), "abcdefghijklmnopqrstuvwxyz");
+  },
+
+  async "原文不出现在任何地方"(page) {
+    await send(page, "打 13800138000 或 13900139000，再打 13800138000，邮箱 a.b@example.com，密钥 sk-abcdefghijklmnop1234");
+    await approval(page).waitFor();
+    const html = await page.content();
+    for (const raw of ["13800138000", "13900139000", "a.b@example.com", "sk-abcdefghijklmnop"]) assert.ok(!html.includes(raw), raw);
+    const bars = await page.locator(".msg--user .redact").allInnerTexts();
+    assert.deepEqual(bars, ["手机号 1", "手机号 2", "手机号 1", "邮箱 1", "密钥 1"]);
+    await button(page, "拒绝").click();
+    await page.getByRole("textbox", { name: /理由/ }).fill("先问 13700137000");
+    await page.keyboard.press("Enter");
+    await page.getByText("先不跑测试").waitFor();
+    assert.ok(!(await page.content()).includes("13700137000"));
+    await page.getByRole("button", { name: "隐私记录" }).click();
+    await page.getByText("遮住了 8 处敏感信息").waitFor();
+  },
+
+  async "拒绝修改会走另一条路，并留下理由"(page) {
+    await send(page, TASK);
+    await approval(page).waitFor();
+    await button(page, "允许这一次").click();
+    await page.getByText("需要你批准：修改文件").waitFor();
+    await button(page, "拒绝").click();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "拒绝");
+    await button(page, "拒绝").click();
+    await page.getByRole("textbox", { name: /理由/ }).fill("不要改测试");
+    await button(page, "确认拒绝").click();
+    await page.getByText("已拒绝修改 src/cart.js：不要改测试").waitFor();
+    await page.getByText("所以我没有改代码").waitFor();
+    await button(page, "发送").waitFor();
+  },
+
+  async "停止立刻生效"(page) {
+    await send(page, TASK);
+    await approval(page).waitFor();
+    await button(page, "停止").click();
+    await page.getByText("已取消本轮").waitFor({ timeout: 1000 });
+    assert.equal(await approval(page).count(), 0);
+    await page.getByText("已取消 npm test").waitFor();
+  },
+
+  async "运行中停止，不会一直显示运行中"(page) {
+    await send(page, TASK);
+    await approval(page).waitFor();
+    await button(page, "允许这一次").click();
+    await page.locator(".tool__meta", { hasText: "运行中" }).waitFor();
+    await button(page, "停止").click();
+    await page.getByText("已取消本轮").waitFor({ timeout: 1000 });
+    assert.equal(await page.locator(".tool__meta", { hasText: "运行中" }).count(), 0);
+  },
+
+  async "输入法选词时回车不发送，Shift+Enter 换行"(page) {
+    await box(page).fill("nihao");
+    await box(page).evaluate((element) => {
+      const fire = (init) => element.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }));
+      fire({ isComposing: true });
+      fire({ keyCode: 229 });
+    });
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator(".msg--user").count(), 0);
+    await box(page).press("Shift+Enter");
+    assert.equal(await box(page).inputValue(), "nihao\n");
+  },
+
+  async "往上翻时不被拉走，可以回到最新"(page) {
+    await page.setViewportSize({ width: 960, height: 640 });
+    await page.getByRole("button", { name: "写接口说明文档" }).click();
+    await page.locator(".notice").waitFor();
+    await send(page, "再说一遍");
+    await page.locator(".msg--user").nth(1).waitFor();
+    const scroller = page.locator(".main__scroll");
+    await scroller.evaluate((element) => { element.scrollTop = 0; });
+    await page.getByText("四个命令都写完了").waitFor({ state: "attached" });
+    assert.equal(await scroller.evaluate((element) => element.scrollTop), 0);
+    await button(page, "回到最新").click();
+    await button(page, "回到最新").waitFor({ state: "detached" });
+    assert.ok(await scroller.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight < 2));
+  },
+
+  async "出错后重试能继续"(page) {
+    await page.getByRole("button", { name: "同步 dist" }).click();
+    await page.getByText("连接超时").waitFor();
+    await button(page, "重试").click();
+    await approval(page).waitFor();
+    assert.equal(await page.locator(".msg--user").count(), 2);
+  },
+
+  async "切走再切回，内容不丢不重复"(page) {
+    await send(page, TASK);
+    await approval(page).waitFor();
+    await page.getByRole("button", { name: "拆分导出模块" }).click();
+    await page.getByText("已取消本轮").waitFor();
+    await page.getByRole("button", { name: /满 300/ }).click();
+    await approval(page).waitFor();
+    assert.equal(await page.locator(".msg--user").count(), 1);
+    assert.equal(await page.locator(".tool").count(), 4);
+  },
+
+  async "30 步读取收成一行，点开能看全"(page) {
+    await page.getByRole("button", { name: "迁移到 TypeScript" }).click();
+    await page.getByText("读取 16 个文件，搜索 14 次").click();
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator(".tool__nested .tool").count(), 30);
+    assert.equal(await page.getByRole("button", { name: "新建会话" }).count(), 2);
+  },
+
+  async "密钥不回显，两种语言都没有横向滚动"(page) {
+    await page.setViewportSize({ width: 960, height: 640 });
+    await page.getByRole("button", { name: "设置" }).click();
+    await button(page, "替换密钥").click();
+    await page.getByRole("textbox", { name: "API 密钥" }).fill("sk-test-value-000000000");
+    await button(page, "保存密钥").click();
+    await button(page, "替换密钥").waitFor();
+    assert.ok(!(await page.content()).includes("sk-test-value"));
+    await page.getByRole("radio", { name: "English" }).click({ force: true });
+    await page.getByRole("heading", { name: "Settings" }).waitFor();
+    for (const name of ["Privacy log", "Write the API reference", "Sync dist to staging", "Migrate to TypeScript"]) {
+      await page.getByRole("button", { name }).click();
+      await page.waitForTimeout(600);
+      const over = await page.evaluate(() => [...document.querySelectorAll("html, .main__scroll, .sidebar, .dock")]
+        .filter((element) => element.scrollWidth > element.clientWidth).map((element) => element.className || element.tagName));
+      assert.deepEqual(over, [], name);
+    }
+    // 文件内容和命令输出保持原样，不翻译。
+    const text = await page.evaluate(() => { document.querySelectorAll(".tool__output").forEach((element) => element.remove()); return document.body.innerText; });
+    assert.ok(!/[\u4e00-\u9fff]/.test(text), "英文界面里还有中文");
+  },
+};
+
+const failed = await withApp(async (open) => {
+  const results = await Promise.all(Object.entries(cases).map(async ([name, run]) => {
+    let error;
+    try {
+      const page = await open();
+      page.setDefaultTimeout(12000);
+      await run(page);
+      assert.deepEqual(page.problems, []);
+    } catch (caught) { error = caught; }
+    console.log(`${error ? "失败" : "通过"}  ${name}`);
+    if (error) console.log(String(error.message).split("\n").slice(0, 6).join("\n"));
+    return error;
+  }));
+  return results.filter(Boolean).length;
+});
+console.log(failed ? `${failed} 项失败` : `${Object.keys(cases).length} 项全部通过`);
+process.exitCode = failed ? 1 : 0;

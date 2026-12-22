@@ -1,0 +1,92 @@
+import { realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { sep } from "node:path";
+import type { Agent } from "../agent/loop.ts";
+import { projectNotes } from "../agent/notes.ts";
+import { systemPrompt } from "../agent/system-prompt.ts";
+import { auditLog } from "../audit/log.ts";
+import type { Audit } from "../audit/log.ts";
+import type { AgentConfig } from "../config.ts";
+import { pipeline } from "../hooks/pipeline.ts";
+import { createOpenAICompatClient } from "../llm/openai-compat.ts";
+import type { LLMClient, Message } from "../llm/types.ts";
+import { mcpConfig } from "../mcp/config.ts";
+import { connectServers } from "../mcp/connect.ts";
+import type { Server } from "../mcp/connect.ts";
+import { memoryMessage } from "../memory/prompt.ts";
+import { memoryStore } from "../memory/store.ts";
+import type { MemoryStore } from "../memory/store.ts";
+import type { ReminderStore } from "../reminders/store.ts";
+import { memoryTools } from "../tools/memory.ts";
+import { coreTools, registry } from "../tools/registry.ts";
+import { reminderTools } from "../tools/reminders.ts";
+import { openSession } from "./jsonl-store.ts";
+
+export function workspace(path: string) {
+  const root = realpathSync.native(path);
+  const home = realpathSync.native(homedir());
+  if (!statSync(root).isDirectory() || root === sep || home === root || home.startsWith(root + sep)) {
+    throw new Error("请指定独立的项目目录，不能使用主目录或其上级目录");
+  }
+  return root;
+}
+
+export interface OpenOptions {
+  config: AgentConfig;
+  root: string;
+  resume?: string | undefined;
+  reminders: ReminderStore;
+  client?: LLMClient;
+  /** Sees every audit event after it has been written. */
+  onAudit?: Audit;
+}
+
+export interface OpenedAgent {
+  id: string;
+  base: Omit<Agent, "events" | "approver">;
+  memory: MemoryStore;
+  hasNotes: boolean;
+  servers: Server[];
+  close(): Promise<void>;
+}
+
+/** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
+export async function openAgent({ config, root, resume, reminders, client, onAudit }: OpenOptions): Promise<OpenedAgent> {
+  // Problems in the MCP file should not leave an empty session behind.
+  const external = mcpConfig(config.dataDir, root);
+  const store = openSession(config.dataDir, root, config.model, resume);
+  const log = auditLog(config.dataDir, store.id);
+  const hooks = pipeline(root, event => {
+    log(event);
+    onAudit?.(event);
+  });
+  const notes = projectNotes(root, hooks);
+  const memory = memoryStore(config.dataDir, root);
+  memory.all();
+  const servers = await connectServers(external, root, value => hooks.privacy.deep(value, "toolSpec"));
+  let current: Message[] = [];
+  function system() {
+    let next: Message[];
+    try {
+      next = [systemPrompt(root, config.model), memoryMessage(memory), ...notes];
+    } catch (error) {
+      // Keep the session going with what was loaded, for example when the data drive is unplugged.
+      if (current.length) return current;
+      throw error;
+    }
+    if (next.some((m, i) => m.content !== current[i]?.content)) current = next;
+    return current;
+  }
+  return {
+    id: store.id, memory, servers, hasNotes: notes.length > 0,
+    base: {
+      client: client ?? createOpenAICompatClient(config),
+      registry: registry([...coreTools, ...reminderTools(reminders), ...memoryTools(memory), ...servers.flatMap(s => s.tools)]),
+      hooks, contextTokens: config.contextTokens, thinking: config.thinking,
+      store, system, history: store.history,
+    },
+    close: async () => {
+      await Promise.all(servers.map(s => s.close()));
+    },
+  };
+}
