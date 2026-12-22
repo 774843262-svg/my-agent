@@ -16,7 +16,7 @@ Try asking the agent to fix the cart discount and run the tests. Use a copy to p
 
 ## Long tasks
 
-Replies stream over SSE with a JSON fallback. The client waits up to 120 seconds for headers and 60 seconds between bytes. A retry after partial output starts a fresh reply. The terminal buffers potential sensitive text for masking. Use `/think on` or `/think off` to change thinking mode for subsequent requests. Set `MY_AGENT_THINKING=enabled` to start with thinking enabled. Masked reasoning is saved and sent back with the conversation. Only the thinking indicator is displayed.
+Replies stream over SSE with a JSON fallback. The client waits up to 120 seconds for headers and 60 seconds between bytes. A retry after partial output starts a fresh reply. The local terminal shows text as it arrives. History and storage are masked. Use `/think on` or `/think off` to change thinking mode for subsequent requests. Set `MY_AGENT_THINKING=enabled` to start with thinking enabled. Masked reasoning is saved and sent back with the conversation. Only the thinking indicator is displayed.
 
 - A turn can take up to 100 steps. Three identical tool calls with the same result trigger a reminder. Six stop the turn after the current batch. Truncated calls never run.
 - `list_files` lists up to 500 sorted paths, including dotfiles and excluding ignored and sensitive paths. `ask_user` accepts numbered choices or free text on a terminal. In a pipe the model is asked to state its assumptions and continue.
