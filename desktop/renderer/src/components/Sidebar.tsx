@@ -1,8 +1,9 @@
-import { EyeOff, NotebookPen, Plus, Settings2 } from "lucide-react";
-import { useMemo } from "react";
+import { CirclePlus, Clock, EyeOff, Folder, FolderOpen, PanelLeft, Search, Settings } from "lucide-react";
+import { useMemo, useState } from "react";
 import type { SessionSummary } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
-import { formatRelative, shortPath } from "../lib/format";
+import { baseName, formatRelative, shortPath } from "../lib/format";
+import { Logo } from "./Logo";
 import { RichText } from "./Text";
 
 export type View = "chat" | "privacy" | "notebook" | "settings";
@@ -11,54 +12,95 @@ interface SidebarProps {
   sessions: SessionSummary[];
   currentId: string | null;
   view: View;
+  model: string;
+  onHide(): void;
   onNew(): void;
   onOpen(id: string): void;
   onView(view: View): void;
 }
 
-export function Sidebar({ sessions, currentId, view, onNew, onOpen, onView }: SidebarProps) {
+export function Sidebar({ sessions, currentId, view, model, onHide, onNew, onOpen, onView }: SidebarProps) {
   const { t } = useI18n();
-  const groups = useMemo(() => {
+  const [query, setQuery] = useState<string>();
+  // 用户点过的文件夹按用户的来；没点过时只展开最近用的那个。
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const folders = useMemo(() => {
     const map = new Map<string, SessionSummary[]>();
     for (const session of sessions) map.set(session.workspace, [...(map.get(session.workspace) ?? []), session]);
-    return [...map];
-  }, [sessions]);
+    return [...map].map(([path, items], index) => ({ path, items, open: toggled[path] ?? index === 0 }));
+  }, [sessions, toggled]);
+
+  const row = (session: SessionSummary, dot: boolean) => (
+    <button
+      key={session.id}
+      type="button"
+      className="session"
+      title={`${shortPath(session.workspace)} · ${formatRelative(session.updatedAt, t)}`}
+      aria-current={session.id === currentId && (view === "chat" || view === "privacy") ? "true" : undefined}
+      onClick={() => onOpen(session.id)}
+    >
+      {dot && <span className="session__dot" aria-hidden />}
+      <span className="session__title"><RichText text={session.title || t("untitled")} plain /></span>
+    </button>
+  );
+  const word = query?.trim().toLowerCase();
+  const found = word ? sessions.filter((session) => (session.title + session.workspace).toLowerCase().includes(word)) : undefined;
+  // 已经在展开的文件夹里显示的，不在下面重复。
+  const shown = new Set(folders.filter((folder) => folder.open).map((folder) => folder.path));
+  const recent = sessions.filter((session) => !shown.has(session.workspace));
 
   return (
     <nav className="sidebar" aria-label={t("ariaSidebar")}>
-      <div className="sidebar__top">
-        <button type="button" className="btn newbtn" onClick={onNew}><Plus size={14} aria-hidden />{t("newSession")}</button>
+      <div className="topbar topbar--lights">
+        <button type="button" className="iconbtn" aria-label={t("sidebarHide")} title={t("sidebarHide")} onClick={onHide}><PanelLeft size={16} aria-hidden /></button>
+        <button type="button" className="iconbtn" aria-label={t("search")} title={t("search")} aria-pressed={query !== undefined} onClick={() => setQuery(query === undefined ? "" : undefined)}><Search size={16} aria-hidden /></button>
+      </div>
+      {query !== undefined && (
+        <div className="sidebar__search">
+          <input
+            type="search"
+            autoFocus
+            aria-label={t("search")}
+            placeholder={t("searchPlaceholder")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) setQuery(undefined); }}
+          />
+        </div>
+      )}
+      <div className="sidebar__nav">
+        <button type="button" className="navitem" onClick={onNew}><CirclePlus size={16} aria-hidden />{t("newSession")}</button>
+        <button type="button" className="navitem" aria-current={view === "notebook" ? "page" : undefined} onClick={() => onView("notebook")}><Clock size={16} aria-hidden />{t("notebookEntry")}</button>
+        <button type="button" className="navitem" aria-current={view === "privacy" ? "page" : undefined} onClick={() => onView("privacy")}><EyeOff size={16} aria-hidden />{t("privacyEntry")}</button>
       </div>
       <div className="sidebar__list">
-        {groups.length === 0 && <p className="sidebar__empty">{t("sidebarEmpty")}</p>}
-        {groups.map(([workspace, items]) => (
-          <section key={workspace} className="group">
-            <h2 className="group__name" title={workspace}>{shortPath(workspace)}</h2>
-            {items.map((session) => (
-              <button
-                key={session.id}
-                type="button"
-                className="session"
-                aria-current={session.id === currentId && view === "chat" ? "true" : undefined}
-                onClick={() => onOpen(session.id)}
-              >
-                <span className="session__title"><RichText text={session.title || t("newSession")} plain /></span>
-                <span className="session__time">{formatRelative(session.updatedAt, t)}</span>
-              </button>
-            ))}
-          </section>
-        ))}
+        {sessions.length === 0 && <p className="sidebar__empty">{t("sidebarEmpty")}</p>}
+        {found ? (found.length ? found.map((session) => row(session, true)) : <p className="sidebar__empty">{t("searchEmpty")}</p>) : (
+          <>
+            {folders.length > 0 && <h2 className="sidebar__label">{t("sidebarProjects")}</h2>}
+            {folders.map(({ path, items, open }) => {
+              const Icon = open ? FolderOpen : Folder;
+              return (
+                <section key={path}>
+                  <button type="button" className="folder" title={shortPath(path)} aria-expanded={open} onClick={() => setToggled({ ...toggled, [path]: !open })}>
+                    <Icon size={16} aria-hidden /><span>{baseName(path)}</span>
+                  </button>
+                  {open && <div className="folder__items">{items.map((session) => row(session, false))}</div>}
+                </section>
+              );
+            })}
+            {recent.length > 0 && <h2 className="sidebar__label">{t("sidebarRecent")}</h2>}
+            {recent.map((session) => row(session, true))}
+          </>
+        )}
       </div>
       <div className="sidebar__foot">
-        <button type="button" className="navitem" aria-current={view === "privacy" ? "page" : undefined} onClick={() => onView("privacy")}>
-          <EyeOff size={15} aria-hidden />{t("privacyEntry")}
-        </button>
-        <button type="button" className="navitem" aria-current={view === "notebook" ? "page" : undefined} onClick={() => onView("notebook")}>
-          <NotebookPen size={15} aria-hidden />{t("notebookEntry")}
-        </button>
-        <button type="button" className="navitem" aria-current={view === "settings" ? "page" : undefined} onClick={() => onView("settings")}>
-          <Settings2 size={15} aria-hidden />{t("settingsEntry")}
-        </button>
+        <Logo size={28} />
+        <div className="sidebar__who">
+          <span className="sidebar__name">{t("appName")}</span>
+          <span className="sidebar__model">{model}</span>
+        </div>
+        <button type="button" className="iconbtn" aria-label={t("settingsEntry")} title={t("settingsEntry")} aria-current={view === "settings" ? "page" : undefined} onClick={() => onView("settings")}><Settings size={17} aria-hidden /></button>
       </div>
     </nav>
   );

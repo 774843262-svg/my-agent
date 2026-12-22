@@ -37,3 +37,7 @@ export function formatWhen(at: number, lang: Lang): string {
     month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false,
   });
 }
+
+export function baseName(path: string): string {
+  return path.split("/").findLast(Boolean) ?? path;
+}

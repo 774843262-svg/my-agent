@@ -1,7 +1,7 @@
-import { ArrowUp, Folder, Square } from "lucide-react";
+import { ArrowUp, ChevronDown, Folder, Laptop, ShieldAlert, Square } from "lucide-react";
 import type { KeyboardEvent, Ref } from "react";
 import { useI18n } from "../i18n/I18nContext";
-import { shortPath } from "../lib/format";
+import { baseName, shortPath } from "../lib/format";
 
 interface ComposerProps {
   ref?: Ref<HTMLTextAreaElement>;
@@ -12,9 +12,12 @@ interface ComposerProps {
   running?: boolean;
   workspace: string | null;
   model: string;
+  onModel(): void;
+  /** 首页的输入框高一些，还能换文件夹；会话开始后文件夹就固定了。 */
+  onPick?(): void;
 }
 
-export function Composer({ ref, value, onChange, onSend, onStop, running, workspace, model }: ComposerProps) {
+export function Composer({ ref, value, onChange, onSend, onStop, running, workspace, model, onModel, onPick }: ComposerProps) {
   const { t } = useI18n();
   const ready = value.trim().length > 0;
 
@@ -25,34 +28,36 @@ export function Composer({ ref, value, onChange, onSend, onStop, running, worksp
     if (!running && ready) onSend();
   };
 
+  const place = <><Folder size={15} aria-hidden /><span>{workspace ? baseName(workspace) : t("emptyPickWorkspace")}</span></>;
+  const title = workspace ? shortPath(workspace) : undefined;
+
   return (
-    <form className="composer" onSubmit={(event) => { event.preventDefault(); if (!running && ready) onSend(); }}>
-      <textarea
-        ref={ref}
-        rows={1}
-        className="composer__input"
-        aria-label={t("ariaComposer")}
-        placeholder={t("composerPlaceholder")}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={onKeyDown}
-      />
-      <div className="composer__foot">
-        {workspace && (
-          <div className="composer__ctx" title={`${t("composerWorkspace")} ${workspace}`}>
-            <Folder size={13} aria-hidden />
-            <span className="sr-only">{t("composerWorkspace")}</span>
-            <span>{shortPath(workspace)}</span>
-          </div>
-        )}
-        <div className="composer__ctx" title={`${t("composerModel")} ${model}`}>
-          <span className="sr-only">{t("composerModel")}</span>
-          <span>{model}</span>
+    <form className={onPick ? "composer composer--home" : "composer"} onSubmit={(event) => { event.preventDefault(); if (!running && ready) onSend(); }}>
+      <div className="composer__card">
+        <textarea
+          ref={ref}
+          rows={1}
+          className="composer__input"
+          aria-label={t("ariaComposer")}
+          placeholder={t("composerPlaceholder")}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <div className="composer__foot">
+          <span className="composer__rule" title={t("composerRuleTip")}><ShieldAlert size={15} aria-hidden />{t("composerRule")}</span>
+          <button type="button" className="composer__model" title={t("composerModelTip")} onClick={onModel}><span>{model}</span><ChevronDown size={14} aria-hidden /></button>
+          {running
+            ? <button type="button" className="composer__send" aria-label={t("composerStop")} title={t("composerStop")} onClick={onStop}><Square size={11} fill="currentColor" aria-hidden /></button>
+            : <button type="submit" className="composer__send" aria-label={t("composerSend")} title={t("composerSend")} disabled={!ready}><ArrowUp size={17} aria-hidden /></button>}
         </div>
+      </div>
+      <div className="composer__tray">
+        {onPick
+          ? <button type="button" className="composer__place" title={title} onClick={onPick}>{place}</button>
+          : <span className="composer__place" title={title}>{place}</span>}
+        <span className="composer__place"><Laptop size={15} aria-hidden /><span>{t("composerLocal")}</span></span>
         <span className="composer__hint">{t("composerHint")}</span>
-        {running
-          ? <button type="button" className="btn composer__send" onClick={onStop}><Square size={12} aria-hidden />{t("composerStop")}</button>
-          : <button type="submit" className="btn btn--primary composer__send" disabled={!ready}><ArrowUp size={14} aria-hidden />{t("composerSend")}</button>}
       </div>
     </form>
   );

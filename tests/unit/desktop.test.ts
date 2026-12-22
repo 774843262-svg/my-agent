@@ -178,8 +178,8 @@ describe("桌面版会话", () => {
 
   test("没有选过的文件夹打不开", async () => {
     const t = setup([]);
-    await expect(t.host.createSession(t.root)).rejects.toThrow("选择工作区");
-    await expect(t.host.getNotebook(t.root)).rejects.toThrow("选择工作区");
+    await expect(t.host.createSession(t.root)).rejects.toThrow("选择文件夹");
+    await expect(t.host.getNotebook(t.root)).rejects.toThrow("选择文件夹");
   });
 });
 

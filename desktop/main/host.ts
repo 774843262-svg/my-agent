@@ -226,7 +226,7 @@ export function createHost({ config, emit, attention, client }: HostOptions) {
   }
   function permit(path: string) {
     if (!allowed.has(path)) known();
-    if (!allowed.has(path)) throw Error("请先用“选择工作区”选择这个文件夹");
+    if (!allowed.has(path)) throw Error("请先用“选择文件夹”选择这个文件夹");
     return workspace(path);
   }
   function resume(id: string) {

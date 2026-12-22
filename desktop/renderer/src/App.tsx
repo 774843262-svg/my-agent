@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { AgentBridge, SessionSummary, Settings } from "./bridge/types";
 import { Composer } from "./components/Composer";
-import { EmptyState } from "./components/EmptyState";
+import { Home } from "./components/Home";
 import { Notice } from "./components/Notice";
 import { NotebookPage } from "./components/NotebookPage";
 import { PrivacyPage } from "./components/PrivacyPage";
@@ -104,28 +104,31 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
     return text;
   }, []);
 
-  const title = view === "privacy" ? t("privacyEntry") : view === "notebook" ? t("notebookEntry") : view === "settings" ? t("settingsEntry")
-    : current ? current.title || t("newSession") : t("newSession");
+  const inSession = view === "chat" || view === "privacy" ? current : undefined;
+  const openSettings = () => setView("settings");
 
   return (
     <div className="app">
-      <TitleBar
-        title={title}
-        workspace={view === "settings" || view === "notebook" ? undefined : current?.workspace}
-        sidebarOpen={sidebarOpen}
-        onToggle={() => setSidebarOpen(!sidebarOpen)}
-      />
-      <div className="app__body">
-        {sidebarOpen ? (
-          <Sidebar
-            sessions={sessions}
-            currentId={currentId}
-            view={view}
-            onNew={openNew}
-            onOpen={(id) => { setCurrentId(id); setView("chat"); }}
-            onView={setView}
-          />
-        ) : <div />}
+      {sidebarOpen ? (
+        <Sidebar
+          sessions={sessions}
+          currentId={currentId}
+          view={view}
+          model={settings.model}
+          onHide={() => setSidebarOpen(false)}
+          onNew={openNew}
+          onOpen={(id) => { setCurrentId(id); setView("chat"); }}
+          onView={setView}
+        />
+      ) : <div />}
+      <div className="pane">
+        <TitleBar
+          title={inSession && (inSession.title || t("untitled"))}
+          sidebarOpen={sidebarOpen}
+          privacyOpen={view === "privacy"}
+          onSidebar={() => setSidebarOpen(true)}
+          onPrivacy={() => setView(view === "privacy" ? "chat" : "privacy")}
+        />
         {view === "settings" ? <SettingsPage bridge={bridge} settings={settings} onSaved={onSettings} />
           : view === "notebook" ? <NotebookPage bridge={bridge} workspace={current?.workspace ?? workspace} />
           : current ? (
@@ -140,32 +143,22 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               takeFirst={takeFirst}
               onChange={refresh}
               onNewSession={openNew}
+              onSettings={openSettings}
             />
           ) : view === "privacy" ? <PrivacyPage events={null} /> : (
-            <main className="main">
-              <div className="main__scroll main__scroll--empty">
-                <div className="main__inner">
-                  <EmptyState
-                    workspace={workspace}
-                    onPick={() => { void pick(); }}
-                    onExample={(text) => { setDraft("", text); composer.current?.focus(); }}
-                  />
-                </div>
-              </div>
-              <div className="dock">
-                <div className="dock__inner">
-                  {startError !== undefined && <Notice bad title={t("startFailed")} detail={startError} />}
-                  <Composer
-                    ref={composer}
-                    value={draft}
-                    onChange={(text) => setDraft("", text)}
-                    onSend={() => { void start(); }}
-                    workspace={workspace}
-                    model={settings.model}
-                  />
-                </div>
-              </div>
-            </main>
+            <Home onExample={(text) => { setDraft("", text); composer.current?.focus(); }}>
+              {startError !== undefined && <Notice bad title={t("startFailed")} detail={startError} />}
+              <Composer
+                ref={composer}
+                value={draft}
+                onChange={(text) => setDraft("", text)}
+                onSend={() => { void start(); }}
+                workspace={workspace}
+                model={settings.model}
+                onModel={openSettings}
+                onPick={() => { void pick(); }}
+              />
+            </Home>
           )}
       </div>
     </div>

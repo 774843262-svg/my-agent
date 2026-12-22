@@ -22,9 +22,10 @@ interface SessionViewProps {
   takeFirst(id: string): string | undefined;
   onChange(): void;
   onNewSession(): void;
+  onSettings(): void;
 }
 
-export function SessionView({ bridge, session, model, view, draft, onDraft, takeFirst, onChange, onNewSession }: SessionViewProps) {
+export function SessionView({ bridge, session, model, view, draft, onDraft, takeFirst, onChange, onNewSession, onSettings }: SessionViewProps) {
   const { t, lang } = useI18n();
   const { id, workspace } = session;
   const { events, status, reload } = useSession(bridge, id, lang, onChange);
@@ -151,6 +152,7 @@ export function SessionView({ bridge, session, model, view, draft, onDraft, take
             running={running}
             workspace={workspace}
             model={model}
+            onModel={onSettings}
           />
         </div>
       </div>

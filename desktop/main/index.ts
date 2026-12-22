@@ -53,8 +53,8 @@ function show() {
   }
   window = new BrowserWindow({
     width: 1280, height: 820, minWidth: 960, minHeight: 640, show: false, title: "my-agent",
-    titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 12 },
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#111615" : "#EEF1F0",
+    titleBarStyle: "hidden", trafficLightPosition: { x: 17, y: 16 },
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#141415" : "#FFFFFF",
     webPreferences: { preload: join(import.meta.dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
   window.once("ready-to-show", () => window?.show());

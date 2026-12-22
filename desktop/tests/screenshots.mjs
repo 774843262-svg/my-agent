@@ -14,7 +14,7 @@ async function tour(open, theme, options = {}, english = false) {
   if (english) {
     await page.getByRole("button", { name: "设置" }).click();
     await page.getByRole("radio", { name: "English" }).click({ force: true });
-    await page.getByRole("button", { name: "New session" }).click();
+    await page.getByRole("button", { name: "New task" }).click();
   }
   const allow = page.getByRole("button", { name: /允许这一次|Allow once/ });
 
@@ -30,7 +30,7 @@ async function tour(open, theme, options = {}, english = false) {
   await allow.click();
   await page.getByText(/4 项全部通过|all 4 tests/).waitFor();
   await shot("main");
-  await page.getByRole("button", { name: /隐私记录|Privacy log/ }).click();
+  await page.getByRole("button", { name: /^(隐私记录|Privacy log)$/ }).click();
   await shot("privacy");
   await page.getByRole("button", { name: /设置|Settings/ }).click();
   await shot("settings");

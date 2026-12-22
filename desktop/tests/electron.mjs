@@ -72,12 +72,12 @@ try {
   assert.equal(await page.evaluate(() => fetch("app://my-agent/..%2fmain.js").then((r) => r.status, () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => String(window.open("https://example.com"))), "null");
   await assert.rejects(page.evaluate(() => window.myAgent.loadSession("../../etc")), /参数不对/);
-  await assert.rejects(page.evaluate((path) => window.myAgent.createSession(path), project), /选择工作区/);
+  await assert.rejects(page.evaluate((path) => window.myAgent.createSession(path), project), /选择文件夹/);
   problems.length = 0; // 上面是故意触发的
 
   await electron.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, project);
-  await button(page, "选择工作区").click();
-  await page.locator(".empty__path").waitFor();
+  await button(page, "选择文件夹").click();
+  await button(page, "project").waitFor();
   await box().fill(`把数量改成 2，有事打 ${PHONE}`);
   await box().press("Enter");
   await approval(page).waitFor();

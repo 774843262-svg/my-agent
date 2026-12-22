@@ -35,7 +35,7 @@ const cases = {
     await page.keyboard.press("Enter");
     await page.getByText("先不跑测试").waitFor();
     assert.ok(!(await page.content()).includes("13700137000"));
-    await page.getByRole("button", { name: "隐私记录" }).click();
+    await page.getByRole("button", { name: "隐私记录", exact: true }).click();
     await page.getByText("遮住了 8 处敏感信息").waitFor();
   },
 
@@ -126,7 +126,7 @@ const cases = {
     await page.getByText("读取 16 个文件，搜索 14 次").click();
     await page.waitForTimeout(300);
     assert.equal(await page.locator(".tool__nested .tool").count(), 30);
-    assert.equal(await page.getByRole("button", { name: "新建会话" }).count(), 2);
+    assert.equal(await page.getByRole("button", { name: "新建任务" }).count(), 2);
   },
 
   async "密钥不回显，两种语言都没有横向滚动"(page) {
@@ -140,7 +140,7 @@ const cases = {
     await page.getByRole("radio", { name: "English" }).click({ force: true });
     await page.getByRole("heading", { name: "Settings" }).waitFor();
     for (const name of ["Privacy log", "Write the API reference", "Sync dist to staging", "Migrate to TypeScript"]) {
-      await page.getByRole("button", { name }).click();
+      await page.getByRole("button", { name }).first().click();
       await page.waitForTimeout(600);
       const over = await page.evaluate(() => [...document.querySelectorAll("html, .main__scroll, .sidebar, .dock")]
         .filter((element) => element.scrollWidth > element.clientWidth).map((element) => element.className || element.tagName));

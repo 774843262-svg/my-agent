@@ -1,9 +1,11 @@
 .turn { display: grid; gap: 14px; }
-.turn + .turn { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
+.turn + .turn { margin-top: 28px; }
 
+.msg--user { display: flex; justify-content: flex-end; }
 .msg--user .msg__body {
-  padding: 10px 14px;
-  border-radius: var(--radius);
+  max-width: 85%;
+  padding: 9px 15px;
+  border-radius: 18px;
   background: var(--bg-user);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -19,10 +21,9 @@
 .md ol { list-style: decimal; }
 .md li { overflow-wrap: anywhere; }
 .md__code {
-  padding: 0 4px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  background: var(--bg-raised);
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-user);
   font-family: var(--font-mono);
   font-size: 13px;
 }
@@ -34,7 +35,7 @@
 .md__url { margin-left: 6px; font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); word-break: break-all; }
 .md hr { border: none; border-top: 1px solid var(--border); }
 
-.codeblock { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-raised); }
+.codeblock { overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-raised); }
 .codeblock__bar {
   display: flex;
   align-items: center;
@@ -47,15 +48,15 @@
 .codeblock__pre { padding: 10px 12px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
 
 /* 工具调用：默认一行，连续的只读调用排成一组 */
-.toolgroup { display: grid; gap: 1px; padding-left: 10px; border-left: 1px solid var(--border); }
+.toolgroup { display: grid; gap: 1px; margin: 0 -6px; }
 .tool__head {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto 14px;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 3px 6px;
-  border-radius: 4px;
+  padding: 4px 6px;
+  border-radius: var(--radius);
   font-size: 13px;
   color: var(--text-secondary);
   text-align: left;
@@ -99,9 +100,9 @@
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: start;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 12px;
   background: var(--bg-raised);
 }
 .notice--bad { border-color: var(--danger-border); background: var(--danger-bg); }
