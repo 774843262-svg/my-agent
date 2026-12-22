@@ -1,0 +1,240 @@
+{"id": "p001", "lang": "zh", "scene": "dialog", "text": "你好，我刚才提交了退款申请，一直没收到短信通知。\n方便的话打我手机 {phone_cn} 联系一下，谢谢！"}
+{"id": "p002", "lang": "en", "scene": "json", "text": "{\n  \"customer\": \"Li Wei\",\n  \"mobile\": \"{phone_cn}\",\n  \"contact_email\": \"{email}\",\n  \"region\": \"CN\"\n}"}
+{"id": "p003", "lang": "zh", "scene": "chat_log", "text": "[10:12] 客服小王：您好，请问您的订单号和联系电话是多少？\n[10:13] 用户：订单号是 {order}，手机号 {phone_cn}\n[10:14] 客服小王：好的，这边马上帮您核实物流状态。"}
+{"id": "p004", "lang": "en", "scene": "csv", "text": "name,phone,department,ext\nZhang Min,{phone_cn},Operations,204\nChen Hao,{phone_cn},Support,311"}
+{"id": "p005", "lang": "zh", "scene": "sql", "text": "INSERT INTO user_profiles (username, phone, email, created_at)\nVALUES ('zhoulin', '{phone_cn}', '{email}', NOW());"}
+{"id": "p006", "lang": "en", "scene": "log", "text": "2026-11-04 09:15:22 INFO  [sms-gateway] req_id={uuid} ts={ts} dispatch OTP to {phone_cn} status=DELIVERED"}
+{"id": "p007", "lang": "zh", "scene": "table", "text": "| 姓名 | 手机号码 | 证件号 | 备注 |\n| --- | --- | --- | --- |\n| 王芳 | {phone_cn} | {id_cn} | 已实名 |"}
+{"id": "p008", "lang": "en", "scene": "python", "text": "def send_alert(notifier):\n    recipient = \"{phone_cn}\"\n    notifier.send_sms(recipient, \"Backup job finished.\")"}
+{"id": "p009", "lang": "zh", "scene": "yaml", "text": "oncall:\n  primary_phone: \"{phone_cn}\"\n  trace_id: \"{uuid}\"\n  escalation_minutes: 15"}
+{"id": "p010", "lang": "en", "scene": "cli", "text": "$ crm-cli customer show --name \"Liu Yang\"\nName:   Liu Yang\nPhone:  {phone_cn}\nEmail:  {email}\nStatus: Active"}
+{"id": "p011", "lang": "zh", "scene": "js", "text": "const contactInfo = {\n  owner: \"赵磊\",\n  tel: \"{phone_cn}\",\n  backupEmail: \"{email}\"\n};"}
+{"id": "p012", "lang": "en", "scene": "commit", "text": "fix(notify): update fallback on-call number\n\nTemporarily route pager alerts to {phone_cn} for build {sha}."}
+{"id": "p013", "lang": "zh", "scene": "dotenv", "text": "ALERT_SMS_TO={phone_cn}\nALERT_SMS_ENABLED=true\nALERT_CHANNEL=aliyun"}
+{"id": "p014", "lang": "en", "scene": "java", "text": "UserContact contact = new UserContact();\ncontact.setPhone(\"{phone_cn}\");\ncontact.setCardNumber(\"{card}\");\ncontact.setOrderRef(\"{order}\");"}
+{"id": "p015", "lang": "zh", "scene": "dialog", "text": "我目前在新加坡出差，国内号收不到验证码，麻烦发到我的新加坡号码 {phone_sg}。"}
+{"id": "p016", "lang": "en", "scene": "chat_log", "text": "[14:05] Alex: Hey, are you at Changi already?\n[14:06] Mei: Just landed! Call me on my local number {phone_sg} if you can't find me at Terminal 3."}
+{"id": "p017", "lang": "zh", "scene": "json", "text": "{\n  \"order_id\": \"{order}\",\n  \"recipient\": \"林俊杰\",\n  \"sg_phone\": \"{phone_sg}\",\n  \"timestamp\": {ts}\n}"}
+{"id": "p018", "lang": "en", "scene": "table", "text": "| Staff | Office | Mobile | NRIC |\n| --- | --- | --- | --- |\n| Tan Wei Ming | SG-HQ | {phone_sg} | {nric} |"}
+{"id": "p019", "lang": "zh", "scene": "csv", "text": "branch,manager,contact_phone,email\nSingapore,陈伟,{phone_sg},{email}"}
+{"id": "p020", "lang": "en", "scene": "log", "text": "2026-11-05 16:40:11 WARN  [voice-bridge] call_uuid={uuid} dial failed for {phone_sg}, retrying in 5s"}
+{"id": "p021", "lang": "zh", "scene": "sql", "text": "UPDATE sg_customers SET mobile = '{phone_sg}', updated_by = 'ops_bot' WHERE account_id = 4082;"}
+{"id": "p022", "lang": "en", "scene": "yaml", "text": "office_sg:\n  reception: \"{phone_sg}\"\n  emergency_email: \"{email}\"\n  timezone: \"Asia/Singapore\""}
+{"id": "p023", "lang": "zh", "scene": "cli", "text": "$ ./lookup_member --region sg\nMemberID: {uuid}\nPhone: {phone_sg}\nNRIC: {nric}\nVerified: yes"}
+{"id": "p024", "lang": "en", "scene": "js", "text": "export const sgSupport = {\n  hotline: \"{phone_sg}\",\n  fallback: \"{phone_cn}\"\n};"}
+{"id": "p025", "lang": "zh", "scene": "dotenv", "text": "SG_OFFICE_PHONE={phone_sg}\nSG_OFFICE_EMAIL={email}\nTIMEZONE=Asia/Singapore"}
+{"id": "p026", "lang": "en", "scene": "python", "text": "payload = {\n    \"event_ts\": {ts},\n    \"phone\": \"{phone_sg}\",\n    \"version\": \"{version}\"\n}"}
+{"id": "p027", "lang": "zh", "scene": "commit", "text": "docs: 更新新加坡分部值班联系方式\n\n值班电话调整为 {phone_sg}，原号码已停用。"}
+{"id": "p028", "lang": "en", "scene": "java", "text": "SmsRequest req = new SmsRequest(\"{phone_sg}\", \"Your parcel {order} is out for delivery.\");"}
+{"id": "p029", "lang": "zh", "scene": "dialog", "text": "麻烦帮我核对一下保单信息，投保人姓李，身份证号是 {id_cn}，绑定的手机号是 {phone_cn}。"}
+{"id": "p030", "lang": "en", "scene": "json", "text": "{\n  \"applicant\": \"Wang Jing\",\n  \"national_id\": \"{id_cn}\",\n  \"kyc_status\": \"pending\"\n}"}
+{"id": "p031", "lang": "zh", "scene": "log", "text": "[2026-11-06 11:20:03] INFO kyc_service trace={uuid} 实名核验通过 id={id_cn} ref={num18}"}
+{"id": "p032", "lang": "en", "scene": "sql", "text": "SELECT id, full_name FROM employees WHERE id_card_no = '{id_cn}' LIMIT 1;"}
+{"id": "p033", "lang": "zh", "scene": "csv", "text": "姓名,身份证号,银行卡号,入职日期\n刘强,{id_cn},{card},2025-03-01"}
+{"id": "p034", "lang": "en", "scene": "table", "text": "| Passenger | Doc Type | Number | Booking |\n| --- | --- | --- | --- |\n| Xu Ting | CN_ID | {id_cn} | {order} |"}
+{"id": "p035", "lang": "zh", "scene": "chat_log", "text": "HR小李：新员工入职表发你了，请录入一下。\n行政张姐：好的，收到，身份证 {id_cn}，邮箱 {email}，我今天下午办好门禁卡。"}
+{"id": "p036", "lang": "en", "scene": "python", "text": "def verify_identity(client):\n    return client.check_cn_id(\"{id_cn}\", name=\"Sun Lei\")"}
+{"id": "p037", "lang": "zh", "scene": "yaml", "text": "kyc_test_case:\n  id_number: \"{id_cn}\"\n  invalid_sample: \"{num18}\"\n  expected: \"pass\""}
+{"id": "p038", "lang": "en", "scene": "cli", "text": "$ kyc-tool inspect --batch 12\nRecord #1: id={id_cn} phone={phone_cn} result=MATCH"}
+{"id": "p039", "lang": "zh", "scene": "js", "text": "const mockApplicant = {\n  realName: \"周敏\",\n  idCard: \"{id_cn}\",\n  mobile: \"{phone_cn}\"\n};"}
+{"id": "p040", "lang": "en", "scene": "java", "text": "TaxRecord rec = new TaxRecord(\"{id_cn}\", \"{uuid}\", 2026);\nrepository.save(rec);"}
+{"id": "p041", "lang": "zh", "scene": "dotenv", "text": "TEST_KYC_ID={id_cn}\nTEST_KYC_ENV=staging"}
+{"id": "p042", "lang": "en", "scene": "commit", "text": "test(kyc): add fixture for mainland resident check\n\nIncludes sample id {id_cn} alongside invalid {num18}."}
+{"id": "p043", "lang": "zh", "scene": "dialog", "text": "我在新加坡办理工作准证续签，人力部门要我的 FIN 号码 {nric} 和个人邮箱 {email}。"}
+{"id": "p044", "lang": "en", "scene": "json", "text": "{\n  \"employee\": \"Lim Jia Hao\",\n  \"nric\": \"{nric}\",\n  \"phone\": \"{phone_sg}\",\n  \"office\": \"One-North\"\n}"}
+{"id": "p045", "lang": "zh", "scene": "log", "text": "2026-11-07 08:45:19 INFO [hr-sync] job={uuid} 导入新加坡员工档案 nric={nric} ts={ts}"}
+{"id": "p046", "lang": "en", "scene": "csv", "text": "employee_id,name,nric_fin,bank_card\nE1042,Ng Mei Ling,{nric},{card}"}
+{"id": "p047", "lang": "zh", "scene": "sql", "text": "INSERT INTO sg_payroll (staff_name, nric_no, salary_sgd) VALUES ('黄志强', '{nric}', 7800);"}
+{"id": "p048", "lang": "en", "scene": "table", "text": "| Applicant | NRIC/FIN | Request ID | Status |\n| --- | --- | --- | --- |\n| Priya Nair | {nric} | {uuid} | Approved |"}
+{"id": "p049", "lang": "zh", "scene": "chat_log", "text": "[09:30] 房东：签租房合同需要你的 NRIC/FIN 和联系电话。\n[09:32] 租客：好的，FIN 是 {nric}，电话 {phone_sg}。"}
+{"id": "p050", "lang": "en", "scene": "yaml", "text": "singpass_mock:\n  nric: \"{nric}\"\n  email: \"{email}\"\n  scope: \"openid\""}
+{"id": "p051", "lang": "zh", "scene": "cli", "text": "$ sg-hr export --nric {nric}\nExported 1 record (order_ref={order}, version={version})"}
+{"id": "p052", "lang": "en", "scene": "python", "text": "def fetch_cpf_summary(api):\n    return api.get_member(nric=\"{nric}\")"}
+{"id": "p053", "lang": "zh", "scene": "js", "text": "const sgUser = {\n  nric: \"{nric}\",\n  contact: \"{phone_sg}\",\n  email: \"{email}\"\n};"}
+{"id": "p054", "lang": "en", "scene": "java", "text": "ClinicPatient p = new ClinicPatient(\"{nric}\", \"{phone_sg}\");\np.setVisitTimestamp({ts}L);"}
+{"id": "p055", "lang": "zh", "scene": "dotenv", "text": "DEMO_NRIC={nric}\nDEMO_REGION=SG"}
+{"id": "p056", "lang": "en", "scene": "commit", "text": "chore(test): update Singapore verification fixture\n\nUse {nric} for integration run against build {sha}."}
+{"id": "p057", "lang": "zh", "scene": "dialog", "text": "财务您好，报销款麻烦打到我这张招商银行卡 {card}，开户名是陈涛，谢谢。"}
+{"id": "p058", "lang": "en", "scene": "json", "text": "{\n  \"payment_method\": \"debit_card\",\n  \"card_number\": \"{card}\",\n  \"holder_email\": \"{email}\",\n  \"currency\": \"USD\"\n}"}
+{"id": "p059", "lang": "zh", "scene": "log", "text": "2026-11-08 13:11:09 ERROR [billing] order={order} 扣款失败 card={card} fallback={num16}"}
+{"id": "p060", "lang": "en", "scene": "sql", "text": "UPDATE payout_accounts SET bank_card = '{card}', phone = '{phone_cn}' WHERE merchant_id = 902;"}
+{"id": "p061", "lang": "zh", "scene": "csv", "text": "报销单号,收款人,银行卡号,金额\nBX20261101,吴磊,{card},3280.50"}
+{"id": "p062", "lang": "en", "scene": "table", "text": "| Order | Card No | Invalid Card | Amount |\n| --- | --- | --- | --- |\n| {order} | {card} | {num16} | $149.00 |"}
+{"id": "p063", "lang": "zh", "scene": "chat_log", "text": "[15:20] 会计：发一下你的工资卡号和身份证号，我核对下个税。\n[15:21] 员工：卡号 {card}，身份证 {id_cn}。"}
+{"id": "p064", "lang": "en", "scene": "python", "text": "def charge_card(gateway):\n    return gateway.authorize(\n        pan=\"{card}\",\n        amount_cents=5000\n    )"}
+{"id": "p065", "lang": "zh", "scene": "yaml", "text": "settlement:\n  account_card: \"{card}\"\n  batch_uuid: \"{uuid}\"\n  notify_phone: \"{phone_cn}\""}
+{"id": "p066", "lang": "en", "scene": "cli", "text": "$ pay-cli verify-pan {card}\nNetwork: Visa\nLuhn: PASS\nIssuer: Demo Bank"}
+{"id": "p067", "lang": "zh", "scene": "js", "text": "const refundPayload = {\n  cardNo: \"{card}\",\n  userPhone: \"{phone_cn}\",\n  reason: \"duplicate_charge\"\n};"}
+{"id": "p068", "lang": "en", "scene": "java", "text": "PaymentTx tx = new PaymentTx(\"{order}\", \"{card}\", {ts}L);\nledger.record(tx);"}
+{"id": "p069", "lang": "zh", "scene": "dotenv", "text": "SANDBOX_TEST_CARD={card}\nSANDBOX_CURRENCY=CNY"}
+{"id": "p070", "lang": "en", "scene": "commit", "text": "test(billing): add valid card case alongside invalid pan\n\nValid: {card}, invalid: {num16}."}
+{"id": "p071", "lang": "zh", "scene": "dialog", "text": "合同电子版请发到我邮箱 {email}，抄送法务那边就行，有问题随时电话沟通。"}
+{"id": "p072", "lang": "en", "scene": "json", "text": "{\n  \"user_id\": 8821,\n  \"email\": \"{email}\",\n  \"role\": \"admin\"\n}"}
+{"id": "p073", "lang": "zh", "scene": "log", "text": "2026-11-09 10:02:44 INFO [mailer] req={uuid} ts={ts} 已发送重置链接至 {email}"}
+{"id": "p074", "lang": "en", "scene": "sql", "text": "DELETE FROM newsletter_subscribers WHERE email = '{email}';"}
+{"id": "p075", "lang": "zh", "scene": "csv", "text": "工号,姓名,邮箱,手机号\n10086,孙悦,{email},{phone_cn}"}
+{"id": "p076", "lang": "en", "scene": "table", "text": "| Author | Email | Commit |\n| --- | --- | --- |\n| David Lin | {email} | {sha} |"}
+{"id": "p077", "lang": "zh", "scene": "chat_log", "text": "[11:40] 运营：老板，客户反馈收不到账单邮件。\n[11:41] 技术：查了下，发给 {email} 的邮件被对方网关拒收了。"}
+{"id": "p078", "lang": "en", "scene": "python", "text": "recipients = [\n    \"{email}\",\n]\nsend_weekly_digest(recipients, subject=\"Metrics\")"}
+{"id": "p079", "lang": "zh", "scene": "yaml", "text": "notifications:\n  email: \"{email}\"\n  release: \"{version}\"\n  on_failure: true"}
+{"id": "p080", "lang": "en", "scene": "cli", "text": "$ git config user.email\n{email}\n$ git config user.name\nSarah Chen"}
+{"id": "p081", "lang": "zh", "scene": "js", "text": "await mailer.send({\n  to: \"{email}\",\n  subject: \"账号安全提醒\",\n  body: \"您已完成密码修改。\"\n});"}
+{"id": "p082", "lang": "en", "scene": "java", "text": "AlertConfig cfg = AlertConfig.builder()\n    .recipient(\"{email}\")\n    .traceId(\"{uuid}\")\n    .build();"}
+{"id": "p083", "lang": "zh", "scene": "dotenv", "text": "ADMIN_EMAIL={email}\nSMTP_HOST=smtp.internal.local\nSMTP_PORT=587"}
+{"id": "p084", "lang": "en", "scene": "commit", "text": "Merge pull request #412\n\nCo-authored-by: Marcus Tan <{email}>\nVerified-Build: {sha}"}
+{"id": "p085", "lang": "zh", "scene": "dialog", "text": "测试环境的第三方接口密钥我先发你：{key}，用完记得从本地配置里删掉。"}
+{"id": "p086", "lang": "en", "scene": "dotenv", "text": "OPENAI_API_KEY={key}\nMODEL_NAME=gpt-4o-mini\nTIMEOUT_MS=30000"}
+{"id": "p087", "lang": "zh", "scene": "log", "text": "2026-11-10 18:22:01 DEBUG [http] req_id={uuid} ts={ts} Header Authorization: Bearer {key}"}
+{"id": "p088", "lang": "en", "scene": "js", "text": "const client = new ProviderSDK({\n  apiKey: \"{key}\",\n  endpoint: \"https://api.provider.local/v1\"\n});"}
+{"id": "p089", "lang": "zh", "scene": "yaml", "text": "llm:\n  provider: \"openai\"\n  api_key: \"{key}\"\n  fallback_email: \"{email}\""}
+{"id": "p090", "lang": "en", "scene": "cli", "text": "$ curl -H \"X-API-Key: {key}\" https://api.service.local/v2/status\n{\"status\":\"ok\",\"version\":\"{version}\"}"}
+{"id": "p091", "lang": "zh", "scene": "python", "text": "headers = {\n    \"Authorization\": \"Bearer {key}\",\n    \"Content-Type\": \"application/json\"\n}"}
+{"id": "p092", "lang": "en", "scene": "json", "text": "{\n  \"service\": \"stripe\",\n  \"secret_key\": \"{key}\",\n  \"webhook_contact\": \"{email}\"\n}"}
+{"id": "p093", "lang": "zh", "scene": "chat_log", "text": "[20:15] 开发A：跑脚本报 401 了，是不是 key 过期了？\n[20:16] 开发B：换这个新的 {key}，刚才在控制台刚生成的，版本号 {version}。"}
+{"id": "p094", "lang": "en", "scene": "java", "text": "ApiClient api = new ApiClient.Builder()\n    .withApiKey(\"{key}\")\n    .withTimeout(5000)\n    .build();"}
+{"id": "p095", "lang": "zh", "scene": "sql", "text": "INSERT INTO api_credentials (provider, api_key, created_by) VALUES ('cloud_sms', '{key}', 'admin');"}
+{"id": "p096", "lang": "en", "scene": "table", "text": "| Service | Env | API Key | Build |\n| --- | --- | --- | --- |\n| Maps | staging | {key} | {sha} |"}
+{"id": "p097", "lang": "zh", "scene": "csv", "text": "服务商,环境,API密钥,负责人邮箱\n向量检索,生产,{key},{email}"}
+{"id": "p098", "lang": "en", "scene": "commit", "text": "chore: temporary key for load test\n\nUsing {key} with run id {uuid}."}
+{"id": "p099", "lang": "zh", "scene": "dotenv", "text": "DB_HOST=10.0.2.15\nDB_USER=app_rw\nDB_PASSWORD={password}\nDB_NAME=orders"}
+{"id": "p100", "lang": "en", "scene": "yaml", "text": "database:\n  url: \"postgres://app:{password}@db.internal:5432/prod\"\n  pool_size: 20"}
+{"id": "p101", "lang": "zh", "scene": "log", "text": "2026-11-11 03:14:55 WARN [db-init] trace={uuid} 连接串 mysql://root:{password}@127.0.0.1:3306/core 重试中"}
+{"id": "p102", "lang": "en", "scene": "python", "text": "import psycopg2\nconn = psycopg2.connect(\n    host=\"db.internal\",\n    user=\"analytics\",\n    password=\"{password}\"\n)"}
+{"id": "p103", "lang": "zh", "scene": "dialog", "text": "测试库连不上的话用这个连接串试试：redis://default:{password}@10.20.1.8:6379/0"}
+{"id": "p104", "lang": "en", "scene": "js", "text": "const dbConfig = {\n  uri: \"mongodb://svc_user:{password}@mongo.local:27017/app\",\n  requestId: \"{uuid}\"\n};"}
+{"id": "p105", "lang": "zh", "scene": "cli", "text": "$ mysql -h 10.0.1.9 -u readonly -p'{password}' billing_db -e \"SELECT COUNT(*) FROM invoices;\"\n1284"}
+{"id": "p106", "lang": "en", "scene": "json", "text": "{\n  \"smtp\": {\n    \"user\": \"{email}\",\n    \"password\": \"{password}\",\n    \"port\": 465\n  }\n}"}
+{"id": "p107", "lang": "zh", "scene": "java", "text": "String jdbcUrl = \"jdbc:postgresql://db.local:5432/erp?user=erp&password={password}\";\n// build {sha}"}
+{"id": "p108", "lang": "en", "scene": "chat_log", "text": "[16:02] Ops: Staging RabbitMQ is back up.\n[16:03] Dev: Thanks! Is the DSN still amqp://worker:{password}@mq.staging:5672/ ?"}
+{"id": "p109", "lang": "zh", "scene": "sql", "text": "CREATE USER 'report_ro'@'%' IDENTIFIED BY '{password}';\nGRANT SELECT ON metrics.* TO 'report_ro'@'%';"}
+{"id": "p110", "lang": "en", "scene": "table", "text": "| Component | Connection | Release |\n| --- | --- | --- |\n| Cache | redis://:{password}@cache:6379 | {version} |"}
+{"id": "p111", "lang": "zh", "scene": "csv", "text": "环境,账号,密码,API密钥\nstaging,svc_sync,{password},{key}"}
+{"id": "p112", "lang": "en", "scene": "commit", "text": "debug: hardcode local test password\n\nSet DB_PASSWORD={password} for migration {order}."}
+{"id": "p113", "lang": "zh", "scene": "log", "text": "2026-11-12 09:05:11 DEBUG [auth] 收到请求头 Authorization: Bearer {jwt}"}
+{"id": "p114", "lang": "en", "scene": "cli", "text": "$ curl -s https://api.app.local/me -H \"Authorization: Bearer {jwt}\"\n{\"ok\":true,\"email\":\"{email}\"}"}
+{"id": "p115", "lang": "zh", "scene": "json", "text": "{\n  \"trace_id\": \"{uuid}\",\n  \"ts\": {ts},\n  \"access_token\": \"{jwt}\",\n  \"expires_in\": 3600\n}"}
+{"id": "p116", "lang": "en", "scene": "js", "text": "localStorage.setItem(\"id_token\", \"{jwt}\");\nconsole.log(\"Session initialized\");"}
+{"id": "p117", "lang": "zh", "scene": "dialog", "text": "我用 Postman 复现了这个 403 问题，当时带的 token 是 {jwt}，你帮我解一下 payload 看看权限对不对。"}
+{"id": "p118", "lang": "en", "scene": "python", "text": "headers = {\n    \"X-Request-Id\": \"{uuid}\",\n    \"Authorization\": \"Bearer {jwt}\"\n}\nresp = requests.get(url, headers=headers)"}
+{"id": "p119", "lang": "zh", "scene": "chat_log", "text": "[13:50] 测试：登录接口返回的 token 校验失败。\n[13:51] 后端：发我一下完整的 token 我查日志。\n[13:52] 测试：{jwt}"}
+{"id": "p120", "lang": "en", "scene": "yaml", "text": "auth_smoke_test:\n  bearer_token: \"{jwt}\"\n  api_key: \"{key}\"\n  timeout_sec: 10"}
+{"id": "p121", "lang": "zh", "scene": "table", "text": "| 场景 | Token | 时间戳 |\n| --- | --- | --- |\n| 刷新登录 | {jwt} | {ts} |"}
+{"id": "p122", "lang": "en", "scene": "java", "text": "HttpRequest req = HttpRequest.newBuilder()\n    .header(\"Authorization\", \"Bearer {jwt}\")\n    .GET()\n    .build();"}
+{"id": "p123", "lang": "zh", "scene": "dotenv", "text": "TEST_USER_JWT={jwt}\nTEST_API_BASE=https://staging.example.internal"}
+{"id": "p124", "lang": "en", "scene": "sql", "text": "INSERT INTO session_audit (req_uuid, jwt_token, logged_at) VALUES ('{uuid}', '{jwt}', {ts});"}
+{"id": "p125", "lang": "zh", "scene": "csv", "text": "用户,邮箱,JWT令牌\n王敏,{email},{jwt}"}
+{"id": "p126", "lang": "en", "scene": "commit", "text": "test(auth): add captured jwt for expiry check\n\nToken: {jwt}\nCommit ref: {sha}"}
+{"id": "p127", "lang": "zh", "scene": "cli", "text": "$ cat /tmp/deploy_key.pem\n{pem}"}
+{"id": "p128", "lang": "en", "scene": "yaml", "text": "tls:\n  cert_file: \"/etc/tls/server.crt\"\n  private_key: |\n    {pem}"}
+{"id": "p129", "lang": "zh", "scene": "log", "text": "2026-11-13 02:10:00 ERROR [cert-loader] req={uuid} 加载私钥异常:\n{pem}"}
+{"id": "p130", "lang": "en", "scene": "python", "text": "PRIVATE_KEY = \"\"\"\n{pem}\n\"\"\"\nsigner = load_signer(PRIVATE_KEY)"}
+{"id": "p131", "lang": "zh", "scene": "dialog", "text": "你好，这是我们这边用于给回调报文签名的私钥文件，请妥善保存：\n{pem}"}
+{"id": "p132", "lang": "en", "scene": "json", "text": "{\n  \"key_id\": \"{uuid}\",\n  \"version\": \"{version}\",\n  \"private_key_pem\": \"{pem}\"\n}"}
+{"id": "p133", "lang": "zh", "scene": "js", "text": "const signingKey = `\n{pem}\n`;\nconst token = signPayload(data, signingKey);"}
+{"id": "p134", "lang": "en", "scene": "dotenv", "text": "SIGNING_PRIVATE_KEY=\"{pem}\"\nAPI_KEY={key}"}
+{"id": "p135", "lang": "zh", "scene": "chat_log", "text": "[17:05] 运维：新服务器的 SSH 私钥我贴在下面了，导入完删消息。\n[17:06] 运维：\n{pem}\n(build {sha})"}
+{"id": "p136", "lang": "en", "scene": "java", "text": "String pemKey = \"{pem}\";\nPrivateKey key = PemParser.parse(pemKey);"}
+{"id": "p137", "lang": "zh", "scene": "sql", "text": "INSERT INTO signing_keys (tenant, pem_body, passphrase) VALUES ('cn_pay', '{pem}', '{password}');"}
+{"id": "p138", "lang": "en", "scene": "table", "text": "| Tenant | Key UUID | PEM |\n| --- | --- | --- |\n| acme | {uuid} | {pem} |"}
+{"id": "p139", "lang": "zh", "scene": "csv", "text": "租户,管理员邮箱,私钥\ncorp_a,{email},\"{pem}\""}
+{"id": "p140", "lang": "en", "scene": "commit", "text": "ops: temporarily commit staging signing key\n\nIncludes key for release {version}:\n{pem}"}
+{"id": "n001", "lang": "zh", "scene": "dialog", "text": "你好，我刚才下单了，订单号是 {order}，麻烦帮忙看一下什么时候发货。"}
+{"id": "n002", "lang": "en", "scene": "log", "text": "2026-11-14 10:00:01 INFO [gateway] request_id={uuid} timestamp={ts} status=200 latency=14ms"}
+{"id": "n003", "lang": "zh", "scene": "json", "text": "{\n  \"order_no\": \"{order}\",\n  \"created_ts\": {ts},\n  \"app_version\": \"{version}\"\n}"}
+{"id": "n004", "lang": "en", "scene": "commit", "text": "chore(release): cut {version}\n\nVerified artifact digest {sha} on CI."}
+{"id": "n005", "lang": "zh", "scene": "table", "text": "| 订单号 | 追踪编号 | 校验号 | 状态 |\n| --- | --- | --- | --- |\n| {order} | {num18} | {num16} | 已签收 |"}
+{"id": "n006", "lang": "en", "scene": "cli", "text": "$ sha256sum release-{version}.tar.gz\n{sha}  release-{version}.tar.gz"}
+{"id": "n007", "lang": "zh", "scene": "sql", "text": "SELECT order_id, status FROM orders WHERE order_no = '{order}' AND trace_uuid = '{uuid}';"}
+{"id": "n008", "lang": "en", "scene": "yaml", "text": "build:\n  version: \"{version}\"\n  git_sha: \"{sha}\"\n  started_at: {ts}"}
+{"id": "n009", "lang": "zh", "scene": "chat_log", "text": "[11:10] 客服：请问您的快递单号是多少？\n[11:11] 客户：单号是 {num18}，麻烦催一下派件员。"}
+{"id": "n010", "lang": "en", "scene": "js", "text": "const telemetry = {\n  sessionId: \"{uuid}\",\n  clientVersion: \"{version}\",\n  ts: {ts}\n};"}
+{"id": "n011", "lang": "zh", "scene": "csv", "text": "批次号,序列号,时间戳\n{order},{num16},{ts}"}
+{"id": "n012", "lang": "en", "scene": "python", "text": "def verify_checksum(expected=\"{sha}\"):\n    return compute_hash() == expected"}
+{"id": "n013", "lang": "zh", "scene": "dotenv", "text": "APP_VERSION={version}\nBUILD_COMMIT={sha}\nDEPLOY_TS={ts}"}
+{"id": "n014", "lang": "en", "scene": "java", "text": "AuditEvent ev = new AuditEvent(\"{uuid}\", {ts}L, \"{version}\");\nlogger.info(\"Dispatched {}\", ev);"}
+{"id": "n015", "lang": "zh", "scene": "log", "text": "2026-11-15 14:22:18 WARN [id-validator] 输入编号 {num18} 校验位不合法，已拒绝请求 req={uuid}"}
+{"id": "n016", "lang": "en", "scene": "dialog", "text": "Hi support, my voucher code {num16} isn't applying at checkout for order {order}."}
+{"id": "n017", "lang": "zh", "scene": "json", "text": "{\n  \"device_serial\": \"{num16}\",\n  \"firmware\": \"{version}\",\n  \"checksum\": \"{sha}\"\n}"}
+{"id": "n018", "lang": "en", "scene": "sql", "text": "INSERT INTO asset_tags (tag_no, batch_ref, synced_at) VALUES ('{num18}', '{order}', {ts});"}
+{"id": "n019", "lang": "zh", "scene": "cli", "text": "$ docker inspect --format='{{.Id}}' web-app\nsha256:{sha}\nVersion: {version}"}
+{"id": "n020", "lang": "en", "scene": "table", "text": "| Package | Version | Integrity Hash |\n| --- | --- | --- |\n| core-sdk | {version} | {sha} |"}
+{"id": "n021", "lang": "zh", "scene": "chat_log", "text": "[09:05] 测试：这个报错的 request_id 发我一下。\n[09:06] 前端：是 {uuid}，发生时间 {ts}。"}
+{"id": "n022", "lang": "en", "scene": "yaml", "text": "fixture:\n  invalid_id_18: \"{num18}\"\n  invalid_card_16: \"{num16}\"\n  expect_valid: false"}
+{"id": "n023", "lang": "zh", "scene": "js", "text": "console.info(\"Order synced\", { orderId: \"{order}\", version: \"{version}\" });"}
+{"id": "n024", "lang": "en", "scene": "csv", "text": "event_id,timestamp,commit_sha\n{uuid},{ts},{sha}"}
+{"id": "n025", "lang": "zh", "scene": "python", "text": "def is_valid_card_test():\n    sample = \"{num16}\"\n    assert luhn_check(sample) is False"}
+{"id": "n026", "lang": "en", "scene": "commit", "text": "test: add negative test cases for 18-digit and 16-digit numbers\n\nCases: {num18}, {num16}"}
+{"id": "n027", "lang": "zh", "scene": "java", "text": "String trackingCode = \"{num18}\";\nString orderRef = \"{order}\";"}
+{"id": "n028", "lang": "en", "scene": "dotenv", "text": "RELEASE_TAG={version}\nARTIFACT_SHA={sha}\nINSTANCE_UUID={uuid}"}
+{"id": "n029", "lang": "zh", "scene": "dialog", "text": "我们的固件已经升级到 {version} 了，安装包哈希值核对结果是 {sha}，没问题。"}
+{"id": "n030", "lang": "en", "scene": "log", "text": "2026-11-16 07:30:45 INFO [luhn] rejected synthetic card {num16} in dry-run order={order}"}
+{"id": "n031", "lang": "zh", "scene": "json", "text": "{\n  \"trace\": \"{uuid}\",\n  \"waybill\": \"{num18}\",\n  \"updated_ms\": {ts}\n}"}
+{"id": "n032", "lang": "en", "scene": "cli", "text": "$ git rev-parse HEAD\n{sha}\n$ git describe --tags\n{version}"}
+{"id": "n033", "lang": "zh", "scene": "sql", "text": "UPDATE shipments SET waybill_no = '{num18}', updated_ms = {ts} WHERE order_id = '{order}';"}
+{"id": "n034", "lang": "en", "scene": "chat_log", "text": "[15:40] QA: Which build has the fix?\n[15:41] Dev: Version {version}, commit {sha}."}
+{"id": "n035", "lang": "zh", "scene": "table", "text": "| 模块 | 版本 | 唯一标识 |\n| --- | --- | --- |\n| 支付网关 | {version} | {uuid} |"}
+{"id": "n036", "lang": "en", "scene": "yaml", "text": "metrics:\n  sample_ts: {ts}\n  correlation_id: \"{uuid}\"\n  order_number: \"{order}\""}
+{"id": "n037", "lang": "zh", "scene": "js", "text": "const invalidCases = [\"{num18}\", \"{num16}\"];\nexport default invalidCases;"}
+{"id": "n038", "lang": "en", "scene": "python", "text": "record = {\n    \"order\": \"{order}\",\n    \"gift_voucher\": \"{num16}\",\n    \"ts\": {ts}\n}"}
+{"id": "n039", "lang": "zh", "scene": "csv", "text": "硬件序列号,校验码,版本号\n{num16},{sha},{version}"}
+{"id": "n040", "lang": "en", "scene": "java", "text": "if (!IdValidator.verifyChecksum(\"{num18}\")) {\n    metrics.increment(\"invalid.id\");\n}"}
+{"id": "n041", "lang": "zh", "scene": "commit", "text": "fix: 修正订单号 {order} 的幂等键生成逻辑\n\n关联追踪 ID: {uuid}"}
+{"id": "n042", "lang": "en", "scene": "dialog", "text": "Please reference ticket {uuid} and build {version} when you file the bug report."}
+{"id": "n043", "lang": "zh", "scene": "log", "text": "2026-11-17 19:12:00 INFO [worker] 完成任务 order={order} 耗时 230ms ts={ts}"}
+{"id": "n044", "lang": "en", "scene": "json", "text": "{\n  \"parcel_id\": \"{num18}\",\n  \"coupon_code\": \"{num16}\",\n  \"trace_id\": \"{uuid}\"\n}"}
+{"id": "n045", "lang": "zh", "scene": "cli", "text": "$ ./verify_pkg --version {version} --sha {sha}\nChecksum OK (ts={ts})"}
+{"id": "n046", "lang": "en", "scene": "sql", "text": "SELECT checksum FROM artifacts WHERE version = '{version}' AND sha256 = '{sha}';"}
+{"id": "n047", "lang": "zh", "scene": "chat_log", "text": "[18:01] 仓管：这批货的箱码是 {num16}，系统订单号 {order}。\n[18:02] 采购：收到，已入库。"}
+{"id": "n048", "lang": "en", "scene": "table", "text": "| Test Case | Input | Expected |\n| --- | --- | --- |\n| Bad ID | {num18} | Reject |\n| Bad PAN | {num16} | Reject |"}
+{"id": "n049", "lang": "zh", "scene": "yaml", "text": "release_note:\n  tag: \"{version}\"\n  commit: \"{sha}\"\n  published_ts: {ts}"}
+{"id": "n050", "lang": "en", "scene": "js", "text": "fetch(\"/api/orders/{order}\", { headers: { \"X-Trace-Id\": \"{uuid}\" } });"}
+{"id": "n051", "lang": "zh", "scene": "dotenv", "text": "MOCK_INVALID_ID={num18}\nMOCK_INVALID_CARD={num16}\nMOCK_ORDER_ID={order}"}
+{"id": "n052", "lang": "en", "scene": "python", "text": "logger.debug(\"Synced event uuid=%s ts=%s sha=%s\", \"{uuid}\", {ts}, \"{sha}\")"}
+{"id": "n053", "lang": "zh", "scene": "csv", "text": "日志ID,时间戳,版本\n{uuid},{ts},{version}"}
+{"id": "n054", "lang": "en", "scene": "java", "text": "String buildHash = \"{sha}\";\nString releaseVersion = \"{version}\";"}
+{"id": "n055", "lang": "zh", "scene": "dialog", "text": "这个 18 位数字 {num18} 是物流系统生成的运单号，不是身份证号，别误判了。"}
+{"id": "n056", "lang": "en", "scene": "commit", "text": "refactor(trace): switch correlation header to {uuid}\n\nTested with order {order} at {ts}."}
+{"id": "n057", "lang": "zh", "scene": "log", "text": "2026-11-18 06:55:10 DEBUG [cache] key=item:{num16} miss, fallback to version={version}"}
+{"id": "n058", "lang": "en", "scene": "cli", "text": "$ curl -s http://localhost:8080/health\n{\"status\":\"up\",\"version\":\"{version}\",\"commit\":\"{sha}\"}"}
+{"id": "n059", "lang": "zh", "scene": "sql", "text": "DELETE FROM temp_jobs WHERE job_uuid = '{uuid}' AND created_ts < {ts};"}
+{"id": "n060", "lang": "en", "scene": "json", "text": "{\n  \"order_ref\": \"{order}\",\n  \"serial_18\": \"{num18}\",\n  \"serial_16\": \"{num16}\"\n}"}
+{"id": "n061", "lang": "zh", "scene": "js", "text": "const apiKey = process.env.OPENAI_API_KEY;\nconst dbPassword = process.env.DB_PASSWORD;\nif (!apiKey || !dbPassword) {\n  throw new Error(\"缺少必要的环境变量\");\n}"}
+{"id": "n062", "lang": "en", "scene": "python", "text": "import os\n\nAPI_KEY = os.environ[\"SERVICE_API_KEY\"]\nDB_PASS = os.getenv(\"POSTGRES_PASSWORD\", \"\")"}
+{"id": "n063", "lang": "zh", "scene": "dotenv", "text": "# 请填写你的密钥和数据库密码后再启动服务\nOPENAI_API_KEY=\nDB_PASSWORD=\nJWT_SECRET="}
+{"id": "n064", "lang": "en", "scene": "js", "text": "export interface AuthCredentials {\n  email: string;\n  password: string;\n  apiKey?: string;\n  jwtToken?: string;\n}"}
+{"id": "n065", "lang": "zh", "scene": "cli", "text": "$ git remote -v\norigin  git@github.com:acme-corp/payment-service.git (fetch)\norigin  git@github.com:acme-corp/payment-service.git (push)"}
+{"id": "n066", "lang": "en", "scene": "json", "text": "{\n  \"dependencies\": {\n    \"@babel/core\": \"^7.24.0\",\n    \"@types/node\": \"^20.11.0\",\n    \"@acme/ui-components\": \"1.4.2\"\n  }\n}"}
+{"id": "n067", "lang": "zh", "scene": "python", "text": "@app.route(\"/api/login\", methods=[\"POST\"])\n@require_auth\ndef login(email: str, password: str) -> dict:\n    return {\"ok\": True}"}
+{"id": "n068", "lang": "en", "scene": "java", "text": "@RestController\n@RequestMapping(\"/v1/users\")\npublic class UserController {\n    private String passwordHash;\n}"}
+{"id": "n069", "lang": "zh", "scene": "dialog", "text": "请在系统设置页面填写你的 API 密钥，切勿把真实的手机号、身份证号或银行卡号提交到公开仓库。"}
+{"id": "n070", "lang": "en", "scene": "yaml", "text": "services:\n  api:\n    environment:\n      - DB_PASSWORD=${DB_PASSWORD}\n      - STRIPE_API_KEY=${STRIPE_API_KEY}"}
+{"id": "n071", "lang": "zh", "scene": "sql", "text": "CREATE TABLE users (\n  id BIGINT PRIMARY KEY,\n  email VARCHAR(255) NOT NULL,\n  password_hash VARCHAR(255) NOT NULL,\n  phone_cn VARCHAR(32)\n);"}
+{"id": "n072", "lang": "en", "scene": "dialog", "text": "Make sure you rotate your API key quarterly and store the PEM private key in Vault rather than in source files."}
+{"id": "n073", "lang": "zh", "scene": "chat_log", "text": "[10:00] @alice 帮忙看下这个 PR。\n[10:02] @bob 好的，我看密码字段已经改成从环境变量读取了，LGTM。"}
+{"id": "n074", "lang": "en", "scene": "cli", "text": "$ npm install @tanstack/react-query @radix-ui/react-dialog\nadded 12 packages in 2s"}
+{"id": "n075", "lang": "zh", "scene": "log", "text": "2026-11-19 11:00:00 INFO [security] 敏感字段已脱敏: phone=*** email=*** card=*** password=[REDACTED]"}
+{"id": "n076", "lang": "en", "scene": "dotenv", "text": "# Copy this file to .env and fill in your credentials\nAPI_KEY=<your-api-key-here>\nDB_PASSWORD=<your-db-password>"}
+{"id": "n077", "lang": "zh", "scene": "yaml", "text": "tls:\n  enabled: true\n  private_key_path: \"/etc/ssl/private/server.key\"\n  require_client_cert: false"}
+{"id": "n078", "lang": "en", "scene": "json", "text": "{\n  \"lockfileVersion\": 3,\n  \"packages\": {\n    \"node_modules/@types/react\": {\n      \"version\": \"18.2.45\",\n      \"dev\": true\n    }\n  }\n}"}
+{"id": "n079", "lang": "zh", "scene": "commit", "text": "docs: 补充 .env.example 中的密钥配置说明\n\n提醒开发者不要在代码中硬编码密码或 JWT。"}
+{"id": "n080", "lang": "en", "scene": "java", "text": "String apiKey = System.getenv(\"OPENAI_API_KEY\");\nString dbPassword = System.getProperty(\"db.password\");"}
+{"id": "n081", "lang": "zh", "scene": "table", "text": "| 字段名 | 类型 | 是否必填 | 说明 |\n| --- | --- | --- | --- |\n| phone | string | 是 | 用户的手机号 |\n| id_card | string | 否 | 实名认证用身份证号 |"}
+{"id": "n082", "lang": "en", "scene": "python", "text": "class DatabaseConfig:\n    host: str = \"localhost\"\n    port: int = 5432\n    password: str | None = None"}
+{"id": "n083", "lang": "zh", "scene": "js", "text": "// 将私钥内容粘贴到控制台的证书管理页，不要写进前端代码\nconst isPasswordRequired = true;\nconst enableJwtAuth = false;"}
+{"id": "n084", "lang": "en", "scene": "cli", "text": "$ git clone git@gitlab.internal:infra/k8s-manifests.git\nCloning into 'k8s-manifests'...\ndone."}
+{"id": "n085", "lang": "zh", "scene": "csv", "text": "参数名,环境变量,默认值\n数据库密码,DB_PASSWORD,无\n接口密钥,PROVIDER_API_KEY,无"}
+{"id": "n086", "lang": "en", "scene": "log", "text": "2026-11-20 08:15:00 WARN [auth] JWT verification skipped because AUTH_ENABLED=false"}
+{"id": "n087", "lang": "zh", "scene": "dialog", "text": "新加坡员工入职时只需要在 HR 系统里自己填 NRIC 和本地手机号，不需要发在群里。"}
+{"id": "n088", "lang": "en", "scene": "commit", "text": "feat(auth): validate password strength and email format\n\nNo secrets included; reads JWT_SECRET from runtime env."}
+{"id": "n089", "lang": "zh", "scene": "sql", "text": "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'bank_cards';"}
+{"id": "n090", "lang": "en", "scene": "chat_log", "text": "[14:20] @charlie: Did you update @org/auth-client in package.json?\n[14:21] @dana: Yep, bumped it to 2.1.0."}
+{"id": "n091", "lang": "zh", "scene": "json", "text": "{\n  \"schema\": \"user_form\",\n  \"fields\": [\"phone_cn\", \"email\", \"id_cn\", \"card\"],\n  \"mask_in_logs\": true\n}"}
+{"id": "n092", "lang": "en", "scene": "yaml", "text": "auth:\n  jwt_algorithm: \"RS256\"\n  password_min_length: 12\n  allow_empty_password: false"}
+{"id": "n093", "lang": "zh", "scene": "python", "text": "def mask_sensitive(text: str) -> str:\n    # 占位实现：后续接入正则与校验规则\n    return text"}
+{"id": "n094", "lang": "en", "scene": "table", "text": "| Env Var | Purpose | Required |\n| --- | --- | --- |\n| DB_PASSWORD | Database login password | Yes |\n| API_KEY | Upstream provider token | Yes |"}
+{"id": "n095", "lang": "zh", "scene": "cli", "text": "$ ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519\nGenerating public/private ed25519 key pair.\nYour identification has been saved in ~/.ssh/id_ed25519"}
+{"id": "n096", "lang": "en", "scene": "js", "text": "const config = {\n  tokenHeader: \"Authorization\",\n  tokenPrefix: \"Bearer \",\n  passwordField: \"password\"\n};"}
+{"id": "n097", "lang": "zh", "scene": "dotenv", "text": "USE_PASSWORD_AUTH=true\nSSL_KEY_FILE=/run/secrets/tls.key\nJWT_ISSUER=auth.internal"}
+{"id": "n098", "lang": "en", "scene": "csv", "text": "package,version,registry\n@aws-sdk/client-s3,3.515.0,npmjs\n@grpc/grpc-js,1.10.1,npmjs"}
+{"id": "n099", "lang": "zh", "scene": "java", "text": "@Override\npublic boolean supports(String credentialType) {\n    return \"PASSWORD\".equals(credentialType) || \"JWT\".equals(credentialType);\n}"}
+{"id": "n100", "lang": "en", "scene": "dialog", "text": "Please paste your own PEM key into the secrets manager UI; do not email passwords or bank card numbers to the team."}

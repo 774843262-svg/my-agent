@@ -130,3 +130,26 @@ it("exits on idle SIGINT and cancels a running request before accepting another 
     expect(output).toContain("已取消");
   }
 }, 7500);
+
+it("remembers only exact offline shell commands and timeouts and warns on every network request", async () => {
+  const { signal } = temp();
+  const prompts: string[] = [];
+  const approver = terminalApprover(async p => { prompts.push(p); return "a"; }, true);
+  const run = (command: string, timeout_sec = 120, network = false) =>
+    approver.approve({ name: "shell", risk: "exec", args: { command, timeout_sec, network } }, signal);
+  expect((await run("date")).approved).toBe(true);
+  await run("date");
+  expect(prompts).toHaveLength(1);
+  await run("date ");
+  await run("date", 1);
+  expect(prompts).toHaveLength(3);
+  expect(prompts[0]).toContain("y/n/a");
+  for (let i = 0; i < 2; i++) {
+    expect((await run("date", 120, true)).approved).toBe(false);
+    expect(prompts.at(-1)).toContain("\n⚠ 需要联网\n");
+    expect(prompts.at(-1)).not.toContain("y/n/a");
+  }
+  expect(prompts).toHaveLength(5);
+  expect((await approver.approve({ name: "edit_file", risk: "write", args: {} },signal)).approved).toBe(false);
+  expect(prompts.at(-1)).not.toContain("y/n/a");
+});

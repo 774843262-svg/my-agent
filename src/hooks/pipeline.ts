@@ -1,3 +1,5 @@
+import type { Audit } from "../audit/log.ts";
+import { redaction } from "../redact/hooks.ts";
 import type { Message } from "../llm/types.ts";
 import type { Args, Tool, ToolResult } from "../tools/types.ts";
 import { guardedPath } from "../security/workspace-guard.ts";
@@ -34,7 +36,14 @@ function chain<T, C = void>(
   };
 }
 
-export function pipeline(root: string) {
+export interface CoreHooks {
+  onUserInput: ReturnType<typeof chain<string | null>>;
+  beforeModelRequest: ReturnType<typeof chain<Message[] | null>>;
+  transformToolArgs: ReturnType<typeof chain<Args, string>>;
+  afterToolCall: ReturnType<typeof chain<ToolResult, string>>;
+}
+
+export function pipeline(root: string, audit: Audit = () => {}) {
   const beforeToolCall = chain<Policy, Action>(
     value => value === "deny",
     (previous, next) => previous === "ask" && next === "allow" ? "ask" : next,
@@ -51,13 +60,17 @@ export function pipeline(root: string) {
     return decision;
   });
   beforeToolCall.use((decision, { risk }) => risk === "read" ? decision : "ask");
-  return {
+  const privacy = redaction(root, audit);
+  const hooks = {
+    privacy,
     onUserInput: chain<string | null>(value => value === null),
     beforeModelRequest: chain<Message[] | null>(value => value === null),
     transformToolArgs: chain<Args, string>(),
     beforeToolCall,
     afterToolCall: chain<ToolResult, string>(),
   };
+  privacy.register(hooks);
+  return hooks;
 }
 
 export type Hooks = ReturnType<typeof pipeline>;

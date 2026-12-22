@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { z } from "zod";
-import { childEnv } from "../security/env-allowlist.ts";
+import { executable, sandbox } from "../sandbox/seatbelt.ts";
 import { defineTool } from "./types.ts";
 import type { ToolResult } from "./types.ts";
 
@@ -36,13 +36,19 @@ function killGroup(pid: number, signal: NodeJS.Signals | 0) {
 
 export const shell = defineTool({
   name: "shell",
-  description: "Run a Bash command. It already starts in the workspace root, so do not cd there. The user must approve every command: prefer search and read_file for inspecting code, and keep commands short. Timeout defaults to 120 seconds.",
+  description: "Run a Bash command. It already starts in the workspace root, so do not cd there. Network is off by default. Request network: true only when necessary, as it needs extra approval. Commands require approval: prefer search and read_file for inspecting code, and keep commands short. Timeout defaults to 120 seconds.",
   risk: "exec",
-  schema: z.strictObject({ command: z.string().min(1), timeout_sec: z.int().min(1).max(600).optional() }),
-  async execute({ command, timeout_sec = 120 }, ctx) {
+  schema: z.strictObject({ command: z.string().min(1), network: z.boolean().optional(), timeout_sec: z.int().min(1).max(600).optional() }),
+  async execute({ command, network = false, timeout_sec = 120 }, ctx) {
+    let plan;
+    try {
+      plan = sandbox(ctx.workspaceRoot, command, network);
+    } catch {
+      return { content: "Shell refused: macOS sandbox unavailable or unsafe workspace.", isError: true };
+    }
     return new Promise<ToolResult>((resolve, reject) => {
-      const child = spawn("/bin/bash", ["-c", command], {
-        cwd: ctx.workspaceRoot, detached: true, env: childEnv(), stdio: ["ignore", "pipe", "pipe"],
+      const child = spawn(executable, plan.args, {
+        cwd: ctx.workspaceRoot, detached: true, env: plan.env, stdio: ["ignore", "pipe", "pipe"],
       });
       child.once("error", reject);
       const pid = child.pid;
@@ -80,6 +86,6 @@ export const shell = defineTool({
           });
         });
       });
-    });
+    }).finally(plan.cleanup);
   },
 });

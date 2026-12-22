@@ -136,7 +136,7 @@ export function createOpenAICompatClient(opts: OpenAICompatOptions): LLMClient {
             if (parsed) return parsed;
           }
           const code = httpCode(response.status);
-          const excerpt = text.replaceAll(apiKey, "[REDACTED]").slice(0, 300);
+          const excerpt = code === "auth" ? "denied" : text.replaceAll(apiKey, "[REDACTED]").slice(0, 300);
           error = new LLMError(code, `HTTP ${response.status}: ${excerpt}`, response.status);
         }
 

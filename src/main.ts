@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { sep } from "node:path";
 import { parseArgs } from "node:util";
 import { rgPath } from "@vscode/ripgrep";
+import { auditLog } from "./audit/log.ts";
 import { systemPrompt } from "./agent/system-prompt.ts";
 import { repl } from "./cli/repl.ts";
 import { sanitize } from "./cli/sanitize.ts";
@@ -44,14 +45,14 @@ async function main() {
   const store = openSession(config.dataDir, root, config.model, values.resume);
   console.log(sanitize(["会话：" + store.id, "模型：" + config.model, "工作区：" + root].join("\n")));
   await repl({
-    client: createOpenAICompatClient(config), registry: registry(), hooks: pipeline(root),
+    client: createOpenAICompatClient(config), registry: registry(), hooks: pipeline(root, auditLog(config.dataDir, store.id)),
     store, history: [systemPrompt(root, config.model), ...store.history],
   }, root);
 }
 
 if (import.meta.main) {
   main().catch((error: unknown) => {
-    console.error(sanitize("启动或运行失败：" + String(error)));
+    console.error(error instanceof Error && /^(请指定独立|请设置环境|搜索组件|会话|审计)/.test(error.message) ? error.message : "启动或运行失败，请检查参数和数据目录权限");
     process.exitCode = 1;
   });
 }

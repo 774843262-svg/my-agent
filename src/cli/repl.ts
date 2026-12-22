@@ -3,8 +3,11 @@ import { runTurn } from "../agent/loop.ts";
 import type { Agent, Outcome } from "../agent/loop.ts";
 import { terminalApprover } from "../security/approval.ts";
 import type { ToolCall } from "../llm/types.ts";
+import { token } from "../redact/vault.ts";
+import type { Kind } from "../redact/detect.ts";
 import { sanitize } from "./sanitize.ts";
 
+const labels = { phone: "手机号", id_card: "身份证号", bank_card: "银行卡", email: "邮箱", api_key: "密钥" };
 const help = "/help 查看帮助，/exit 退出。执行时按 Ctrl+C 取消，连按两次退出。";
 
 function show(text: string) {
@@ -40,7 +43,9 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
     ...base,
     approver: terminalApprover((prompt, signal) => rl.question(prompt, { signal })),
     events: {
-      reply: show,
+      reply: text => show(text.replace(token, (_, type: Kind, n: string) => "〔" + labels[type] + " " + n + "〕")),
+      masked: counts => show("已遮住：" + Object.entries(counts).map(([type, n]) =>
+        labels[type as Kind] + " " + n + " 处").join("，")),
       length: () => show("模型输出达到长度限制，内容可能不完整。"),
       tool(call, result) {
         if (!result) show("→ " + describe(call));

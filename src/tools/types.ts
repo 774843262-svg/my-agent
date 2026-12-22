@@ -39,7 +39,7 @@ export function defineTool<A extends Args>(tool: Tool<A>): Tool<A> {
         ctx.signal.throwIfAborted();
         return await tool.execute(args, ctx);
       } catch (error) {
-        return failure(ctx.signal.aborted ? "Cancelled by user" : String(error));
+        return failure(ctx.signal.aborted ? "Cancelled by user" : "Tool failed");
       }
     },
   };

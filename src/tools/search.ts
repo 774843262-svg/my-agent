@@ -2,11 +2,12 @@ import { spawn } from "node:child_process";
 import { rgPath } from "@vscode/ripgrep";
 import { z } from "zod";
 import { childEnv } from "../security/env-allowlist.ts";
+import { sensitive } from "../security/sensitive.ts";
 import { guardedPath } from "../security/workspace-guard.ts";
 import { defineTool, failure } from "./types.ts";
 import type { ToolResult } from "./types.ts";
 
-const exclusions = [".env*", "*.pem", "*.key", "id_rsa*", "id_ed25519*", "**/.git/config"]
+const exclusions = sensitive.map(name => name.includes("/") ? "**/" + name : name)
   .flatMap(name => ["--iglob", "!" + name, "--iglob", "!" + (name.includes("/") ? name : "**/" + name) + "/**"]);
 
 export const search = defineTool({
@@ -41,7 +42,6 @@ export const search = defineTool({
       const lines: string[] = [];
       let count = 0;
       let pending = "";
-      let error = "";
       function finishLine() {
         if (++count <= 200) lines.push(pending.length > 2000 ? pending.slice(0, 2000) + "…" : pending);
         pending = "";
@@ -53,9 +53,7 @@ export const search = defineTool({
           if (count < 200) pending += part.slice(0, 2001 - pending.length);
         }
       });
-      child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-        error += chunk.slice(0, 4096 - error.length);
-      });
+      child.stderr.resume();
       child.once("error", error => {
         cleanup();
         reject(error);
@@ -65,7 +63,7 @@ export const search = defineTool({
         if (reason) return resolve(failure(reason));
         if (pending) finishLine();
         if (code === 1) return resolve({ content: "No matches" });
-        if (code !== 0) return resolve(failure("Search failed: " + error));
+        if (code !== 0) return resolve(failure("Search failed. Check the expression and glob."));
         if (count > 200) lines.push("[" + count + " total matches]");
         resolve({ content: lines.join("\n") });
       });
