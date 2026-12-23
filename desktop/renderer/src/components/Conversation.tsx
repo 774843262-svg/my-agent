@@ -65,7 +65,7 @@ export function Conversation({ turns, thinking, actions }: ConversationProps) {
           ))}
           {(index < turns.length - 1 || actions) && <CopyReply item={turn.items.at(-1)} />}
           {thinking && index === turns.length - 1 && (
-            <div className="thinking"><LoaderCircle size={14} className="spin" aria-hidden />{t("thinking")}</div>
+            <div className="thinking"><LoaderCircle size={14} className="spin" aria-hidden /><span className="shimmer">{t("thinking")}</span></div>
           )}
         </div>
       ))}

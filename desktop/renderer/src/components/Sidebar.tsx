@@ -1,4 +1,4 @@
-import { Clock, EyeOff, Folder, FolderOpen, PanelLeft, Search, Settings, SquarePen } from "lucide-react";
+import { ChevronDown, Clock, EyeOff, Folder, FolderOpen, PanelLeft, Search, Settings, SquarePen } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { SessionSummary } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
@@ -6,7 +6,7 @@ import { baseName, formatRelative, shortPath } from "../lib/format";
 import { Logo } from "./Logo";
 import { RichText } from "./Text";
 
-export type View = "chat" | "privacy" | "notebook" | "settings";
+export type View = "chat" | "privacy" | "notebook";
 
 interface SidebarProps {
   sessions: SessionSummary[];
@@ -17,9 +17,10 @@ interface SidebarProps {
   onNewIn(workspace: string): void;
   onOpen(id: string): void;
   onView(view: View): void;
+  onSettings(): void;
 }
 
-export function Sidebar({ sessions, currentId, view, onHide, onNew, onNewIn, onOpen, onView }: SidebarProps) {
+export function Sidebar({ sessions, currentId, view, onHide, onNew, onNewIn, onOpen, onView, onSettings }: SidebarProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState<string>();
   // 用户点过的文件夹按用户的来；没点过时只展开最近用的那个。
@@ -83,7 +84,7 @@ export function Sidebar({ sessions, currentId, view, onHide, onNew, onNewIn, onO
                 <section key={path}>
                   <div className="folder">
                     <button type="button" className="folder__name" title={shortPath(path)} aria-expanded={open} onClick={() => setToggled({ ...toggled, [path]: !open })}>
-                      <Icon size={16} aria-hidden /><span>{baseName(path)}</span>
+                      <Icon size={16} aria-hidden /><span>{baseName(path)}</span><ChevronDown size={13} className="folder__chevron" aria-hidden />
                     </button>
                     <button type="button" className="folder__new" aria-label={t("newIn", baseName(path))} title={t("newIn", baseName(path))} onClick={() => onNewIn(path)}><SquarePen size={14} aria-hidden /></button>
                   </div>
@@ -97,9 +98,9 @@ export function Sidebar({ sessions, currentId, view, onHide, onNew, onNewIn, onO
         )}
       </div>
       <div className="sidebar__foot">
-        <Logo size={24} />
+        <Logo size={28} />
         <span className="sidebar__name">{t("appName")}</span>
-        <button type="button" className="iconbtn" aria-label={t("settingsEntry")} title={t("settingsEntry")} aria-current={view === "settings" ? "page" : undefined} onClick={() => onView("settings")}><Settings size={17} aria-hidden /></button>
+        <button type="button" className="iconbtn iconbtn--gear" aria-label={t("settingsEntry")} title={t("settingsEntry")} onClick={onSettings}><Settings size={17} aria-hidden /></button>
       </div>
     </nav>
   );

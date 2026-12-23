@@ -86,7 +86,8 @@ try {
 
   await electron.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, project);
   await button(page, "选择文件夹").click();
-  await button(page, "project").waitFor();
+  await button(page, "打开其他文件夹…").click();
+  await button(page, "文件夹：project").waitFor();
   await box().fill(`把数量改成 2，有事打 ${PHONE}`);
   await box().press("Enter");
   await approval(page).waitFor();
@@ -161,6 +162,7 @@ try {
   await page.locator(".records tbody tr").first().waitFor();
   await shot("e2e-privacy");
   await button(page, "设置").click();
+  await button(page, "模型").click();
   await page.getByText("正在用启动环境里的密钥").waitFor();
   await shot("e2e-settings");
   assert.deepEqual(problems, []);

@@ -3,13 +3,14 @@ import { flushSync } from "react-dom";
 import type { AgentBridge, SessionSummary, Settings } from "./bridge/types";
 import { AccessMenu } from "./components/AccessMenu";
 import { Composer } from "./components/Composer";
+import { FolderMenu } from "./components/FolderMenu";
 import { Home } from "./components/Home";
 import { ModelMenu } from "./components/ModelMenu";
 import { Notice } from "./components/Notice";
 import { NotebookPage } from "./components/NotebookPage";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { SessionView } from "./components/SessionView";
-import { SettingsPage } from "./components/SettingsPage";
+import { SettingsDialog, type SettingsSection } from "./components/SettingsDialog";
 import { Sidebar, type View } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { useTheme } from "./hooks/useTheme";
@@ -40,6 +41,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [view, setView] = useState<View>("chat");
+  const [settingsAt, setSettingsAt] = useState<SettingsSection>();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [picked, setPicked] = useState<string | null>(null);
   // 没发出的文字按会话保存，新会话用空字符串作键。
@@ -53,6 +55,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   useEffect(refresh, [refresh, lang]);
 
   const current = sessions.find((session) => session.id === currentId);
+  const folders = [...new Set([...(picked ? [picked] : []), ...sessions.map((session) => session.workspace)])];
   const workspace = picked ?? sessions[0]?.workspace ?? null;
 
   const openNew = useCallback(() => {
@@ -108,7 +111,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
 
   const inSession = view === "chat" || view === "privacy" ? current : undefined;
   const access = <AccessMenu bridge={bridge} settings={settings} onSettings={onSettings} />;
-  const model = <ModelMenu bridge={bridge} settings={settings} onSettings={onSettings} onManage={() => setView("settings")} />;
+  const model = <ModelMenu bridge={bridge} settings={settings} onSettings={onSettings} onManage={() => setSettingsAt("model")} />;
 
   return (
     <div className="app">
@@ -122,6 +125,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
           onNewIn={(path) => { setPicked(path); openNew(); }}
           onOpen={(id) => { setCurrentId(id); setView("chat"); }}
           onView={setView}
+          onSettings={() => setSettingsAt("general")}
         />
       ) : <div />}
       <div className="pane">
@@ -130,8 +134,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
           sidebarOpen={sidebarOpen}
           onSidebar={() => setSidebarOpen(true)}
         />
-        {view === "settings" ? <SettingsPage bridge={bridge} settings={settings} onSaved={onSettings} />
-          : view === "notebook" ? <NotebookPage bridge={bridge} workspace={current?.workspace ?? workspace} />
+        {view === "notebook" ? <NotebookPage bridge={bridge} workspace={current?.workspace ?? workspace} />
           : current ? (
             <SessionView
               key={current.id}
@@ -154,14 +157,14 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
                 value={draft}
                 onChange={(text) => setDraft("", text)}
                 onSend={() => { void start(); }}
-                workspace={workspace}
                 model={model}
                 access={access}
-                onPick={() => { void pick(); }}
+                folder={<FolderMenu workspace={workspace} folders={folders} onChoose={setPicked} onBrowse={() => { void pick(); }} />}
               />
             </Home>
           )}
       </div>
+      {settingsAt && <SettingsDialog bridge={bridge} settings={settings} initial={settingsAt} onSaved={onSettings} onClose={() => setSettingsAt(undefined)} />}
     </div>
   );
 }

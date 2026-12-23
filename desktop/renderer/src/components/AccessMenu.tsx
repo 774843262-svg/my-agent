@@ -27,10 +27,10 @@ export function AccessMenu({ bridge, settings: { access }, onSettings }: AccessM
 
   return (
     <>
-      <button type="button" className={`accessbtn accessbtn--${access}`} popoverTarget="access-menu" aria-label={t("accessButton", t(label))}>
+      <button type="button" className={`menubtn accessbtn--${access}`} popoverTarget="access-menu" aria-label={t("accessButton", t(label))}>
         <Current size={15} aria-hidden /><span>{t(label)}</span><ChevronDown size={14} aria-hidden />
       </button>
-      <div ref={menu} id="access-menu" popover="auto" role="dialog" aria-label={t("accessMenu")} className="modelmenu modelmenu--access">
+      <div ref={menu} id="access-menu" popover="auto" role="dialog" aria-label={t("accessMenu")} className="modelmenu modelmenu--start modelmenu--access">
         <div className="modelmenu__label">{t("accessMenu")}</div>
         {OPTIONS.map(({ access: option, icon: Icon, label: name, hint }) => (
           <button key={option} type="button" className="accessitem" aria-pressed={option === access} aria-label={t(name)} aria-describedby={`access-${option}`} onClick={() => pick(option)}>

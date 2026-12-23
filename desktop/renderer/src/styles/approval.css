@@ -94,6 +94,7 @@
 .diff--plain .diff__no { display: none; }
 
 .question {
+  animation: approval-in 180ms ease-out;
   display: grid;
   gap: 10px;
   padding: 14px 16px 16px;

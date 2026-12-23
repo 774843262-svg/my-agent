@@ -3,7 +3,8 @@ import { preview } from "vite";
 
 // 用本机的 Chrome 打开构建好的页面，结束时一起关掉。
 export async function withApp(run) {
-  const server = await preview({ configFile: new URL("../vite.config.ts", import.meta.url).pathname, mode: "mock", preview: { port: 4173, strictPort: true, host: "127.0.0.1" }, logLevel: "error" });
+  const server = await preview({ configFile: new URL("../vite.config.ts", import.meta.url).pathname, mode: "mock", preview: { port: 0, host: "127.0.0.1" }, logLevel: "error" });
+  const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   const browser = await chromium.launch({ channel: "chrome" });
   const open = async (options = {}) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: 2, locale: "zh-CN", ...options });
@@ -11,8 +12,8 @@ export async function withApp(run) {
     page.problems = [];
     page.on("console", (message) => { if (["error", "warning"].includes(message.type())) page.problems.push(message.text()); });
     page.on("pageerror", (error) => page.problems.push(String(error)));
-    page.on("request", (request) => { if (!/^(http:\/\/127\.0\.0\.1:4173|data:|blob:)/.test(request.url())) page.problems.push("外部请求 " + request.url()); });
-    await page.goto("http://127.0.0.1:4173/");
+    page.on("request", (request) => { if (![origin + "/", "data:", "blob:"].some((start) => request.url().startsWith(start))) page.problems.push("外部请求 " + request.url()); });
+    await page.goto(origin);
     await page.getByRole("textbox").waitFor();
     return page;
   };

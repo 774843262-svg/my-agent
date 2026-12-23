@@ -70,7 +70,7 @@ function ToolRow({ call }: { call: ToolCall }) {
       icon={ICONS[call.name] ?? (call.name.startsWith("mcp__") ? Plug : Wrench)}
       running={!finished && !call.cancelled && !waiting && call.name !== "ask_user"}
       summary={<Template name={key} args={values} code={code} />}
-      meta={meta}
+      meta={call.decision?.decision === "user_approved" ? <><span className="tool__ok"><Check size={12} aria-hidden />{t("dispAllowed")}</span>{meta}</> : meta}
       error={finished?.isError}
     >
       {finished && (
@@ -88,18 +88,14 @@ function DecisionLine({ call }: { call: ToolCall }) {
   const decision = call.decision?.decision;
   const reason = call.decision?.reason;
   let name: MessageKey;
-  let Icon = Check;
+  let Icon = X;
   if (decision === "deny") {
     name = "decisionBlocked";
     Icon = Ban;
   } else if (decision === "user_denied") {
     name = edit ? (reason ? "decisionDeniedEdit" : "decisionDeniedEditPlain") : (reason ? "decisionDenied" : "decisionDeniedPlain");
-    Icon = X;
-  } else if (decision) {
-    name = edit ? "decisionAllowedEdit" : "decisionAllowed";
   } else {
     name = edit ? "decisionCancelledEdit" : "decisionCancelled";
-    Icon = X;
   }
   return (
     <div className={decision === "deny" ? "decision decision--bad" : "decision"}>
@@ -112,7 +108,7 @@ function DecisionLine({ call }: { call: ToolCall }) {
 export function ToolCallView({ call }: { call: ToolCall }) {
   const decision = call.decision?.decision;
   const refused = decision === "deny" || decision === "user_denied";
-  const decided = refused || decision === "user_approved" || Boolean(call.approval && call.cancelled);
+  const decided = refused || Boolean(call.approval && call.cancelled && !decision);
   return (
     <>
       {decided && <DecisionLine call={call} />}

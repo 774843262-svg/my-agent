@@ -14,16 +14,22 @@ async function tour(open, theme, options = {}, english = false) {
   if (english) {
     await page.getByRole("button", { name: "设置" }).click();
     await page.getByRole("radio", { name: "English" }).click({ force: true });
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "New task", exact: true }).click();
   }
   const allow = page.getByRole("button", { name: /允许这一次|Allow once/ });
 
   if (!english) await shot("empty");
-  await page.locator(".accessbtn").click();
+  await page.locator(".menubtn--folder").click();
+  await shot("folder");
+  await page.keyboard.press("Escape");
+  await page.locator("[popovertarget=access-menu]").click();
   await shot("access");
   await page.keyboard.press("Escape");
-  await page.locator(".modelbtn").click();
+  await page.locator(".menubtn--model").click();
   await shot("model");
+  await page.getByRole("slider").press("End");
+  await shot("model-max");
   await page.keyboard.press("Escape");
   await send(page, english ? "The save-50-over-300 coupon does nothing at exactly 300. Please fix it. Call me at 13800138000." : TASK);
   await approval(page).waitFor();
@@ -40,6 +46,9 @@ async function tour(open, theme, options = {}, english = false) {
   await shot("privacy");
   await page.getByRole("button", { name: /设置|Settings/ }).click();
   await shot("settings");
+  await page.getByRole("button", { name: /^(模型|Model)$/ }).click();
+  await shot("settings-model");
+  await page.keyboard.press("Escape");
   if (!english && !options.viewport) {
     for (const [title, name] of [["同步 dist", "state-error"], ["写接口说明", "state-length"], ["拆分导出", "state-aborted"], ["迁移到 TypeScript", "state-limit"]]) {
       await page.getByRole("button", { name: title }).click();

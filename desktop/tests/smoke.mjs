@@ -5,6 +5,34 @@ const box = (page) => page.getByRole("textbox", { name: "输入消息" });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 
 const cases = {
+  async "点文件夹先出下拉，能搜索，左栏文件夹能收起"(page) {
+    await button(page, "文件夹：demo-shop").click();
+    const menu = page.getByRole("dialog", { name: "选择文件夹" });
+    await menu.waitFor();
+    assert.equal(await menu.getByRole("button").count(), 4);
+    await page.waitForFunction(() => document.activeElement?.matches(".menusearch input"));
+    await page.keyboard.type("notes");
+    assert.equal(await menu.getByRole("button").count(), 2);
+    await menu.getByRole("button", { name: "notes-cli" }).click();
+    await button(page, "文件夹：notes-cli").waitFor();
+    const folder = page.locator(".sidebar").getByRole("button", { name: "demo-shop", exact: true });
+    assert.equal(await folder.getAttribute("aria-expanded"), "true");
+    await folder.click();
+    assert.equal(await folder.getAttribute("aria-expanded"), "false");
+  },
+
+  async "设置是浮窗，叉、Esc、点外面都能关，回到原来的页面"(page) {
+    const dialog = page.getByRole("dialog", { name: "设置" });
+    await box(page).fill("没发出的字");
+    for (const close of [() => button(page, "关闭设置").click(), () => page.keyboard.press("Escape"), () => page.mouse.click(20, 400)]) {
+      await button(page, "设置").click();
+      await dialog.waitFor();
+      await close();
+      await dialog.waitFor({ state: "hidden" });
+    }
+    assert.equal(await box(page).inputValue(), "没发出的字");
+  },
+
   async "三种权限能切换，项目内自动时不再弹审批"(page) {
     const menu = page.getByRole("dialog", { name: "执行操作前是否问我" });
     await button(page, "权限：逐项审批").click();
@@ -12,7 +40,7 @@ const cases = {
     assert.equal(await menu.getByRole("button").count(), 3);
     assert.equal(await button(page, "逐项审批").getAttribute("aria-pressed"), "true");
     const [a, b] = [await menu.boundingBox(), await button(page, "权限：逐项审批").boundingBox()];
-    assert.ok(a.y >= 0 && a.y + a.height <= b.y && Math.abs(a.x - b.x) < 2, "菜单没有贴着按钮");
+    assert.ok(a.y >= b.y + b.height && a.y + a.height <= 820 && Math.abs(a.x - b.x) < 2, "菜单没有贴着按钮");
     await button(page, "项目内自动").click();
     await menu.waitFor({ state: "hidden" });
     await button(page, "权限：项目内自动").waitFor();
@@ -29,7 +57,7 @@ const cases = {
     await menu.waitFor();
     assert.equal(await button(page, "DeepSeek-V4.1-Flash").getAttribute("aria-pressed"), "true");
     const [a, b] = [await menu.boundingBox(), await button(page, "模型：DeepSeek-V4.1-Flash").boundingBox()];
-    assert.ok(a.y + a.height <= b.y && a.x >= 0 && a.y >= 0 && Math.abs(a.x + a.width - b.x - b.width) < 2, "菜单没有贴着按钮");
+    assert.ok(a.y >= b.y + b.height && a.y + a.height <= 820 && Math.abs(a.x + a.width - b.x - b.width) < 2, "菜单没有贴着按钮");
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
     await button(page, "模型：DeepSeek-V4.1-Flash").click();
@@ -172,13 +200,17 @@ const cases = {
   async "密钥不回显，两种语言都没有横向滚动"(page) {
     await page.setViewportSize({ width: 960, height: 640 });
     await page.getByRole("button", { name: "设置" }).click();
+    await button(page, "模型").click();
     await button(page, "替换密钥").click();
     await page.getByRole("textbox", { name: "API 密钥" }).fill("sk-test-value-000000000");
     await button(page, "保存密钥").click();
     await button(page, "替换密钥").waitFor();
     assert.ok(!(await page.content()).includes("sk-test-value"));
+    await button(page, "通用").click();
     await page.getByRole("radio", { name: "English" }).click({ force: true });
     await page.getByRole("heading", { name: "Settings" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
     for (const name of ["Privacy log", "Write the API reference", "Sync dist to staging", "Migrate to TypeScript"]) {
       await page.getByRole("button", { name }).first().click();
       await page.waitForTimeout(600);
