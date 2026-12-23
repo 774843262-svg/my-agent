@@ -26,6 +26,7 @@ The desktop app and the terminal share the same kernel and data directory. `src/
 - The page has no Node access, no network access and cannot navigate or open windows. Every call from it is validated in the main process. It can only open folders picked in the system dialog or used before.
 - Real values reach the page only inside a pending approval and are dropped after the decision.
 - An API key saved in settings is encrypted by the macOS keychain and cannot be read back by the page. Otherwise the app reads `MY_AGENT_*` and `PATH` from your login shell. Changing the service address needs confirmation in a system dialog.
+- The composer sets how much runs without asking. *Ask every time* is the default. *Auto in project* runs file edits and offline commands. *Full auto* runs everything except calls that pass restored private values to an external tool, needs confirmation in a system dialog and ends when the app quits. The kernel checks the mode before every call. Path checks, the sandbox, masking and the audit log apply in all three. Network commands in full auto can send project files as they are, without masking.
 - Closing the window keeps the agent and reminders running in the menu bar. Quit from there or with Cmd+Q.
 - The packaged app is signed for the local Mac only. Set `electron_config_cache` to choose where the Electron download is kept. The output folder must be on a disk that supports symbolic links, so not exFAT.
 

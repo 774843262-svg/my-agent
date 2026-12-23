@@ -7,6 +7,8 @@ import { calls } from "../../desktop/main/ipc.ts";
 import { settingsStore } from "../../desktop/main/settings.ts";
 import { loadShellEnv } from "../../desktop/main/shell-env.ts";
 import type { AgentEvent, StoredEvent } from "../../desktop/renderer/src/bridge/types.ts";
+import { preapproved } from "../../src/security/approval.ts";
+import type { Access } from "../../src/security/approval.ts";
 import type { ChatRequest, ChatResponse } from "../../src/llm/types.ts";
 
 type Step = (request: ChatRequest) => Partial<ChatResponse["message"]> | Promise<Partial<ChatResponse["message"]>>;
@@ -20,13 +22,14 @@ afterEach(async () => {
   for (const close of closing.splice(0)) await close();
 });
 
-function setup(steps: Step[], dirs?: { root: string; dataDir: string }) {
+function setup(steps: Step[], dirs?: { root: string; dataDir: string }, access?: () => Access) {
   const root = dirs?.root ?? realpathSync.native(mkdtempSync(join(tmpdir(), "desk-ws-")));
   const dataDir = dirs?.dataDir ?? mkdtempSync(join(tmpdir(), "desk-data-"));
   const events: StoredEvent[] = [];
   const requests: ChatRequest[] = [];
   const waiting: { match(event: AgentEvent): boolean; done(event: never): void }[] = [];
   const host = createHost({
+    ...(access && { access }),
     config: () => ({ apiKey: "unused", baseURL: "http://127.0.0.1:1", model: "fake", contextTokens: 100_000, thinking: "disabled", dataDir }),
     emit(_, stored) {
       events.push(stored);
@@ -176,6 +179,61 @@ describe("桌面版会话", () => {
     expect((await t.host.loadSession(id)).some(e => e.event.type === "reply_partial" || e.event.type === "question_requested")).toBe(false);
   });
 
+  test("项目内自动：改文件和离线命令不问，联网和提醒仍问；收紧后立刻生效", async () => {
+    let mode: Access = "auto";
+    const t = setup([
+      () => tool("edit_file", { path: "b.txt", old_string: "", new_string: "一" }),
+      () => tool("shell", { command: "cat b.txt" }),
+      () => tool("edit_file", { path: "../out.txt", old_string: "", new_string: "x" }),
+      () => tool("shell", { command: "true", network: true }),
+      () => tool("set_reminder", { text: "交周报", in_minutes: 5 }),
+      () => tool("shell", { command: "echo 2" }),
+      () => ({ content: "好了" }),
+    ], undefined, () => mode);
+    t.host.allow(t.root);
+    const { id } = await t.host.createSession(t.root);
+    let asked = t.next("approval_requested");
+    const turn = t.host.send(id, "开始");
+    let request = await asked;
+    expect(request.action).toMatchObject({ kind: "shell", network: true });
+    expect(readFileSync(join(t.root, "b.txt"), "utf8")).toBe("一");
+    expect(t.of("tool_decided").map(e => e.decision)).toEqual(["allow", "allow", "deny"]);
+    asked = t.next("approval_requested");
+    await t.host.resolveApproval(id, request.callId, false);
+    request = await asked;
+    expect(request.action).toMatchObject({ kind: "tool", name: "set_reminder" });
+    mode = "ask";
+    asked = t.next("approval_requested");
+    await t.host.resolveApproval(id, request.callId, false);
+    request = await asked;
+    expect(request.action).toMatchObject({ kind: "shell", command: "echo 2" });
+    await t.host.resolveApproval(id, request.callId, true);
+    await turn;
+  });
+
+  test("全部自动：都不问，但越界路径和受保护文件仍被拦下", async () => {
+    const t = setup([
+      () => tool("set_reminder", { text: "交周报", in_minutes: 5 }),
+      () => tool("shell", { command: "echo ok; echo x > ../out.txt", network: true }),
+      () => tool("edit_file", { path: "../out.txt", old_string: "", new_string: "x" }),
+      () => tool("edit_file", { path: ".env", old_string: "", new_string: "x" }),
+      () => ({ content: "好了" }),
+    ], undefined, () => "full");
+    t.host.allow(t.root);
+    const { id } = await t.host.createSession(t.root);
+    await t.host.send(id, "开始");
+    expect(t.types()).not.toContain("approval_requested");
+    expect(t.of("tool_decided").map(e => e.decision)).toEqual(["allow", "allow", "deny", "deny"]);
+    expect(t.of("tool_finished")[1]!.content).toMatch(/ok[\s\S]*not permitted/);
+  });
+
+  test("真实隐私交给外部工具时，全部自动也要问", () => {
+    const action = { name: "mcp__a__b", risk: "external" as const, args: {} };
+    expect(preapproved("full", action)).toBe(true);
+    expect(preapproved("full", { ...action, restored: true })).toBe(false);
+    expect(preapproved("auto", action)).toBe(false);
+  });
+
   test("没有选过的文件夹打不开", async () => {
     const t = setup([]);
     await expect(t.host.createSession(t.root)).rejects.toThrow("选择文件夹");
@@ -199,6 +257,18 @@ describe("桌面版设置", () => {
     expect(again.get()).toMatchObject({ keyFromEnv: false });
     expect(JSON.stringify(again.get())).not.toContain("secret-key");
     for (const file of readdirSync(dir)) expect(readFileSync(join(dir, file), "utf8")).not.toContain("secret-key");
+  });
+
+  test("权限会保存，但全部自动只到退出应用为止", () => {
+    const dir = mkdtempSync(join(tmpdir(), "desk-set-"));
+    const open = () => settingsStore(dir, { encrypt: text => Buffer.from(text), decrypt: bytes => String(bytes) }, {});
+    const store = open();
+    expect(store.access()).toBe("ask");
+    store.save({ access: "auto" });
+    expect(open().access()).toBe("auto");
+    store.save({ access: "full" });
+    expect(store.access()).toBe("full");
+    expect(open().access()).toBe("ask");
   });
 
   test("设置文件坏了也能启动", () => {

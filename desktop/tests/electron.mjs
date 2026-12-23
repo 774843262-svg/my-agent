@@ -21,6 +21,11 @@ const steps = [
   () => ({ content: "数量已改成 2。".repeat(3) }),
   () => call("set_reminder", { text: "交周报", in_minutes: 60 }),
   () => ({ content: "提醒设好了。" }),
+  () => call("shell", { command: "echo 一 > b.txt", timeout_sec: 20 }),
+  () => call("shell", { command: "echo 二 > b.txt", timeout_sec: 20, network: true }),
+  () => ({ content: "都做完了。" }),
+  () => call("shell", { command: "echo 三 > b.txt", timeout_sec: 20, network: true }),
+  () => ({ content: "没有问你。" }),
 ];
 const bodies = [];
 const keys = new Set();
@@ -119,6 +124,31 @@ try {
   await shot("e2e-reminder");
   await button(page, "允许这一次").click();
   await page.getByText("提醒设好了").waitFor();
+  // 权限真的改变行为：先项目内自动，再全部自动（要在系统对话框里确认）。
+  const access = async (from, to) => { await button(page, "权限：" + from).click(); await button(page, to).click(); };
+  const content = () => readFileSync(join(project, "b.txt"), "utf8").trim();
+  await access("逐项审批", "项目内自动");
+  await button(page, "权限：项目内自动").waitFor();
+  await box().fill("写两次");
+  await box().press("Enter");
+  await approval(page).waitFor();
+  assert.equal(content(), "一");
+  await button(page, "允许这一次").click();
+  await page.getByText("都做完了").waitFor();
+  assert.equal(content(), "二");
+  const answer = (response) => electron.evaluate(({ dialog }, value) => { dialog.showMessageBox = async () => ({ response: value, checkboxChecked: false }); }, response);
+  await answer(1);
+  await access("项目内自动", "全部自动");
+  await page.getByRole("dialog", { name: "执行操作前是否问我" }).waitFor({ state: "hidden" });
+  await button(page, "权限：项目内自动").waitFor();
+  await answer(0);
+  await access("项目内自动", "全部自动");
+  await button(page, "权限：全部自动").waitFor();
+  await box().fill("再写一次");
+  await box().press("Enter");
+  await page.getByText("没有问你").waitFor();
+  assert.equal(content(), "三");
+  await shot("e2e-full");
   const last = JSON.parse(bodies.at(-1));
   assert.deepEqual([last.model, last.thinking.type, last.reasoning_effort], ["fake-2", "enabled", "max"]);
   assert.ok(last.messages[0].content.includes('"fake-2"') && !last.messages[0].content.includes('"fake"'));
@@ -144,7 +174,8 @@ try {
   page.setDefaultTimeout(15000);
   await page.locator(".session").click();
   await page.getByText("提醒设好了").waitFor();
-  assert.equal(await page.locator(".msg--user").count(), 2);
+  assert.equal(await page.locator(".msg--user").count(), 4);
+  await button(page, "权限：逐项审批").waitFor(); // 全部自动不跨重启
   assert.ok(!(await page.content()).includes(PHONE));
   await shot("e2e-reopened");
 

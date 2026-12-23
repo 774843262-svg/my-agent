@@ -19,6 +19,9 @@ async function tour(open, theme, options = {}, english = false) {
   const allow = page.getByRole("button", { name: /允许这一次|Allow once/ });
 
   if (!english) await shot("empty");
+  await page.locator(".accessbtn").click();
+  await shot("access");
+  await page.keyboard.press("Escape");
   await page.locator(".modelbtn").click();
   await shot("model");
   await page.keyboard.press("Escape");

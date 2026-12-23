@@ -34,14 +34,16 @@ export interface SessionSummary { id: string; title: string; workspace: string; 
 export type Thinking = "off" | "low" | "high" | "max";
 /** efforts 为空表示这个模型不能调思考强度。 */
 export interface ModelInfo { id: string; name: string; efforts: Exclude<Thinking, "off">[] }
+/** 哪些操作不用问：ask 都问，auto 只放行项目内的，full 都放行。 */
+export type Access = "ask" | "auto" | "full";
 export interface Settings {
-  baseURL: string; model: string; thinking: Thinking; hasApiKey: boolean;
+  baseURL: string; model: string; thinking: Thinking; access: Access; hasApiKey: boolean;
   language: "zh" | "en"; appearance: "system" | "light" | "dark";
   /** 密钥来自启动环境，而不是在这里保存的。 */
   keyFromEnv?: boolean;
   dataDir?: string;
 }
-export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "language" | "appearance">>;
+export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance">>;
 
 export interface ReminderItem { id: number; text: string; at: number; repeat?: "daily" | "weekdays" | "weekly" | "monthly" }
 export interface MemoryItem { id: string; scope: "user" | "project"; text: string }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { AgentBridge, SessionSummary, Settings } from "./bridge/types";
+import { AccessMenu } from "./components/AccessMenu";
 import { Composer } from "./components/Composer";
 import { Home } from "./components/Home";
 import { ModelMenu } from "./components/ModelMenu";
@@ -106,6 +107,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   }, []);
 
   const inSession = view === "chat" || view === "privacy" ? current : undefined;
+  const access = <AccessMenu bridge={bridge} settings={settings} onSettings={onSettings} />;
   const model = <ModelMenu bridge={bridge} settings={settings} onSettings={onSettings} onManage={() => setView("settings")} />;
 
   return (
@@ -136,6 +138,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               bridge={bridge}
               session={current}
               model={model}
+              access={access}
               view={view}
               draft={drafts[current.id] ?? ""}
               onDraft={(text) => setDraft(current.id, text)}
@@ -153,6 +156,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
                 onSend={() => { void start(); }}
                 workspace={workspace}
                 model={model}
+                access={access}
                 onPick={() => { void pick(); }}
               />
             </Home>

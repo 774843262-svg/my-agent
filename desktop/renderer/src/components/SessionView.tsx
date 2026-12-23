@@ -15,6 +15,7 @@ interface SessionViewProps {
   bridge: AgentBridge;
   session: SessionSummary;
   model: ReactNode;
+  access: ReactNode;
   view: "chat" | "privacy";
   draft: string;
   onDraft(text: string): void;
@@ -24,7 +25,7 @@ interface SessionViewProps {
   onNewSession(): void;
 }
 
-export function SessionView({ bridge, session, model, view, draft, onDraft, takeFirst, onChange, onNewSession }: SessionViewProps) {
+export function SessionView({ bridge, session, model, access, view, draft, onDraft, takeFirst, onChange, onNewSession }: SessionViewProps) {
   const { t, lang } = useI18n();
   const { id } = session;
   const { events, status, reload } = useSession(bridge, id, lang, onChange);
@@ -150,6 +151,7 @@ export function SessionView({ bridge, session, model, view, draft, onDraft, take
             onStop={() => { void bridge.cancel(id); }}
             running={running}
             model={model}
+            access={access}
           />
         </div>
       </div>

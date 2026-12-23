@@ -22,7 +22,10 @@
 .composer__input::placeholder { color: var(--text-faint); }
 
 .composer__foot { display: flex; align-items: center; gap: 10px; }
-.composer__rule { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; color: var(--text-secondary); white-space: nowrap; }
+.accessbtn { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 28px; margin-left: -5px; padding: 0 8px; border-radius: 999px; font-size: 13.5px; color: var(--text-secondary); white-space: nowrap; }
+.accessbtn:hover, .accessbtn:has(+ :popover-open) { background: var(--bg-hover); }
+.accessbtn--auto { color: var(--blue-text); }
+.accessbtn--full { color: var(--amber); }
 .composer__pick {
   display: inline-flex;
   align-items: center;
@@ -106,3 +109,11 @@
 }
 .composer__send:hover:not(:disabled) { filter: brightness(0.92); }
 .composer__send:disabled { opacity: 0.45; }
+
+.modelmenu--access { position-area: top span-right; width: 330px; }
+.modelmenu__note { padding: 8px 8px 4px; font-size: 12px; color: var(--text-secondary); }
+.accessitem { display: grid; grid-template-columns: 16px minmax(0, 1fr) 15px; gap: 10px; width: 100%; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 1.45; text-align: left; }
+.accessitem:hover { background: var(--bg-hover); }
+.accessitem > svg { margin-top: 2px; }
+.accessitem__text { display: grid; }
+.accessitem__hint { font-size: 12.5px; color: var(--text-secondary); }

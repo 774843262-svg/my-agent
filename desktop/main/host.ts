@@ -12,6 +12,7 @@ import { memoryStore } from "../../src/memory/store.ts";
 import { token } from "../../src/redact/vault.ts";
 import { reminderStore } from "../../src/reminders/store.ts";
 import { rememberKey } from "../../src/security/approval.ts";
+import type { Access } from "../../src/security/approval.ts";
 import { guardedPath } from "../../src/security/workspace-guard.ts";
 import { listSessions, readSession } from "../../src/session/jsonl-store.ts";
 import { openAgent, workspace } from "../../src/session/open-agent.ts";
@@ -38,6 +39,7 @@ interface Live {
 
 export interface HostOptions {
   config(): AgentConfig;
+  access?(): Access;
   emit(sessionId: string, event: StoredEvent): void;
   /** Called when the agent starts waiting for the user, or finishes. */
   attention?(kind: "approval" | "question" | "done", title: string): void;
@@ -51,7 +53,7 @@ export function titleFrom(text: string) {
   return units.length > 24 ? units.slice(0, 24).join("") + "…" : units.join("");
 }
 
-function describe({ name, args, risk, preview, remember, ...action }: Action, root: string): ApprovalAction {
+function describe({ name, args, risk, preview, remember, restored = false, ...action }: Action, root: string): ApprovalAction {
   const canRemember = rememberKey({ name, args, risk, ...action, ...(remember && { remember }) }) !== undefined;
   if (name === "shell") return { kind: "shell", command: String(args.command), cwd: root, network: args.network === true, canRemember };
   if (name === "edit_file") {
@@ -66,10 +68,10 @@ function describe({ name, args, risk, preview, remember, ...action }: Action, ro
     return { kind: "edit", path: String(args.path), oldText, newText: String(args.new_string), startLine };
   }
   const external = risk === "external";
-  return { kind: "tool", name, detail: preview ?? JSON.stringify(args, null, 2), external, sensitive: external && !remember, canRemember };
+  return { kind: "tool", name, detail: preview ?? JSON.stringify(args, null, 2), external, sensitive: restored, canRemember };
 }
 
-export function createHost({ config, emit, attention, client }: HostOptions) {
+export function createHost({ config, access, emit, attention, client }: HostOptions) {
   const live = new Map<string, Live>();
   const opening = new Map<string, Promise<Live>>();
   // The window may only open folders the user picked or used before.
@@ -94,7 +96,7 @@ export function createHost({ config, emit, attention, client }: HostOptions) {
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
       client: client ?? { chat: request => createOpenAICompatClient(settings).chat(request) },
-      model: () => settings.model,
+      model: () => settings.model, ...(access && { access }),
       onAudit(event) {
         if ("type" in event) push(fromMask({ ts: new Date().toISOString(), ...event }, turnId()));
       },

@@ -2,12 +2,16 @@ import type { Audit } from "../audit/log.ts";
 import { redaction } from "../redact/hooks.ts";
 import type { Message } from "../llm/types.ts";
 import type { Args, Tool, ToolResult } from "../tools/types.ts";
+import { preapproved } from "../security/approval.ts";
+import type { Access } from "../security/approval.ts";
 import { guardedPath } from "../security/workspace-guard.ts";
 
 export interface Action {
   readonly name: string;
   readonly risk: Tool["risk"];
   readonly args: Readonly<Args>;
+  /** The arguments carry real private values to an external tool. */
+  readonly restored?: boolean;
   /** What the user should see before approving, when the raw arguments are not clear enough. */
   readonly preview?: string;
   /** Set when the user may allow this tool for the rest of the run. */
@@ -47,7 +51,7 @@ export interface CoreHooks {
   afterToolCall: ReturnType<typeof chain<ToolResult, string>>;
 }
 
-export function pipeline(root: string, audit: Audit = () => {}) {
+export function pipeline(root: string, audit: Audit = () => {}, access: () => Access = () => "ask") {
   const beforeToolCall = chain<Policy, Action>(
     value => value === "deny",
     (previous, next) => previous === "ask" && next === "allow" ? "ask" : next,
@@ -63,7 +67,7 @@ export function pipeline(root: string, audit: Audit = () => {}) {
     }
     return decision;
   });
-  beforeToolCall.use((decision, { risk }) => risk === "read" ? decision : "ask");
+  beforeToolCall.use((decision, action) => action.risk === "read" || preapproved(access(), action) ? decision : "ask");
   const privacy = redaction(root, audit);
   const hooks = {
     privacy,

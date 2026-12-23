@@ -17,6 +17,7 @@ import { memoryMessage } from "../memory/prompt.ts";
 import { memoryStore } from "../memory/store.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import type { ReminderStore } from "../reminders/store.ts";
+import type { Access } from "../security/approval.ts";
 import { memoryTools } from "../tools/memory.ts";
 import { coreTools, registry } from "../tools/registry.ts";
 import { reminderTools } from "../tools/reminders.ts";
@@ -39,6 +40,8 @@ export interface OpenOptions {
   client?: LLMClient;
   /** The model in use now, when it can change after opening. */
   model?: () => string;
+  /** Checked before every tool call. Defaults to asking each time. */
+  access?: () => Access;
   /** Sees every audit event after it has been written. */
   onAudit?: Audit;
 }
@@ -53,7 +56,7 @@ export interface OpenedAgent {
 }
 
 /** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
-export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, onAudit }: OpenOptions): Promise<OpenedAgent> {
+export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, onAudit }: OpenOptions): Promise<OpenedAgent> {
   // Problems in the MCP file should not leave an empty session behind.
   const external = mcpConfig(config.dataDir, root);
   const store = openSession(config.dataDir, root, config.model, resume);
@@ -61,7 +64,7 @@ export async function openAgent({ config, root, resume, reminders, client, model
   const hooks = pipeline(root, event => {
     log(event);
     onAudit?.(event);
-  });
+  }, access);
   const notes = projectNotes(root, hooks);
   const memory = memoryStore(config.dataDir, root);
   memory.all();

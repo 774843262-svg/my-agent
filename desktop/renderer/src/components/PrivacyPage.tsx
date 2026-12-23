@@ -1,4 +1,4 @@
-import { Ban, Check, EyeOff, LockKeyholeOpen, X, type LucideIcon } from "lucide-react";
+import { Ban, Check, EyeOff, LockKeyholeOpen, X, Zap, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { HookPoint, RedactionType, StoredEvent } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
@@ -30,9 +30,10 @@ const HANDLING: Record<Disposition, { label: MessageKey; icon: LucideIcon }> = {
   restored: { label: "dispRestored", icon: LockKeyholeOpen },
   intercepted: { label: "dispIntercepted", icon: Ban },
   allowed: { label: "dispAllowed", icon: Check },
+  auto: { label: "dispAuto", icon: Zap },
   denied: { label: "dispDenied", icon: X },
 };
-const FILTERS = ["all", "masked", "restored", "intercepted", "allowed", "denied"] as const;
+const FILTERS = ["all", "masked", "restored", "intercepted", "allowed", "auto", "denied"] as const;
 
 export function PrivacyPage({ events }: { events: StoredEvent[] | null }) {
   const { t, lang } = useI18n();
@@ -52,7 +53,7 @@ export function PrivacyPage({ events }: { events: StoredEvent[] | null }) {
             {!events ? <p className="page__sub">{t("privacyNoSession")}</p> : (
               <div className="summary">
                 <p>{summary.total > 0 ? t("privacySummary", summary.total, summary.kinds) : t("privacySummaryNone")}</p>
-                <p className="summary__sub">{t("privacyDecisions", summary.allowed, summary.denied, summary.intercepted)}</p>
+                <p className="summary__sub">{t("privacyDecisions", summary.allowed, summary.denied, summary.auto, summary.intercepted)}</p>
               </div>
             )}
           </div>

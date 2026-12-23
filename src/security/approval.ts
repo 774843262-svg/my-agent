@@ -24,6 +24,16 @@ export function rememberKey({ name, args, remember }: Action) {
   return name === "shell" && args.network !== true ? JSON.stringify([args.command, args.timeout_sec ?? 120]) : remember;
 }
 
+/** How much runs without asking. Path checks, the sandbox and masking apply in every mode. */
+export const accessModes = ["ask", "auto", "full"] as const;
+export type Access = typeof accessModes[number];
+
+/** auto covers what stays inside the project: file edits and offline commands. */
+export function preapproved(access: Access, { name, args, restored }: Action) {
+  if (access === "auto") return name === "edit_file" || name === "shell" && args.network !== true;
+  return access === "full" && !restored;
+}
+
 type Ask = (prompt: string, signal: AbortSignal) => Promise<string>;
 
 export function terminalApprover(ask: Ask, tty = !!process.stdin.isTTY): Approver {

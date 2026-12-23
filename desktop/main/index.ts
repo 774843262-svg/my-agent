@@ -100,7 +100,7 @@ function start() {
   applyTheme();
 
   const host = createHost({
-    config: settings.config,
+    config: settings.config, access: settings.access,
     emit: (id, event) => window?.webContents.send("agent:event", id, event),
     attention(kind, title) {
       if (window?.isFocused()) return;
@@ -137,6 +137,13 @@ function start() {
         const { response } = await dialog.showMessageBox(window!, {
           type: "warning", buttons: ["使用新地址", "取消"], defaultId: 1, cancelId: 1,
           message: "把对话和 API 密钥发到新的地址？", detail: new URL(patch.baseURL).origin,
+        });
+        if (response !== 0) return current;
+      }
+      if (patch.access === "full" && current.access !== "full") {
+        const { response } = await dialog.showMessageBox(window!, {
+          type: "warning", buttons: ["全部自动", "取消"], defaultId: 1, cancelId: 1, message: "让 agent 不再逐项问你？",
+          detail: "它会直接改文件、运行命令、联网和使用外部工具。联网的命令能把项目里的文件内容发出去，而且不会先遮住隐私。只在信任的项目里使用。\n\n要把真实隐私交给外部工具时仍会问你。退出应用后恢复“逐项审批”。",
         });
         if (response !== 0) return current;
       }

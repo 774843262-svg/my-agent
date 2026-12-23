@@ -43,7 +43,8 @@ export async function invoke(agent: Agent, call: ToolCall, ctx: ToolContext, tru
     const checked = tool.schema.safeParse(transformed);
     if (!checked.success) return failure("Invalid transformed arguments");
     const args = freeze(structuredClone(checked.data));
-    const action = { name, risk: tool.risk, args };
+    const external = tool.risk === "external";
+    const action = { name, risk: tool.risk, args, ...(external && argsRewritten && { restored: true }) };
     const policy = await hooks.beforeToolCall.run("allow", action);
     ctx.signal.throwIfAborted();
     if (policy !== "deny") {
@@ -55,7 +56,7 @@ export async function invoke(agent: Agent, call: ToolCall, ctx: ToolContext, tru
       const preview = tool.preview?.(args);
       const answer = await approver.approve({ ...action, ...(preview !== undefined && { preview }),
         // Restored private values are confirmed every time.
-        ...(tool.risk === "external" && !argsRewritten && { remember: name }) }, ctx.signal);
+        ...(external && !argsRewritten && { remember: name }) }, ctx.signal);
       ctx.signal.throwIfAborted();
       record(answer.approved ? "user_approved" : "user_denied");
       if (!answer.approved) return failure("Denied by user" + (answer.reason ? ": " + answer.reason : ""));

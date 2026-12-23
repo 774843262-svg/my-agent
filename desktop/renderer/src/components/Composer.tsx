@@ -1,4 +1,4 @@
-import { ArrowUp, Folder, ShieldAlert, Square } from "lucide-react";
+import { ArrowUp, Folder, Square } from "lucide-react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import { baseName, shortPath } from "../lib/format";
@@ -13,11 +13,13 @@ interface ComposerProps {
   workspace?: string | null;
   /** 模型按钮和它的菜单。 */
   model: ReactNode;
+  /** 权限按钮和它的菜单。 */
+  access: ReactNode;
   /** 首页的输入框高一些，还能选文件夹；会话开始后文件夹就固定了。 */
   onPick?(): void;
 }
 
-export function Composer({ ref, value, onChange, onSend, onStop, running, workspace, model, onPick }: ComposerProps) {
+export function Composer({ ref, value, onChange, onSend, onStop, running, workspace, model, access, onPick }: ComposerProps) {
   const { t } = useI18n();
   const ready = value.trim().length > 0;
 
@@ -47,7 +49,7 @@ export function Composer({ ref, value, onChange, onSend, onStop, running, worksp
               <Folder size={15} aria-hidden /><span>{workspace ? baseName(workspace) : t("emptyPickWorkspace")}</span>
             </button>
           )}
-          <span className="composer__rule" title={t("composerRuleTip")}><ShieldAlert size={15} aria-hidden />{t("composerRule")}</span>
+          {access}
           {model}
           {running
             ? <button type="button" className="composer__send" aria-label={t("composerStop")} title={t("composerStop")} onClick={onStop}><Square size={11} fill="currentColor" aria-hidden /></button>

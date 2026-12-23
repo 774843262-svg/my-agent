@@ -5,6 +5,24 @@ const box = (page) => page.getByRole("textbox", { name: "输入消息" });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 
 const cases = {
+  async "三种权限能切换，项目内自动时不再弹审批"(page) {
+    const menu = page.getByRole("dialog", { name: "执行操作前是否问我" });
+    await button(page, "权限：逐项审批").click();
+    await menu.waitFor();
+    assert.equal(await menu.getByRole("button").count(), 3);
+    assert.equal(await button(page, "逐项审批").getAttribute("aria-pressed"), "true");
+    const [a, b] = [await menu.boundingBox(), await button(page, "权限：逐项审批").boundingBox()];
+    assert.ok(a.y >= 0 && a.y + a.height <= b.y && Math.abs(a.x - b.x) < 2, "菜单没有贴着按钮");
+    await button(page, "项目内自动").click();
+    await menu.waitFor({ state: "hidden" });
+    await button(page, "权限：项目内自动").waitFor();
+    await send(page, TASK);
+    await page.getByText("4 项全部通过").waitFor();
+    assert.equal(await approval(page).count(), 0);
+    await button(page, "隐私记录").click();
+    await page.getByText("按权限自动放行 3 次").waitFor();
+  },
+
   async "模型菜单就地打开，选中打勾，Esc 和点别处能收起"(page) {
     const menu = page.getByRole("dialog", { name: "模型和思考强度" });
     await button(page, "模型：DeepSeek-V4.1-Flash").click();

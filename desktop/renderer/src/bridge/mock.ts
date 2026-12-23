@@ -71,6 +71,7 @@ class MockBridge implements AgentBridge {
     baseURL: "https://api.example.com/v1",
     model: "deepseek-flash",
     thinking: "high",
+    access: "ask",
     hasApiKey: true,
     language: "zh",
     appearance: "system",
@@ -147,6 +148,13 @@ class MockBridge implements AgentBridge {
       approval: async (input) => {
         const callId = nextCallId();
         emit({ type: "tool_started", turnId, callId, name: input.name, args: input.args });
+        const { access } = this.settings;
+        if (access === "full" || (access === "auto" && input.action.kind !== "tool" && !(input.action.kind === "shell" && input.action.network))) {
+          emit({ type: "tool_decided", turnId, callId, decision: "allow" });
+          await run.wait(input.ms);
+          emit({ type: "tool_finished", turnId, callId, content: input.result, isError: input.isError ?? false, ms: input.ms });
+          return { approved: true };
+        }
         emit({ type: "approval_requested", turnId, callId, action: input.action });
         const answer = await run.ask(callId);
         if (!answer) return null;
