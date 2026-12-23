@@ -13,6 +13,12 @@ const TITLES: Record<string, MessageKey> = {
   cancel_reminder: "approvalCancelRemindTitle",
   remember: "approvalRememberTitle",
   forget: "approvalForgetTitle",
+  create_document: "approvalCreateTitle",
+  create_spreadsheet: "approvalCreateTitle",
+  create_slides: "approvalCreateTitle",
+  run_code: "approvalCodeTitle",
+  computer_read: "approvalLookTitle",
+  computer_action: "approvalOperateTitle",
 };
 
 interface ApprovalPanelProps {

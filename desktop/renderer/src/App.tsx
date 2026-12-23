@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { AgentBridge, SessionSummary, Settings } from "./bridge/types";
+import type { AgentBridge, Plugins, SessionSummary, Settings } from "./bridge/types";
 import { AccessMenu } from "./components/AccessMenu";
 import { Composer } from "./components/Composer";
 import { FolderMenu } from "./components/FolderMenu";
@@ -8,6 +8,7 @@ import { Home } from "./components/Home";
 import { ModelMenu } from "./components/ModelMenu";
 import { Notice } from "./components/Notice";
 import { NotebookPage } from "./components/NotebookPage";
+import { PluginsPage } from "./components/PluginsPage";
 import { PrivacyPage } from "./components/PrivacyPage";
 import { SessionView } from "./components/SessionView";
 import { SettingsDialog, type SettingsSection } from "./components/SettingsDialog";
@@ -53,6 +54,17 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
 
   const refresh = useCallback(() => { void bridge.listSessions().then(setSessions); }, [bridge]);
   useEffect(refresh, [refresh, lang]);
+
+  const [plugins, setPlugins] = useState<Plugins>();
+  const loadPlugins = useCallback(() => bridge.getPlugins().then(setPlugins), [bridge]);
+  useEffect(() => {
+    // 去系统设置里给了权限再回来，也要更新。读不出来时只是没有技能菜单，插件页会显示原因。
+    const load = () => { loadPlugins().catch(() => {}); };
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [loadPlugins]);
+  const skills = plugins?.skills.filter((skill) => skill.on) ?? [];
 
   const current = sessions.find((session) => session.id === currentId);
   const folders = [...new Set([...(picked ? [picked] : []), ...sessions.map((session) => session.workspace)])];
@@ -134,7 +146,9 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
           sidebarOpen={sidebarOpen}
           onSidebar={() => setSidebarOpen(true)}
         />
-        {view === "notebook" ? <NotebookPage bridge={bridge} workspace={current?.workspace ?? workspace} />
+        {view === "plugins" ? (
+          <PluginsPage bridge={bridge} plugins={plugins} onChange={loadPlugins} onUse={({ name }) => { setDraft("", `/${name} `); openNew(); }} />
+        ) : view === "notebook" ? <NotebookPage bridge={bridge} workspace={current?.workspace ?? workspace} />
           : current ? (
             <SessionView
               key={current.id}
@@ -142,6 +156,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               session={current}
               model={model}
               access={access}
+              skills={skills}
               view={view}
               draft={drafts[current.id] ?? ""}
               onDraft={(text) => setDraft(current.id, text)}
@@ -159,6 +174,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
                 onSend={() => { void start(); }}
                 model={model}
                 access={access}
+                skills={skills}
                 folder={<FolderMenu workspace={workspace} folders={folders} onChoose={setPicked} onBrowse={() => { void pick(); }} />}
               />
             </Home>

@@ -1,12 +1,13 @@
 import { ArrowDown, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AgentBridge, SessionSummary } from "../bridge/types";
+import type { AgentBridge, SessionSummary, SkillInfo } from "../bridge/types";
 import { useSession } from "../hooks/useSession";
 import { useI18n } from "../i18n/I18nContext";
 import { buildTimeline, isRunning, lastUserText, pendingApproval, pendingQuestion, undoable } from "../lib/timeline";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { Composer } from "./Composer";
 import { Conversation } from "./Conversation";
+import { FileOpener } from "./ToolCall";
 import { Notice } from "./Notice";
 import { PrivacyPage } from "./PrivacyPage";
 import { QuestionPanel } from "./QuestionPanel";
@@ -16,6 +17,7 @@ interface SessionViewProps {
   session: SessionSummary;
   model: ReactNode;
   access: ReactNode;
+  skills: SkillInfo[];
   view: "chat" | "privacy";
   draft: string;
   onDraft(text: string): void;
@@ -25,7 +27,7 @@ interface SessionViewProps {
   onNewSession(): void;
 }
 
-export function SessionView({ bridge, session, model, access, view, draft, onDraft, takeFirst, onChange, onNewSession }: SessionViewProps) {
+export function SessionView({ bridge, session, model, access, skills, view, draft, onDraft, takeFirst, onChange, onNewSession }: SessionViewProps) {
   const { t, lang } = useI18n();
   const { id } = session;
   const { events, status, reload } = useSession(bridge, id, lang, onChange);
@@ -51,6 +53,7 @@ export function SessionView({ bridge, session, model, access, view, draft, onDra
     setSendError(undefined);
     task.catch((error: unknown) => setSendError(error instanceof Error ? error.message : String(error)));
   }, []);
+  const openFile = useCallback((path: string, reveal: boolean) => run(bridge.openFile(id, path, reveal)), [bridge, id, run]);
   const send = useCallback((text: string) => run(bridge.send(id, text)), [bridge, id, run]);
 
   useEffect(() => {
@@ -118,7 +121,7 @@ export function SessionView({ bridge, session, model, access, view, draft, onDra
               <button type="button" className="btn btn--sm" onClick={reload}>{t("noticeRetry")}</button>
             </Notice>
           )}
-          <Conversation turns={turns} thinking={thinking} actions={actions} />
+          <FileOpener value={openFile}><Conversation turns={turns} thinking={thinking} actions={actions} /></FileOpener>
           {changed > 0 && !running && (
             <div className="undo">
               <span>{t("undoOffer", changed)}</span>
@@ -152,6 +155,7 @@ export function SessionView({ bridge, session, model, access, view, draft, onDra
             running={running}
             model={model}
             access={access}
+            skills={skills}
           />
         </div>
       </div>

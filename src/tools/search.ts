@@ -37,7 +37,7 @@ export const listFiles = defineTool({
     if (/(^|\/)\.git(\/|$)/i.test(target)) return failure("Protected path");
     // Positive rg globs override ignore rules, so filter after enumeration.
     return run(["--no-config", "--files", "--hidden", "--null", "--sort", "path", "--no-require-git",
-      ...exclusions, "--iglob", "!.git", "--iglob", "!**/.git/**", "--", target], ctx, true, glob);
+      ...exclusions, "--iglob", "!.git", "--iglob", "!**/.git/**", "--iglob", "!**/._*", "--", target], ctx, true, glob);
   },
 });
 

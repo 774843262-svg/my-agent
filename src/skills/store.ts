@@ -1,0 +1,133 @@
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
+import { z } from "zod";
+
+/** One folder with a SKILL.md, as described at agentskills.io. */
+export interface Skill {
+  name: string;
+  /** The first heading, for people. */
+  title: string;
+  description: string;
+  body: string;
+  dir: string;
+  workflow: boolean;
+  builtin: boolean;
+}
+
+export const skillName = z.string().max(64).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+const MAX = 200 * 1024;
+const MAX_TOTAL = 20 * 1024 * 1024;
+
+const builtinDir = () => [join(import.meta.dirname, "skills"), join(import.meta.dirname, "builtin")].find(existsSync);
+const userDir = (dataDir: string) => join(dataDir, "skills");
+
+/** Reads the few front matter fields skills use: plain, quoted and folded text. */
+function fields(yaml: string) {
+  const out: Record<string, string> = {};
+  const lines = yaml.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const match = /^([\w-]+):\s*(.*)$/.exec(lines[i]!);
+    if (!match) continue;
+    let value = match[2]!.trim();
+    const more = [];
+    while (/^\s+\S/.test(lines[i + 1] ?? "")) more.push(lines[++i]!.trim());
+    if (/^[>|][+-]?$/.test(value)) value = more.join(value.startsWith("|") ? "\n" : " ");
+    else if (value && more.length) value += " " + more.join(" ");
+    else if (more.length) for (const line of more) {
+      const inner = /^([\w-]+):\s*(.*)$/.exec(line);
+      if (inner) out[match[1] + "." + inner[1]] = inner[2]!.replace(/^(["'])(.*)\1$/, "$2");
+    }
+    out[match[1]!] = value.replace(/^(["'])(.*)\1$/, "$2");
+  }
+  return out;
+}
+
+export function parseSkill(text: string, dir: string, builtin = false): Skill {
+  const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
+  if (!match) throw Error("SKILL.md 开头要有 --- 包住的 name 和 description");
+  const meta = fields(match[1]!.replaceAll("\r\n", "\n"));
+  const name = skillName.safeParse(meta.name);
+  if (!name.success) throw Error("技能的 name 只能用小写字母、数字和连字符");
+  const description = meta.description?.trim().slice(0, 1024);
+  if (!description) throw Error("技能缺少 description");
+  const body = match[2]!.trim();
+  return { name: name.data, title: /^#\s+(.+)$/m.exec(body)?.[1]?.trim() ?? name.data, description, body, dir, workflow: meta["metadata.kind"] === "workflow", builtin };
+}
+
+function load(root: string | undefined, builtin: boolean): Skill[] {
+  if (!root || !existsSync(root)) return [];
+  const skills = [];
+  for (const entry of readdirSync(root).sort()) {
+    const file = join(root, entry, "SKILL.md");
+    try {
+      if (statSync(file).size <= MAX) skills.push(parseSkill(readFileSync(file, "utf8"), join(root, entry), builtin));
+    } catch {
+      // Not a skill, or a broken one.
+    }
+  }
+  return skills;
+}
+
+/** The user's own skill replaces a built-in one of the same name. Projects cannot bring skills: their text would count as instructions. */
+export function listSkills(dataDir: string): Skill[] {
+  const all = new Map<string, Skill>();
+  for (const skill of [...load(builtinDir(), true), ...load(userDir(dataDir), false)]) all.set(skill.name, skill);
+  return [...all.values()];
+}
+
+function place(dataDir: string, name: string, fill: (dir: string) => void) {
+  const root = userDir(dataDir);
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  const target = join(root, skillName.parse(name));
+  if (existsSync(target)) throw Error("已经有同名的技能：" + name);
+  const temp = mkdtempSync(join(root, ".new-"));
+  try {
+    fill(temp);
+    renameSync(temp, target);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+export function createSkill(dataDir: string, { name, description, body }: { name: string; description: string; body: string }) {
+  const text = "---\nname: " + name + "\ndescription: " + description.replace(/\s+/g, " ").trim() + "\n---\n\n" + body.trim() + "\n";
+  parseSkill(text, "");
+  place(dataDir, name, dir => writeFileSync(join(dir, "SKILL.md"), text, { mode: 0o600 }));
+}
+
+/** Copies a skill folder the user picked, either the folder itself or its SKILL.md. */
+export function importSkill(dataDir: string, path: string) {
+  const dir = basename(path) === "SKILL.md" ? dirname(path) : path;
+  const file = join(dir, "SKILL.md");
+  if (!existsSync(file)) throw Error("这个文件夹里没有 SKILL.md");
+  const { name } = parseSkill(readFileSync(file, "utf8"), dir);
+  let total = 0;
+  place(dataDir, name, temp => cpSync(dir, temp, {
+    recursive: true,
+    filter(source) {
+      const stat = lstatSync(source);
+      if (stat.isSymbolicLink() || source !== dir && basename(source).startsWith(".")) return false;
+      total += stat.isFile() ? stat.size : 0;
+      if (total > MAX_TOTAL) throw Error("技能文件夹超过 20 MB");
+      return true;
+    },
+  }));
+  return name;
+}
+
+export function userSkillDir(dataDir: string, name: string) {
+  return join(userDir(dataDir), skillName.parse(name));
+}
+
+/** A text file that belongs to a skill. */
+export function skillFile(skill: Skill, file: string) {
+  const root = realpathSync.native(skill.dir);
+  const path = realpathSync.native(join(root, file));
+  if (!path.startsWith(root + sep) || !statSync(path).isFile() || statSync(path).size > MAX) throw Error("Not available");
+  return readFileSync(path, "utf8");
+}
+
+export function skillFiles(skill: Skill) {
+  return readdirSync(skill.dir, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && entry.name !== "SKILL.md" && !entry.name.startsWith("."))
+    .map(entry => relative(skill.dir, join(entry.parentPath, entry.name))).slice(0, 50);
+}

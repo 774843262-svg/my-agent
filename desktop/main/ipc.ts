@@ -1,5 +1,8 @@
 import { z } from "zod";
 import type { AgentBridge } from "../renderer/src/bridge/types.ts";
+import { serverName } from "../../src/mcp/config.ts";
+import { features } from "../../src/plugins/state.ts";
+import { skillName } from "../../src/skills/store.ts";
 import { patchSchema } from "./settings.ts";
 
 type Method = Exclude<keyof AgentBridge, "subscribe">;
@@ -27,6 +30,18 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   getNotebook: z.tuple([path.nullable()]),
   cancelReminder: z.tuple([z.int().positive()]),
   forget: z.tuple([path.nullable(), z.string().regex(/^[up]\d+$/)]),
+  openFile: z.tuple([id, path, z.boolean()]),
+  getPlugins: z.tuple([]),
+  setPlugin: z.union([
+    z.tuple([z.literal("feature"), z.enum(features), z.boolean()]), z.tuple([z.literal("skill"), skillName, z.boolean()]), z.tuple([z.literal("server"), serverName, z.boolean()]),
+  ]),
+  testServer: z.tuple([serverName]),
+  addServer: z.tuple([serverName, z.url({ protocol: /^https?$/ }).max(500)]),
+  removeServer: z.tuple([serverName]),
+  saveSkill: z.tuple([z.strictObject({ name: skillName, description: z.string().trim().min(1).max(1024), body: z.string().trim().min(1).max(100_000) })]),
+  importSkill: z.tuple([]),
+  removeSkill: z.tuple([skillName]),
+  allowComputer: z.tuple([]),
 };
 
 export type Reply = { ok: true; value: unknown } | { ok: false; error: string };

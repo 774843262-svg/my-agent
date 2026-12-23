@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, join, sep } from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, safeStorage, session, Tray } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, safeStorage, session, shell, Tray } from "electron";
 import type { IpcMainInvokeEvent } from "electron";
 import { sanitize } from "../../src/cli/sanitize.ts";
 import { token } from "../../src/redact/vault.ts";
@@ -11,6 +11,8 @@ import { startReminders } from "../../src/reminders/scheduler.ts";
 import type { AgentBridge, SettingsPatch } from "../renderer/src/bridge/types.ts";
 import { createHost } from "./host.ts";
 import { calls } from "./ipc.ts";
+import { renderPdf } from "./pdf.ts";
+import { createPlugins } from "./plugins.ts";
 import type { Reply } from "./ipc.ts";
 import { settingsStore } from "./settings.ts";
 import { loadShellEnv } from "./shell-env.ts";
@@ -21,6 +23,8 @@ const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".woff2": "font/woff2", ".woff": "font/woff", ".svg": "image/svg+xml", ".png": "image/png",
 };
+// Opening one of these shows it. Anything else might run.
+const viewable = new Set([".docx", ".xlsx", ".pptx", ".pdf", ".png", ".jpg", ".jpeg", ".csv", ".txt", ".md"]);
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; "
   + "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -99,8 +103,25 @@ function start() {
   const applyTheme = () => { nativeTheme.themeSource = settings.get().appearance; };
   applyTheme();
 
+  // Electron's own requests follow the system proxy.
+  const fetch: typeof globalThis.fetch = (input, init) => net.fetch(input instanceof URL ? input.href : input, init);
+  const plugins = createPlugins({
+    dataDir: () => settings.config().dataDir, fetch,
+    trash: path => shell.trashItem(path),
+    async pickSkill() {
+      const { filePaths: [path] } = await dialog.showOpenDialog(window!, { properties: ["openDirectory"], message: "选择带 SKILL.md 的技能文件夹。里面的说明会被 agent 当作你的要求，只导入信得过的。" });
+      return path;
+    },
+    async confirmServer(url) {
+      const { response } = await dialog.showMessageBox(window!, {
+        type: "warning", buttons: ["添加", "取消"], defaultId: 1, cancelId: 1, message: "添加这个外部服务？",
+        detail: new URL(url).origin + "\n\nagent 调用它时，参数会发给对方。每次调用前仍会按权限设置问你。",
+      });
+      return response === 0;
+    },
+  });
   const host = createHost({
-    config: settings.config, access: settings.access,
+    config: settings.config, access: settings.access, renderPdf, fetch,
     emit: (id, event) => window?.webContents.send("agent:event", id, event),
     attention(kind, title) {
       if (window?.isFocused()) return;
@@ -110,7 +131,14 @@ function start() {
     },
   });
   const bridge: Omit<Required<AgentBridge>, "subscribe"> = {
-    ...host,
+    ...host, ...plugins,
+    async openFile(id, path, reveal) {
+      const file = host.file(id, path);
+      if (reveal) return shell.showItemInFolder(file);
+      if (!viewable.has(extname(file).toLowerCase())) throw new Error("这种文件不能直接打开");
+      const problem = await shell.openPath(file);
+      if (problem) throw new Error(problem);
+    },
     async createSession(path) {
       if (!settings.hasKey()) throw new Error("还没有填写 API 密钥，请到“设置”里填写。");
       return host.createSession(path);
@@ -143,7 +171,7 @@ function start() {
       if (patch.access === "full" && current.access !== "full") {
         const { response } = await dialog.showMessageBox(window!, {
           type: "warning", buttons: ["全部自动", "取消"], defaultId: 1, cancelId: 1, message: "让 agent 不再逐项问你？",
-          detail: "它会直接改文件、运行命令、联网和使用外部工具。联网的命令能把项目里的文件内容发出去，而且不会先遮住隐私。只在信任的项目里使用。\n\n要把真实隐私交给外部工具时仍会问你。退出应用后恢复“逐项审批”。",
+          detail: "它会直接改文件、运行命令、联网和使用外部工具。联网的命令能把项目里的文件内容发出去，而且不会先遮住隐私。只在信任的项目里使用。\n\n要把真实隐私交给外部工具，或者操作其他应用时，仍会问你。退出应用后恢复“逐项审批”。",
         });
         if (response !== 0) return current;
       }

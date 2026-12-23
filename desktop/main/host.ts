@@ -16,6 +16,7 @@ import type { Access } from "../../src/security/approval.ts";
 import { guardedPath } from "../../src/security/workspace-guard.ts";
 import { listSessions, readSession } from "../../src/session/jsonl-store.ts";
 import { openAgent, workspace } from "../../src/session/open-agent.ts";
+import type { RenderPdf } from "../../src/tools/documents.ts";
 import type { AgentBridge, AgentEvent, ApprovalAction, SessionSummary, StoredEvent } from "../renderer/src/bridge/types.ts";
 import { converter, fromMask, history } from "./convert.ts";
 
@@ -44,9 +45,12 @@ export interface HostOptions {
   /** Called when the agent starts waiting for the user, or finishes. */
   attention?(kind: "approval" | "question" | "done", title: string): void;
   client?: LLMClient;
+  renderPdf?: RenderPdf;
+  fetch?: typeof globalThis.fetch;
 }
 
-type Host = Omit<AgentBridge, "subscribe" | "listModels" | "getSettings" | "saveSettings" | "saveApiKey" | "pickWorkspace" | "changeDataDir">;
+type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo"
+  | "getNotebook" | "cancelReminder" | "forget">;
 
 export function titleFrom(text: string) {
   const units = text.replace(/^\[User undid[^\n]*\n/, "").replace(/\s+/g, " ").trim().match(new RegExp(token.source + "|.", "gu")) ?? [];
@@ -71,7 +75,7 @@ function describe({ name, args, risk, preview, remember, restored = false, ...ac
   return { kind: "tool", name, detail: preview ?? JSON.stringify(args, null, 2), external, sensitive: restored, canRemember };
 }
 
-export function createHost({ config, access, emit, attention, client }: HostOptions) {
+export function createHost({ config, access, emit, attention, client, renderPdf, fetch }: HostOptions) {
   const live = new Map<string, Live>();
   const opening = new Map<string, Promise<Live>>();
   // The window may only open folders the user picked or used before.
@@ -96,7 +100,7 @@ export function createHost({ config, access, emit, attention, client }: HostOpti
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
       client: client ?? { chat: request => createOpenAICompatClient(settings).chat(request) },
-      model: () => settings.model, ...(access && { access }),
+      model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(fetch && { fetch }),
       onAudit(event) {
         if ("type" in event) push(fromMask({ ts: new Date().toISOString(), ...event }, turnId()));
       },
@@ -316,6 +320,12 @@ export function createHost({ config, access, emit, attention, client }: HostOpti
       const root = workspace(path);
       allowed.add(root);
       return root;
+    },
+    /** The real path of a file in the session's folder. */
+    file(id: string, path: string) {
+      const info = known().find(s => s.id === id);
+      if (!info) throw Error("找不到这个会话");
+      return guardedPath(permit(info.workspace), path);
     },
     async close() {
       await Promise.all([...live.values()].map(session => session.close()));

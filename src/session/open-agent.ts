@@ -1,6 +1,6 @@
 import { realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { sep } from "node:path";
+import { join, sep } from "node:path";
 import type { Agent } from "../agent/loop.ts";
 import { projectNotes } from "../agent/notes.ts";
 import { systemPrompt } from "../agent/system-prompt.ts";
@@ -18,6 +18,14 @@ import { memoryStore } from "../memory/store.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import type { ReminderStore } from "../reminders/store.ts";
 import type { Access } from "../security/approval.ts";
+import { listSkills } from "../skills/store.ts";
+import { pluginState } from "../plugins/state.ts";
+import { toolCache } from "../mcp/tool-cache.ts";
+import { computerTools } from "../tools/computer.ts";
+import { documentTools } from "../tools/documents.ts";
+import type { RenderPdf } from "../tools/documents.ts";
+import { runCode } from "../tools/run-code.ts";
+import { useSkill } from "../tools/use-skill.ts";
 import { memoryTools } from "../tools/memory.ts";
 import { coreTools, registry } from "../tools/registry.ts";
 import { reminderTools } from "../tools/reminders.ts";
@@ -42,6 +50,10 @@ export interface OpenOptions {
   model?: () => string;
   /** Checked before every tool call. Defaults to asking each time. */
   access?: () => Access;
+  /** Lets documents be saved as PDF. */
+  renderPdf?: RenderPdf;
+  /** Used for remote MCP servers. */
+  fetch?: typeof globalThis.fetch;
   /** Sees every audit event after it has been written. */
   onAudit?: Audit;
 }
@@ -52,11 +64,12 @@ export interface OpenedAgent {
   memory: MemoryStore;
   hasNotes: boolean;
   servers: Server[];
+  skills: string[];
   close(): Promise<void>;
 }
 
 /** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
-export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, onAudit }: OpenOptions): Promise<OpenedAgent> {
+export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
   // Problems in the MCP file should not leave an empty session behind.
   const external = mcpConfig(config.dataDir, root);
   const store = openSession(config.dataDir, root, config.model, resume);
@@ -68,12 +81,18 @@ export async function openAgent({ config, root, resume, reminders, client, model
   const notes = projectNotes(root, hooks);
   const memory = memoryStore(config.dataDir, root);
   memory.all();
-  const servers = await connectServers(external, root, value => hooks.privacy.deep(value, "toolSpec"));
+  const servers = await connectServers(external, root, value => hooks.privacy.deep(value, "toolSpec"), { cache: toolCache(config.dataDir), ...(fetch && { fetch }) });
+  const { on } = pluginState(config.dataDir);
+  const skills = listSkills(config.dataDir).filter(skill => on("skill:" + skill.name));
+  const extras = [
+    ...(on("documents") ? documentTools(renderPdf) : []), ...(on("code") ? [runCode(join(config.dataDir, "python"))] : []),
+    ...(on("computer") ? computerTools() : []), ...(skills.length ? [useSkill(skills)] : []),
+  ];
   let current: Message[] = [];
   function system() {
     let next: Message[];
     try {
-      next = [systemPrompt(root, model()), memoryMessage(memory), ...notes];
+      next = [systemPrompt(root, model(), skills), memoryMessage(memory), ...notes];
     } catch (error) {
       // Keep the session going with what was loaded, for example when the data drive is unplugged.
       if (current.length) return current;
@@ -83,10 +102,10 @@ export async function openAgent({ config, root, resume, reminders, client, model
     return current;
   }
   return {
-    id: store.id, memory, servers, hasNotes: notes.length > 0,
+    id: store.id, memory, servers, skills: skills.map(s => s.name), hasNotes: notes.length > 0,
     base: {
       client: client ?? createOpenAICompatClient(config),
-      registry: registry([...coreTools, ...reminderTools(reminders), ...memoryTools(memory), ...servers.flatMap(s => s.tools)]),
+      registry: registry([...coreTools, ...extras, ...reminderTools(reminders), ...memoryTools(memory), ...servers.flatMap(s => s.tools)]),
       hooks, contextTokens: config.contextTokens, thinking: config.thinking,
       store, system, history: store.history,
     },

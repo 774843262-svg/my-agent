@@ -50,6 +50,22 @@ export function summarize(call: ToolCall): Summary {
       return { key: "toolList", args: [text(call.args, "path", ".")], code: [0] };
     case "ask_user":
       return { key: "toolAsk", args: [text(call.args, "question", "")], code: [] };
+    case "read_document":
+      return { key: "toolRead", args: [path], code: [0] };
+    case "create_document":
+    case "create_spreadsheet":
+    case "create_slides":
+      return { key: "toolCreate", args: [path], code: [0] };
+    case "run_code":
+      return { key: "toolCode", args: [call.args.language === "javascript" ? "JavaScript" : "Python"], code: [] };
+    case "use_skill":
+      return { key: "toolSkill", args: [text(call.args, "name", "")], code: [0] };
+    case "list_apps":
+      return { key: "toolApps", args: [], code: [] };
+    case "computer_read":
+      return { key: "toolLook", args: [text(call.args, "app", "")], code: [] };
+    case "computer_action":
+      return { key: "toolOperate", args: [text(call.args, "app", ""), text(call.args, "action", "")], code: [1] };
     case "set_reminder":
       return { key: "toolRemind", args: [text(call.args, "text", "")], code: [] };
     case "remember":

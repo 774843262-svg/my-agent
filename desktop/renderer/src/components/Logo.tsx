@@ -7,24 +7,25 @@ export function Logo({ size }: { size: number }) {
   return <img className="logo" src={icon} width={size} height={size} alt="" draggable={false} />;
 }
 
-const SCALE = 1.75;
+const SIZE = 184;
 
-/** 首页的粒子鲨鱼。鼠标靠近时粒子会散开。 */
+/** 首页的流光鲨鱼。鼠标靠近时光点会让开。 */
 export function Shark() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const pointer = useRef<{ x: number; y: number }>(undefined);
-  const draw = useMemo(() => createShark(), []);
+  // 按屏幕的实际像素画，边缘才清楚。
+  const scale = window.devicePixelRatio || 1;
+  const draw = useMemo(() => createShark(Math.round(SIZE * scale)), [scale]);
   useFrames(canvas, true, (ctx, time, dt) => {
-    ctx.translate(24, 0);
-    ctx.scale(SCALE, SCALE);
-    draw(ctx, time, dt, { dark: document.documentElement.dataset["theme"] === "dark", pointer: pointer.current });
+    ctx.scale(1 / scale, 1 / scale);
+    draw(ctx, time, dt, pointer.current);
   });
   return (
     <canvas
       ref={canvas}
       className="shark"
       aria-hidden
-      onPointerMove={({ nativeEvent: { offsetX, offsetY } }) => { pointer.current = { x: (offsetX - 24) / SCALE, y: offsetY / SCALE }; }}
+      onPointerMove={({ nativeEvent: { offsetX, offsetY } }) => { pointer.current = { x: offsetX * scale, y: offsetY * scale }; }}
       onPointerLeave={() => { pointer.current = undefined; }}
     />
   );

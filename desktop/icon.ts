@@ -10,39 +10,29 @@ import { chromium } from "playwright-core";
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const source = stripTypeScriptTypes(readFileSync(here("renderer/src/lib/shark.ts"), "utf8")).replaceAll("export ", "");
 const page = `
-function seeded() { let s = 7; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
+const mask = silhouette(1024);
+const paint = size => Object.assign(document.createElement("canvas"), { width: size, height: size }).getContext("2d");
 window.icon = (size) => {
-  const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
-  const ctx = canvas.getContext("2d");
+  const ctx = paint(size);
   ctx.scale(size / 1024, size / 1024);
-  ctx.beginPath(); ctx.roundRect(100, 100, 824, 824, 186); ctx.clip();
-  const sea = ctx.createLinearGradient(0, 100, 0, 924);
-  sea.addColorStop(0, "#0B2F7A"); sea.addColorStop(0.55, "#08194A"); sea.addColorStop(1, "#050B24");
-  ctx.fillStyle = sea; ctx.fillRect(0, 0, 1024, 1024);
-  const ray = ctx.createRadialGradient(640, 180, 0, 640, 180, 640);
-  ray.addColorStop(0, "rgb(70 190 255 / 0.5)"); ray.addColorStop(1, "rgb(70 190 255 / 0)");
-  ctx.fillStyle = ray; ctx.fillRect(0, 0, 1024, 1024);
-  ctx.translate(512, 520); ctx.rotate(-0.2); ctx.scale(7.3, 7.3); ctx.translate(-49, -47);
-  // Small sizes need a solid body, large ones show the particles.
-  const small = size < 100;
-  ctx.shadowColor = "#38C6FF"; ctx.shadowBlur = size / 22;
-  const fill = ctx.createLinearGradient(0, 0, 100, 0);
-  fill.addColorStop(0, "#8E6BFF"); fill.addColorStop(0.5, "#3C9BFF"); fill.addColorStop(1, "#7DF0FF");
-  ctx.fillStyle = fill; ctx.globalAlpha = small ? 1 : 0.5; ctx.fill(new Path2D(SHARK));
-  ctx.shadowBlur = 0; ctx.globalAlpha = 1;
-  if (!small) {
-    const draw = createShark(2200, seeded());
-    const still = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
-    for (let i = 0; i < 40; i++) draw(still, i / 30, 1 / 30, { dark: true });
-    draw(ctx, 1.21, 0, { dark: true });
-  }
-  return canvas.toDataURL("image/png");
+  ctx.save();
+  // Apple's grid: an 824 tile with a soft shadow.
+  ctx.shadowColor = "rgb(0 20 60 / 0.28)"; ctx.shadowBlur = size / 50; ctx.shadowOffsetY = size / 90;
+  ctx.beginPath(); ctx.roundRect(100, 100, 824, 824, 186); ctx.fillStyle = "#FFFFFF"; ctx.fill();
+  ctx.restore();
+  const shark = paint(1024);
+  flow(shark, 1024, 1.1);
+  shark.globalCompositeOperation = "destination-in"; shark.drawImage(mask, 0, 0);
+  ctx.imageSmoothingQuality = "high";
+  const width = size < 40 ? 880 : 790;
+  ctx.drawImage(shark.canvas, 512 - width / 2, 512 - width / 2, width, width);
+  return ctx.canvas.toDataURL("image/png");
 };
 window.tray = (size) => {
-  const canvas = Object.assign(document.createElement("canvas"), { width: size, height: size });
-  const ctx = canvas.getContext("2d");
-  ctx.scale(size / 100, size / 100); ctx.translate(0, 2); ctx.fill(new Path2D(SHARK));
-  return canvas.toDataURL("image/png");
+  const ctx = paint(size);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(mask, 0, 0, size, size);
+  return ctx.canvas.toDataURL("image/png");
 };`;
 
 const browser = await chromium.launch({ channel: "chrome" });

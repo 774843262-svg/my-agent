@@ -11,11 +11,14 @@ export interface ToolCall {
   cancelled: boolean;
 }
 
+export interface PlanStep { title: string; status: "todo" | "doing" | "done" }
+
 export type Item =
   | { kind: "user"; key: string; content: string }
   | { kind: "reply"; key: string; content: string }
   | { kind: "reads"; key: string; calls: ToolCall[] }
   | { kind: "call"; key: string; call: ToolCall }
+  | { kind: "plan"; key: string; steps: PlanStep[] }
   | { kind: "notice"; key: string; status: OutcomeStatus; error?: string }
   | { kind: "warning"; key: string; text: string }
   | { kind: "undone"; key: string; files: { path: string; ok: boolean }[] };
@@ -25,10 +28,19 @@ export interface Turn { turnId: string; items: Item[] }
 export interface PendingQuestion { callId: string; question: string; options?: string[] }
 export interface PendingApproval { turnId: string; callId: string; action: ApprovalAction }
 
-const READ_ONLY = new Set(["read_file", "search"]);
+const READ_ONLY = new Set(["read_file", "read_document", "search"]);
+
+function planSteps(args: Record<string, unknown>): PlanStep[] {
+  const steps: unknown[] = Array.isArray(args.steps) ? args.steps : [];
+  return steps.filter((step): step is PlanStep => {
+    const { title, status } = (step ?? {}) as Partial<PlanStep>;
+    return typeof title === "string" && (status === "todo" || status === "doing" || status === "done");
+  });
+}
 
 function itemKey(turnId: string, items: Item[]): string {
-  return turnId + "-" + items.length;
+  // 计划会移动位置，不计入编号，别的块才不会跟着换键。
+  return turnId + "-" + items.filter((item) => item.kind !== "plan").length;
 }
 
 // 把内核事件整理成界面要画的块。连续只读的调用合并成一组，避免刷屏。
@@ -60,6 +72,13 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
           args: event.args,
           cancelled: false,
         };
+        const steps = event.name === "update_plan" ? planSteps(event.args) : [];
+        if (steps.length > 0) {
+          // 一轮只留一份计划，跟着最新的进度往下移。
+          const key = event.turnId + "-plan";
+          turn.items = [...turn.items.filter((item) => item.key !== key), { kind: "plan", key, steps }];
+          break;
+        }
         calls.set(event.callId, call);
         const last = turn.items[turn.items.length - 1];
         if (READ_ONLY.has(event.name) && last && last.kind === "reads") {

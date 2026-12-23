@@ -1,7 +1,7 @@
-import { LoaderCircle, Undo2 } from "lucide-react";
+import { Circle, CircleCheck, LoaderCircle, Undo2 } from "lucide-react";
 import { memo } from "react";
 import { useI18n } from "../i18n/I18nContext";
-import type { Item, Turn } from "../lib/timeline";
+import type { Item, PlanStep, Turn } from "../lib/timeline";
 import { CopyButton } from "./CodeBlock";
 import { Markdown } from "./Markdown";
 import { Notice, OutcomeNotice, type OutcomeActions } from "./Notice";
@@ -18,6 +18,25 @@ const Reply = memo(function Reply({ content }: { content: string }) {
   );
 });
 
+const PLAN_ICONS = { todo: Circle, doing: LoaderCircle, done: CircleCheck };
+
+function Plan({ steps }: { steps: PlanStep[] }) {
+  const { t } = useI18n();
+  const done = steps.filter((step) => step.status === "done").length;
+  return (
+    <section className="plan" aria-label={t("planTitle")}>
+      <div className="plan__head"><strong>{t("planTitle")}</strong><span>{done}/{steps.length}</span></div>
+      <progress max={steps.length} value={done} />
+      <ol>
+        {steps.map(({ title, status }, index) => {
+          const Icon = PLAN_ICONS[status];
+          return <li key={index} className={`plan__step plan__step--${status}`}><Icon size={15} aria-hidden /><span><RichText text={title} plain /></span></li>;
+        })}
+      </ol>
+    </section>
+  );
+}
+
 function TimelineItem({ item, actions }: { item: Item; actions?: OutcomeActions }) {
   const { t } = useI18n();
   switch (item.kind) {
@@ -30,6 +49,7 @@ function TimelineItem({ item, actions }: { item: Item; actions?: OutcomeActions 
       );
     case "reply": return <Reply content={item.content} />;
     case "reads": return <ReadGroup calls={item.calls} />;
+    case "plan": return <Plan steps={item.steps} />;
     case "call": return <div className="toolgroup"><ToolCallView call={item.call} /></div>;
     case "warning": return <Notice title={t("warningTitle")} detail={item.text} />;
     case "undone":

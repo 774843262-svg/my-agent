@@ -29,13 +29,18 @@ export type Args = Record<string, unknown>;
 export interface Tool<A extends Args = Args> {
   name: string;
   description: string;
-  /** "external" tools belong to MCP servers. They always ask, and the sandbox limits their files. */
-  risk: "read" | "write" | "exec" | "external";
+  /**
+   * "external" tools belong to MCP servers. They always ask, and the sandbox limits their files.
+   * "computer" tools reach other apps, where neither the sandbox nor undo applies.
+   */
+  risk: "read" | "write" | "exec" | "external" | "computer";
   schema: z.ZodType<A>;
   /** JSON Schema shown to the model instead of one derived from `schema`. */
   parameters?: Record<string, unknown>;
   check?(args: A, ctx: ToolContext): ToolResult | undefined | Promise<ToolResult | undefined>;
   preview?(args: A): string;
+  /** What "do not ask again this run" would cover. */
+  remember?(args: A): string | undefined;
   execute(args: A, ctx: ToolContext): Promise<ToolResult>;
 }
 

@@ -120,7 +120,7 @@ section + .sidebar__label { margin-top: 8px; }
 
 /* 首页：整块内容在窗口里居中。 */
 .home { display: grid; align-content: safe center; justify-items: center; overflow-y: auto; padding: 0 32px calc(var(--bar-h) + 7vh); }
-.shark { width: 224px; height: 156px; animation: rise 500ms ease-out; }
+.shark { width: 184px; height: 184px; margin: -18px 0 -22px; animation: rise 500ms ease-out; }
 .logo { flex: none; user-select: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .home__title, .home__composer { animation: rise 500ms 60ms ease-out backwards; }

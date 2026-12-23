@@ -5,6 +5,7 @@ import "./styles/conversation.css";
 import "./styles/composer.css";
 import "./styles/approval.css";
 import "./styles/pages.css";
+import "./styles/plugins.css";
 import "./styles/redact.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

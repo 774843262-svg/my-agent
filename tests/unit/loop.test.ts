@@ -71,7 +71,7 @@ it("pairs all calls serially through parsing, policy, hook and execution failure
   const results = agent.history.filter(m => m.role === "tool");
   expect(results.map(m => m.tool_call_id)).toEqual(calls.map(c => c.id));
   expect(results.map(m => m.content)).toEqual([
-    "filtered Invalid JSON", "filtered Unknown tool", "filtered Invalid arguments",
+    "filtered Invalid JSON", "filtered Unknown tool", expect.stringMatching(/^filtered Invalid arguments\. value: /),
     "filtered Invalid transformed arguments", "filtered Tool or hook failed", "filtered Tool or hook failed",
     "filtered Denied by policy: path is outside the workspace or protected", "filtered Denied by user: stop", "filtered Tool or hook failed",
     "[tool result withheld: hook failed]", "filtered private",

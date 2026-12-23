@@ -1,118 +1,123 @@
-/** 鲨鱼的侧面轮廓，画在 100×100 的格子里，头朝右。 */
-export const SHARK = "M95 45C88 37 75 32 60 31.500C56 24.500 50 18 40 14.500C42 21.500 42 27.500 41 34.500C32 37 25 40.500 19.500 44.500C16 37.500 11 31 4 26C7 34.500 9 42 9.800 50C8.500 57 6.500 63 3 69C10 65.500 16.500 60.500 21.500 54.500C24 55.200 26.500 55.900 29 56.500C28.500 59 27 61.500 25 63.500C29 62.500 32.500 60.500 35 57.800C40 58.800 46 59.500 52 59.500C50.500 67.500 46.500 74.500 39 81C51 78.500 61 71 66.500 59C74 58 81 56 86.500 53C83 52.500 79.500 51.500 76.500 49.800C83 50.500 90 49 95 45Z";
-const EYE = { x: 80, y: 41 };
-const GILLS = [64, 67, 70] as const;
+/** 鲨鱼的四个部分，画在 512×512 的格子里，头朝右。圆角和接缝由 merge 像水滴一样融在一起。 */
+const PARTS = [
+  "M152 242C128 192 88 140 36 116C84 198 102 292 68 370C106 350 132 316 152 286Z",
+  "M372 226C348 160 304 104 226 78C254 126 264 176 254 232Z",
+  "M380 290C370 352 330 402 258 432C292 384 300 342 292 290Z",
+  "M478 244C436 220 380 194 314 194C238 194 174 222 114 248L114 282C174 294 248 330 326 330C394 330 446 288 478 244Z",
+];
+const TILT = -0.19;
+const CENTER = { x: 257, y: 255 };
 
-type Rgb = readonly [number, number, number];
-/** 从尾到头的颜色。 */
-const LIGHT: readonly Rgb[] = [[124, 77, 255], [37, 99, 255], [0, 170, 255]];
-const DARK: readonly Rgb[] = [[150, 110, 255], [60, 140, 255], [90, 235, 255]];
+type Ctx = CanvasRenderingContext2D;
+const layer = (size: number, options?: CanvasRenderingContext2DSettings) => Object.assign(document.createElement("canvas"), { width: size, height: size }).getContext("2d", options)!;
 
-interface Particle { x: number; y: number; speed: number; size: number; phase: number; life: number; out: boolean }
-
-function mix(stops: readonly Rgb[], at: number, white: number): string {
-  const place = Math.min(0.999, Math.max(0, at)) * (stops.length - 1);
-  const from = stops[Math.floor(place)]!;
-  const to = stops[Math.floor(place) + 1]!;
-  const [r, g, b] = from.map((value, i) => {
-    const base = value + (to[i]! - value) * (place % 1);
-    return Math.round(base + (255 - base) * white);
-  });
-  return `rgb(${r} ${g} ${b})`;
+/** 鲨鱼的剪影：先糊开再收紧边缘，尖角变圆，接缝变成平滑的弧。 */
+export function silhouette(size: number): HTMLCanvasElement {
+  const sharp = layer(size);
+  sharp.scale(size / 512, size / 512);
+  sharp.translate(CENTER.x, CENTER.y);
+  sharp.rotate(TILT);
+  sharp.translate(-CENTER.x, -CENTER.y);
+  for (const part of PARTS) sharp.fill(new Path2D(part));
+  const soft = layer(size, { willReadFrequently: true });
+  soft.filter = `blur(${(9 * size) / 512}px)`;
+  soft.drawImage(sharp.canvas, 0, 0);
+  const pixels = soft.getImageData(0, 0, size, size);
+  const edge = Math.max(4, size / 24);
+  for (let i = 3; i < pixels.data.length; i += 4) {
+    pixels.data[i] = 255 * Math.min(1, Math.max(0, (pixels.data[i]! / 255 - 0.4) * edge + 0.5));
+  }
+  soft.putImageData(pixels, 0, 0);
+  return soft.canvas;
 }
 
-/**
- * 一条由粒子组成的鲨鱼。粒子从头流向尾，出了轮廓就拖成一道光再消失；一条亮带沿身体扫过。
- * 坐标都在 100×100 里，调用方先设好缩放。
- */
-export function createShark(count = 1100, random = Math.random) {
-  const path = new Path2D(SHARK);
-  const probe = document.createElement("canvas").getContext("2d")!;
-  const inside = (x: number, y: number) => probe.isPointInPath(path, x, y);
+/** 流动的色团：位置、半径、颜色，和各自绕圈的快慢。 */
+const BLOBS = [
+  { x: 0.62, y: 0.3, r: 0.5, color: "0 98 255", wx: 0.16, wy: 0.1, pace: 0.7, phase: 0 },
+  { x: 0.2, y: 0.35, r: 0.42, color: "104 92 255", wx: 0.1, wy: 0.14, pace: 0.55, phase: 2 },
+  { x: 0.42, y: 0.72, r: 0.4, color: "0 226 255", wx: 0.2, wy: 0.09, pace: 0.8, phase: 4 },
+  { x: 0.8, y: 0.62, r: 0.32, color: "150 250 255", wx: 0.14, wy: 0.1, pace: 0.62, phase: 1 },
+  { x: 0.5, y: 0.5, r: 0.2, color: "214 255 255", wx: 0.34, wy: 0.16, pace: 0.9, phase: 5 },
+] as const;
 
-  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  line.setAttribute("d", SHARK);
-  const length = line.getTotalLength();
-  const outline = Array.from({ length: 300 }, (_, i) => line.getPointAtLength((i / 300) * length));
+/** 画一帧流光渐变，铺满 size×size。 */
+export function flow(ctx: Ctx, size: number, time: number): void {
+  ctx.fillStyle = "#0A9BFF";
+  ctx.fillRect(0, 0, size, size);
+  for (const { x, y, r, color, wx, wy, pace, phase } of BLOBS) {
+    const cx = (x + wx * Math.sin(time * pace + phase)) * size;
+    const cy = (y + wy * Math.cos(time * pace * 1.3 + phase)) * size;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * size);
+    glow.addColorStop(0, `rgb(${color} / 0.95)`);
+    glow.addColorStop(0.45, `rgb(${color} / 0.5)`);
+    glow.addColorStop(1, `rgb(${color} / 0)`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+  }
+}
 
-  const spawn = (p: Particle) => {
+interface Mote { x: number; y: number; pace: number; size: number; phase: number; life: number; free: boolean }
+
+/** 会游的流光鲨鱼。身体里有细小的光点往尾部流，出了身体就散开变淡。 */
+export function createShark(size: number, count = 170, random = Math.random) {
+  const read = silhouette(size);
+  // 每帧都要用，另存一份在显卡上。
+  const mask = layer(size);
+  mask.drawImage(read, 0, 0);
+  const alpha = read.getContext("2d")!.getImageData(0, 0, size, size).data;
+  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < size && y < size && alpha[(Math.floor(y) * size + Math.floor(x)) * 4 + 3]! > 128;
+  const body = layer(size);
+  // 渐变没有细节，画小了再放大，看不出区别。
+  const small = layer(64);
+  const spawn = (mote: Mote) => {
     do {
-      // 粒子一直往尾部流，所以多从前半身补充，头部才不会空。
-      p.x = 100 * Math.max(random(), random() * 0.96);
-      p.y = 8 + random() * 80;
-    } while (!inside(p.x, p.y));
-    p.life = 0;
-    p.out = false;
-    return p;
+      mote.x = random() * size;
+      mote.y = random() * size;
+    } while (!inside(mote.x, mote.y));
+    return Object.assign(mote, { life: 0, free: false });
   };
-  const particles = Array.from({ length: count }, () => {
-    const p = spawn({ x: 0, y: 0, speed: 5 + random() * 13, size: 0.18 + random() ** 2 * 0.62, phase: random() * 7, life: 0, out: false });
-    p.life = random();
-    return p;
+  const motes = Array.from({ length: count }, () => {
+    const mote = spawn({ x: 0, y: 0, pace: 0.03 + random() * 0.07, size: 0.0016 + random() ** 3 * 0.005, phase: random() * 7, life: 0, free: false });
+    mote.life = random();
+    return mote;
   });
   // 越靠近尾巴摆动越大。
-  const sway = (x: number, time: number) => 3.4 * ((95 - x) / 95) ** 2 * Math.sin(time * 2.6 + x * 0.055);
+  const sway = (x: number, time: number) => 0.034 * size * Math.max(0, 0.86 - x / size) ** 1.6 * Math.sin(time * 2.3 + (x / size) * 3.4);
 
-  return function draw(ctx: CanvasRenderingContext2D, time: number, dt: number, { dark = false, pointer }: { dark?: boolean; pointer?: { x: number; y: number } | undefined } = {}) {
-    const stops = dark ? DARK : LIGHT;
-    const band = 120 - ((time * 42) % 175);
-    const glow = (x: number) => Math.exp(-(((x - band) / 11) ** 2));
-    ctx.lineCap = "round";
-    ctx.globalCompositeOperation = dark ? "lighter" : "source-over";
+  /** 画在 ctx 的 (0, 0) 到 (size, size)。pointer 是鼠标位置，光点会让开。 */
+  return function draw(ctx: Ctx, time: number, dt: number, pointer?: { x: number; y: number }): void {
+    body.globalCompositeOperation = "source-over";
+    flow(small, 64, time);
+    body.drawImage(small.canvas, 0, 0, size, size);
+    body.globalCompositeOperation = "destination-in";
+    body.drawImage(mask.canvas, 0, 0);
 
-    const body = ctx.createLinearGradient(0, 0, 100, 0);
-    stops.forEach((_, i) => body.addColorStop(i / (stops.length - 1), mix(stops, i / (stops.length - 1), 0)));
-    ctx.beginPath();
-    outline.forEach(({ x, y }, i) => ctx[i ? "lineTo" : "moveTo"](x, y + sway(x, time)));
-    ctx.closePath();
-    ctx.fillStyle = body;
-    ctx.globalAlpha = dark ? 0.22 : 0.2;
-    ctx.fill();
-    ctx.strokeStyle = body;
-    ctx.lineWidth = 0.45;
-    ctx.globalAlpha = 0.55;
-    ctx.stroke();
+    const step = Math.max(1, Math.round(size / 92));
+    for (let x = 0; x < size; x += step) ctx.drawImage(body.canvas, x, 0, step, size, x, sway(x, time), step, size);
 
-    for (const p of particles) {
-      p.x -= p.speed * dt * (p.out ? 1.5 : 1);
-      p.y += Math.sin(time * 1.3 + p.phase) * dt * 1.2;
-      if (!p.out && !inside(p.x, p.y)) p.out = true;
-      p.life = p.out ? p.life - dt * 1.9 : Math.min(1, p.life + dt * 2.2);
-      if (p.life <= 0 && p.out) spawn(p);
-      let x = p.x;
-      let y = p.y + sway(p.x, time);
+    for (const mote of motes) {
+      mote.x -= mote.pace * size * dt * (mote.free ? 1.3 : 1);
+      mote.y += (0.012 + (mote.free ? 0.02 : 0)) * size * dt * (1 + Math.sin(time + mote.phase) * 1.6);
+      mote.free ||= !inside(mote.x, mote.y);
+      mote.life = mote.free ? mote.life - dt * 0.8 : Math.min(1, mote.life + dt);
+      if (mote.life <= 0 && mote.free) spawn(mote);
+      let { x } = mote;
+      let y = mote.y + sway(x, time);
       if (pointer) {
         const dx = x - pointer.x;
         const dy = y - pointer.y;
-        const push = 9 * Math.exp(-(dx * dx + dy * dy) / 130);
         const far = Math.hypot(dx, dy) || 1;
+        const push = 0.09 * size * Math.exp(-((far / size) ** 2) / 0.016);
         x += (dx / far) * push;
         y += (dy / far) * push;
       }
-      const light = glow(p.x);
-      ctx.strokeStyle = mix(stops, p.x / 95, light * (dark ? 0.75 : 0.35));
-      ctx.lineWidth = p.size * (1 + light * 0.7);
-      ctx.globalAlpha = Math.max(0, p.life) * (0.55 + light * 0.45);
+      const twinkle = 0.55 + 0.45 * Math.sin(time * 2.4 + mote.phase * 3);
+      ctx.globalAlpha = Math.max(0, mote.life) * (mote.free ? 0.8 : twinkle * 0.85);
+      ctx.fillStyle = mote.free ? (mote.phase > 3.5 ? "#4FA8FF" : "#38D9F5") : "#FFFFFF";
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + p.speed * (p.out ? 0.42 : 0.2), y);
-      ctx.stroke();
-    }
-
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = dark ? 0.75 : 0.6;
-    ctx.strokeStyle = dark ? "#D9F7FF" : "#FFFFFF";
-    ctx.lineWidth = 0.8;
-    for (const x of GILLS) {
-      ctx.beginPath();
-      ctx.moveTo(x, 42 + sway(x, time));
-      ctx.quadraticCurveTo(x - 1.6, 46, x, 50 + sway(x, time));
-      ctx.stroke();
+      ctx.arc(x, y, mote.size * size, 0, 7);
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
-    ctx.fillStyle = dark ? "#FFFFFF" : "#0A1E4A";
-    ctx.beginPath();
-    ctx.ellipse(EYE.x, EYE.y + sway(EYE.x, time), 1.7, 1.05, 0.25, 0, 7);
-    ctx.fill();
   };
 }

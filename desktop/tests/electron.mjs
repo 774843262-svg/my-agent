@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron } from "playwright-core";
+import { call, fakeModel } from "./fake-model.mjs";
 
 // 真的 Electron 窗口、真的内核，只有模型是本机的假服务。
 const PHONE = "13800138000";
@@ -12,7 +12,6 @@ const dir = realpathSync(mkdtempSync(join(tmpdir(), "my-agent-e2e-")));
 const [project, data, profile] = ["project", "data", "profile"].map((name) => { mkdirSync(join(dir, name)); return join(dir, name); });
 writeFileSync(join(project, "a.txt"), `联系人 ${PHONE}\n数量 1\n`);
 
-const call = (name, args) => ({ tool_calls: [{ index: 0, id: "call_0", type: "function", function: { name, arguments: JSON.stringify(args) } }] });
 const steps = [
   () => call("read_file", { path: "a.txt" }),
   () => call("edit_file", { path: "a.txt", old_string: "数量 1", new_string: "数量 2" }),
@@ -27,29 +26,7 @@ const steps = [
   () => call("shell", { command: "echo 三 > b.txt", timeout_sec: 20, network: true }),
   () => ({ content: "没有问你。" }),
 ];
-const bodies = [];
-const keys = new Set();
-const model = createServer(async (request, response) => {
-  if (request.url === "/models") {
-    response.end(JSON.stringify({ data: [{ id: "fake", name: "Fake 1", effort: { supported_levels: ["low", "high", "max"] } }, { id: "fake-2" }] }));
-    return;
-  }
-  let body = "";
-  for await (const chunk of request) body += chunk;
-  bodies.push(body);
-  keys.add(request.headers.authorization);
-  const delta = (steps.shift() ?? (() => ({ content: "没有更多步骤" })))();
-  response.writeHead(200, { "content-type": "text/event-stream" });
-  const write = (choice, usage) => response.write("data: " + JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: choice ? [{ index: 0, ...choice }] : [], ...(usage && { usage }) }) + "\n\n");
-  if (delta.content) for (const part of delta.content.match(/.{1,4}/gsu)) {
-    write({ delta: { content: part }, finish_reason: null });
-    await new Promise((done) => setTimeout(done, 25));
-  } else write({ delta, finish_reason: null });
-  write({ delta: {}, finish_reason: delta.tool_calls ? "tool_calls" : "stop" });
-  write(undefined, { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 });
-  response.end("data: [DONE]\n\n");
-});
-await new Promise((done) => model.listen(0, "127.0.0.1", done));
+const { model, bodies, keys } = await fakeModel(steps);
 
 const root = new URL("../..", import.meta.url).pathname;
 const env = {
@@ -76,7 +53,7 @@ try {
   await shot("e2e-empty");
 
   // 页面拿不到 Node，也出不去。
-  assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.myAgent).length]), ["undefined", "undefined", 18]);
+  assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.myAgent).length]), ["undefined", "undefined", 28]);
   assert.equal(await page.evaluate(() => fetch("https://example.com").then(() => "通", () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => fetch("app://my-agent/..%2fmain.js").then((r) => r.status, () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => String(window.open("https://example.com"))), "null");

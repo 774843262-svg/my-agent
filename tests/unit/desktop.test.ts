@@ -150,7 +150,7 @@ describe("桌面版会话", () => {
     t.host.allow(t.root);
     const { id } = await t.host.createSession(t.root);
     await t.host.send(id, "读");
-    expect(t.of("tool_finished")).toMatchObject([{ isError: true, content: "Invalid arguments" }]);
+    expect(t.of("tool_finished")).toMatchObject([{ isError: true, content: expect.stringMatching(/^Invalid arguments\. \w+: /) }]);
     expect(t.of("tool_decided")).toMatchObject([{ decision: "deny", reason: "path is outside the workspace or protected" }]);
   });
 

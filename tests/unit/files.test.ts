@@ -31,7 +31,7 @@ it("rejects broad workspaces, traversal, aliases and protected components", () =
 
 it("uses strict object schemas", () => {
   const tools = registry();
-  expect(tools.specs).toHaveLength(6);
+  expect(tools.specs).toHaveLength(7);
   for (const { function: { parameters } } of tools.specs) {
     expect(parameters).not.toHaveProperty("$schema");
     expect(parameters.additionalProperties).toBe(false);

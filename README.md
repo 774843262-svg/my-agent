@@ -38,7 +38,7 @@ Replies stream over SSE with a JSON fallback. The client waits up to 120 seconds
 - `list_files` lists up to 500 sorted paths, including dotfiles and excluding ignored and sensitive paths. `ask_user` accepts numbered choices or free text on a terminal. In a pipe the model is asked to state its assumptions and continue.
 - `read_file` returns up to 2,000 lines within 48 KiB. Tool results are masked and capped at 48 KiB before entering history. Editing checks the target before requesting approval and checks again when writing.
 - Workspace-root `AGENTS.md` is read on startup and resume as masked project notes (UTF-8, regular files only, first 16 KiB). Notes cannot change permissions and are excluded from session history.
-- `/undo` reverses the most recent turn with successful `edit_file` changes, skipping files whose content has changed since. It removes files created by those edits. Snapshots live in memory only. Shell changes and previous runs cannot be undone.
+- `/undo` reverses the most recent turn with successful `edit_file` changes or created documents, skipping files whose content has changed since. It removes files created by those edits. Snapshots live in memory only. Changes made by shell commands or `run_code`, and previous runs, cannot be undone.
 
 `MY_AGENT_CONTEXT_TOKENS` sets the estimated context budget (default 200000, minimum 8000). At 80% the agent prunes older tool results. If usage still exceeds half the budget it summarizes earlier messages and retains a recent tail with complete tool batches. The latest request is preserved up to 8,000 characters during summarization. `/compact` requests compression manually. A provider context-length error triggers one forced attempt. Summary requests consume tokens and are included in the turn total. Failed summaries leave pruned history in place.
 
@@ -52,9 +52,20 @@ Ask for a reminder in plain words, for example "remind me every weekday at 9". E
 
 The agent can save lasting facts with your approval, either about you (all projects) or about the current project. They load at the start of every session. `/memory` lists them with the file paths, and `/forget u1` deletes one. The files are plain Markdown in the data directory, so you can edit them. Like reminders, they hold real values locally while the model sees placeholders, and secrets are refused.
 
+## Documents, code and other apps
+
+- **Documents.** The agent creates Word, PDF, Excel and PowerPoint files and reads them back, along with PDFs you already have. New files need approval and can be undone. PDF output needs the desktop app.
+- **Code.** `run_code` runs Python, JavaScript or shell in the same offline sandbox as other commands. `scripts/python-libs.sh DATA_DIR` installs pandas and matplotlib for it.
+- **Other apps.** The agent can read a window and click or type in it through macOS Accessibility, which you turn on in System Settings. Every click and keystroke needs approval in all modes. Terminals, editors, password managers, System Settings and this app are off limits. Apps that draw their own interface, such as games, cannot be read.
+- **Plans.** Longer tasks show a checklist that updates as the agent works.
+
+## Skills and workflows
+
+A skill is a folder with a `SKILL.md` in the [Agent Skills](https://agentskills.io) format. Thirteen are built in, four of them step-by-step workflows. The model sees only names and descriptions until it loads one. Type `/` in the desktop composer to pick one, or create, import and switch them off on the plugin page. Your own live in `skills` in the data directory. Project folders are never searched for skills.
+
 ## MCP servers
 
-Add local [Model Context Protocol](https://modelcontextprotocol.io) servers to `mcp.json` in the data directory. Install a server first, then point to it. Project folders are never searched for this file, so a cloned repository cannot start programs.
+Add [Model Context Protocol](https://modelcontextprotocol.io) servers to `mcp.json` in the data directory. Install a server first, then point to it. Project folders are never searched for this file, so a cloned repository cannot start programs.
 
 ```json
 {
@@ -73,7 +84,9 @@ Add local [Model Context Protocol](https://modelcontextprotocol.io) servers to `
 
 Each server runs in its own Seatbelt sandbox. By default it has no network and cannot see the workspace. `workspace` accepts `none`, `read` or `write`, `read` lists extra readable paths, and `env` lists the names of variables to pass on. Every call asks for approval and shows the real arguments. `a` allows that tool for the rest of the run, except for calls that contain restored private values. Definitions and results are masked, and secrets are refused. Servers get no access to the model. If a server restarts with different tools, its calls fail until you restart the agent. `/mcp` lists servers and tools.
 
-Servers with network access can transmit whatever they can read. `/undo` does not cover changes made by servers. Only stdio servers are supported, so remote servers that need a login are not available yet.
+A remote server needs only an address: `{ "url": "https://example.com/mcp" }`. Add `"disabled": true` to keep a server without connecting to it. The plugin page lists public servers that need no account, tests a connection and caches the tool list. Servers that need a login are not supported yet.
+
+Servers with network access can transmit whatever they can read or receive. `/undo` does not cover changes made by servers.
 
 ## Security
 

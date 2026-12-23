@@ -1,0 +1,91 @@
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { catalog } from "../../src/mcp/catalog.ts";
+import { editServer, readServers } from "../../src/mcp/config.ts";
+import { connectServers } from "../../src/mcp/connect.ts";
+import { toolCache } from "../../src/mcp/tool-cache.ts";
+import { features, pluginState } from "../../src/plugins/state.ts";
+import { createSkill, importSkill, listSkills, userSkillDir } from "../../src/skills/store.ts";
+import { runHelper } from "../../src/tools/computer.ts";
+import type { AgentBridge } from "../renderer/src/bridge/types.ts";
+
+export interface PluginOptions {
+  dataDir(): string;
+  /** Moves a folder to the Trash. */
+  trash(path: string): Promise<void>;
+  pickSkill(): Promise<string | undefined>;
+  /** Asks outside the page before an address that is not in the catalog is added. */
+  confirmServer(url: string): Promise<boolean>;
+  fetch?: typeof globalThis.fetch;
+}
+
+type Methods = Pick<Required<AgentBridge>, "getPlugins" | "setPlugin" | "testServer" | "addServer" | "removeServer" | "saveSkill" | "importSkill" | "removeSkill" | "allowComputer">;
+
+/** Everything the plugin page does. Changes apply to tasks opened afterwards. */
+export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch }: PluginOptions): Methods {
+  const trusted = (...args: string[]) => runHelper(["trust", ...args]).then(() => true, () => false);
+  return {
+    async getPlugins() {
+      const dir = dataDir();
+      const { on } = pluginState(dir);
+      const servers = readServers(dir);
+      const allowed = await trusted();
+      return {
+        features: features.map(id => ({ id, on: on(id), ready: id === "computer" ? allowed : id === "code" ? existsSync(join(dir, "python/pandas")) : true })),
+        skills: listSkills(dir).map(({ name, title, description, workflow, builtin }) => ({ name, title, description, workflow, builtin, on: on("skill:" + name) })),
+        servers: Object.entries(servers).map(([name, config]) => ({ name, on: !config.disabled, ...("url" in config ? { url: config.url } : { command: [config.command, ...config.args].join(" ") }) })),
+        catalog: catalog.filter(({ name }) => !servers[name]).map(({ name, url }) => ({ name, url })),
+      };
+    },
+    async setPlugin(kind, name, on) {
+      if (kind === "server") {
+        editServer(dataDir(), name, entry => {
+          if (!entry) throw Error("找不到这个连接");
+          const { disabled: _, ...rest } = entry;
+          return on ? rest : { disabled: true, ...rest };
+        });
+      } else pluginState(dataDir()).set(kind === "skill" ? "skill:" + name : name, on);
+    },
+    async testServer(name) {
+      const config = readServers(dataDir())[name];
+      if (!config) throw Error("找不到这个连接");
+      // An empty folder stands in for the project.
+      const root = mkdtempSync(join(realpathSync.native(tmpdir()), "my-agent-test-"));
+      const cache = toolCache(dataDir());
+      try {
+        const [server] = await connectServers({ [name]: config }, root, value => value, { cache: { get: () => undefined, set: cache.set }, ...(fetch && { fetch }) });
+        await server!.close();
+        if (server!.error) throw Error(server!.error.slice(0, 500));
+        return server!.tools.map(tool => tool.name.replace(/^mcp__.+?__/, ""));
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+    async addServer(name, url) {
+      const known = catalog.some(item => item.name === name && item.url === url);
+      if (!known && !await confirmServer(url)) return false;
+      editServer(dataDir(), name, entry => {
+        if (entry) throw Error("已经有同名的连接：" + name);
+        return { url };
+      });
+      return true;
+    },
+    async removeServer(name) {
+      editServer(dataDir(), name, () => undefined);
+    },
+    async saveSkill(skill) {
+      createSkill(dataDir(), skill);
+    },
+    async importSkill() {
+      const path = await pickSkill();
+      if (!path) return false;
+      importSkill(dataDir(), path);
+      return true;
+    },
+    async removeSkill(name) {
+      await trash(userSkillDir(dataDir(), name));
+    },
+    allowComputer: () => trusted("prompt"),
+  };
+}

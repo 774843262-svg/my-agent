@@ -1,5 +1,5 @@
-import { Ban, BellPlus, Check, ChevronRight, CircleHelp, FileText, FolderTree, LoaderCircle, NotebookPen, PencilLine, Plug, Search, SquareTerminal, Wrench, X, type LucideIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { AppWindow, Ban, BellPlus, Check, ChevronRight, CircleHelp, Code2, FileCheck2, FileText, FolderTree, LoaderCircle, NotebookPen, PencilLine, Plug, Search, Sparkles, SquareTerminal, Wrench, X, type LucideIcon } from "lucide-react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
 import { formatDuration } from "../lib/format";
@@ -17,7 +17,19 @@ const ICONS: Record<string, LucideIcon> = {
   ask_user: CircleHelp,
   set_reminder: BellPlus,
   remember: NotebookPen,
+  read_document: FileText,
+  create_document: FileCheck2,
+  create_spreadsheet: FileCheck2,
+  create_slides: FileCheck2,
+  run_code: Code2,
+  use_skill: Sparkles,
+  list_apps: AppWindow,
+  computer_read: AppWindow,
+  computer_action: AppWindow,
 };
+
+/** 打开 agent 生成的文件。 */
+export const FileOpener = createContext<(path: string, reveal: boolean) => void>(() => {});
 
 // 一行摘要，点开看完整内容。没有可看的内容时这一行不能点。
 function Row({ icon, running, summary, meta, error, children }: {
@@ -57,7 +69,9 @@ function ToolRow({ call }: { call: ToolCall }) {
   const { key, args, code, clause } = summarize(call);
   const { finished, approval } = call;
   const waiting = Boolean(approval && !call.decision);
-  const { old_string: oldText, new_string: newText } = call.args;
+  const { old_string: oldText, new_string: newText, code: program, path } = call.args;
+  const openFile = useContext(FileOpener);
+  const created = call.name.startsWith("create_") && finished && !finished.isError && typeof path === "string";
   const values = clause ? [...args, t(clause.key, ...clause.args)] : args;
   const meta = finished ? formatDuration(finished.ms)
     : call.cancelled ? t("toolCancelled")
@@ -65,7 +79,7 @@ function ToolRow({ call }: { call: ToolCall }) {
     : call.name === "ask_user" ? <span className="tool__waiting">{t("toolAwaitingAnswer")}</span>
     : t("toolRunning");
 
-  return (
+  const row = (
     <Row
       icon={ICONS[call.name] ?? (call.name.startsWith("mcp__") ? Plug : Wrench)}
       running={!finished && !call.cancelled && !waiting && call.name !== "ask_user"}
@@ -76,10 +90,23 @@ function ToolRow({ call }: { call: ToolCall }) {
       {finished && (
         <div className="tool__detail">
           {call.name === "edit_file" && typeof oldText === "string" && typeof newText === "string" && <DiffView oldText={oldText} newText={newText} />}
+          {typeof program === "string" && <pre className="tool__output" aria-label={t("toolProgram")}><SafeText text={program} /></pre>}
           <pre className="tool__output" aria-label={t("toolOutput")}><SafeText text={finished.content} /></pre>
         </div>
       )}
     </Row>
+  );
+  if (!created) return row;
+  return (
+    <>
+      {row}
+      <div className="filecard">
+        <span className={`tile tile--${{ docx: "blue", xlsx: "green", pptx: "amber", pdf: "rose" }[path.split(".").at(-1) ?? ""] ?? "grey"}`}><FileText size={18} aria-hidden /></span>
+        <span className="filecard__name"><SafeText text={path.split("/").at(-1) ?? path} /></span>
+        <button type="button" className="btn btn--sm" onClick={() => openFile(path, false)}>{t("fileOpen")}</button>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFile(path, true)}>{t("fileReveal")}</button>
+      </div>
+    </>
   );
 }
 

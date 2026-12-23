@@ -6,6 +6,7 @@ import type { Reply } from "../main/ipc.ts";
 const methods = [
   "listSessions", "loadSession", "createSession", "pickWorkspace", "send", "cancel", "resolveApproval", "answerQuestion",
   "undo", "listModels", "getSettings", "saveSettings", "saveApiKey", "changeDataDir", "getNotebook", "cancelReminder", "forget",
+  "openFile", "getPlugins", "setPlugin", "testServer", "addServer", "removeServer", "saveSkill", "importSkill", "removeSkill", "allowComputer",
 ] as const satisfies (keyof AgentBridge)[];
 
 const bridge: Record<string, unknown> = {

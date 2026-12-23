@@ -16,7 +16,7 @@ import type { MemoryStore } from "../memory/store.ts";
 import type { ReminderStore } from "../reminders/store.ts";
 import { repeatNames } from "../tools/reminders.ts";
 
-const help = "/help 帮助，/undo 撤销，/reminders 查看提醒，/memory 查看记忆，/forget 编号 删除记忆，/mcp 查看外部工具，/compact 压缩，/think on|off 思考模式，/exit 退出。执行时按 Esc 或 Ctrl+C 取消，连按两次 Ctrl+C 退出。";
+const help = "/help 帮助，/undo 撤销，/reminders 查看提醒，/memory 查看记忆，/forget 编号 删除记忆，/mcp 查看外部工具，/compact 压缩，/技能名 使用技能（如 /word-report），/think on|off 思考模式，/exit 退出。执行时按 Esc 或 Ctrl+C 取消，连按两次 Ctrl+C 退出。";
 
 function show(text: string) {
   console.log(display(text));
@@ -48,7 +48,7 @@ function summary(result: Outcome, agent: Agent, edits: Edit[]) {
 }
 
 export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRoot: string,
-  reminders?: { store: ReminderStore; notify(notice: Notice): void }, memory?: MemoryStore, servers: Server[] = []) {
+  reminders?: { store: ReminderStore; notify(notice: Notice): void }, memory?: MemoryStore, servers: Server[] = [], skills: string[] = []) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const lines = process.stdin.isTTY ? undefined : rl[Symbol.asyncIterator]();
   const fileState = new Map<string, string>();
@@ -168,7 +168,7 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
       if (command === "/mcp") {
         const access = { none: "看不到工作区", read: "只读工作区", write: "可改工作区" };
         for (const { name, config, tools, skipped, error } of servers) {
-          show(name + "（" + (config.network ? "可联网" : "不能联网") + "，" + access[config.workspace] + "）"
+          show(name + "（" + ("url" in config ? "远程服务" : (config.network ? "可联网" : "不能联网") + "，" + access[config.workspace]) + "）"
             + (error ? "连接失败：" + error : "：" + tools.map(t => t.name.split("__").slice(2).join("__")).join("，")));
           if (skipped.length) show("已跳过（名称或定义不合要求）：" + skipped.join("，"));
         }
@@ -197,7 +197,7 @@ export async function repl(base: Omit<Agent, "events" | "approver">, workspaceRo
         show(agent.thinking === "enabled" ? "已开启思考模式" : "已关闭思考模式");
         continue;
       }
-      if (command.startsWith("/") && command !== "/compact") {
+      if (command.startsWith("/") && command !== "/compact" && !skills.includes(command.slice(1).split(/\s/)[0]!)) {
         show("未知命令，输入 /help 查看帮助");
         continue;
       }

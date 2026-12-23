@@ -37,14 +37,17 @@ export async function invoke(agent: Agent, call: ToolCall, ctx: ToolContext, tru
     const tool = registry.get(name);
     if (!tool) return failure("Unknown tool");
     const parsed = tool.schema.safeParse(input);
-    if (!parsed.success) return failure("Invalid arguments");
+    if (!parsed.success) {
+      // Zod names the field and the expected type, never the value.
+      return failure("Invalid arguments. " + parsed.error.issues.slice(0, 5).map(i => (i.path.join(".") || "input") + ": " + i.message).join("; "));
+    }
     const transformed = await hooks.transformToolArgs.run(structuredClone(parsed.data), name);
     argsRewritten = !isDeepStrictEqual(parsed.data, transformed);
     const checked = tool.schema.safeParse(transformed);
     if (!checked.success) return failure("Invalid transformed arguments");
     const args = freeze(structuredClone(checked.data));
-    const external = tool.risk === "external";
-    const action = { name, risk: tool.risk, args, ...(external && argsRewritten && { restored: true }) };
+    const leaves = tool.risk === "external" || tool.risk === "computer";
+    const action = { name, risk: tool.risk, args, ...(leaves && argsRewritten && { restored: true }) };
     const policy = await hooks.beforeToolCall.run("allow", action);
     ctx.signal.throwIfAborted();
     if (policy !== "deny") {
@@ -54,9 +57,10 @@ export async function invoke(agent: Agent, call: ToolCall, ctx: ToolContext, tru
     }
     if (policy === "ask") {
       const preview = tool.preview?.(args);
+      const remember = tool.risk === "external" ? name : tool.remember?.(args);
       const answer = await approver.approve({ ...action, ...(preview !== undefined && { preview }),
         // Restored private values are confirmed every time.
-        ...(external && !argsRewritten && { remember: name }) }, ctx.signal);
+        ...(remember && !(leaves && argsRewritten) && { remember }) }, ctx.signal);
       ctx.signal.throwIfAborted();
       record(answer.approved ? "user_approved" : "user_denied");
       if (!answer.approved) return failure("Denied by user" + (answer.reason ? ": " + answer.reason : ""));

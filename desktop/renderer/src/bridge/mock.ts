@@ -1,5 +1,6 @@
 import type { Lang } from "../i18n/messages";
 import { HISTORIES, buildHistorySession, type HistoryDef } from "./histories";
+import { mockPlugins } from "./mockPlugins";
 import { createVault } from "./redact";
 import { cartStory } from "./story";
 import type { ApprovalResult, StoryContext, StoryFn } from "./storyContext";
@@ -63,10 +64,10 @@ function titleFrom(masked: string): string {
 }
 
 export function createMockBridge(): AgentBridge {
-  return new MockBridge();
+  return Object.assign(new MockBridge(), mockPlugins());
 }
 
-class MockBridge implements AgentBridge {
+class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugins>> {
   private settings: Settings = {
     baseURL: "https://api.example.com/v1",
     model: "deepseek-flash",

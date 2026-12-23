@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { rgPath } from "@vscode/ripgrep";
@@ -21,6 +22,8 @@ if (!mock) {
   }
   mkdirSync(out + "bin", { recursive: true });
   copyFileSync(rgPath, out + "bin/rg");
+  execFileSync("/usr/bin/swiftc", ["-O", "-o", out + "bin/mac-helper", here("../src/native/helper.swift")], { stdio: "inherit" });
+  cpSync(here("../src/skills/builtin/"), out + "skills", { recursive: true });
   cpSync(here("assets/"), out, { recursive: true, filter: path => !path.endsWith(".icns") && !path.endsWith(".svg") });
   writeFileSync(out + "package.json", JSON.stringify({ name: "my-agent", productName: "my-agent", version: VERSION, type: "module", main: "main.js" }, null, 2) + "\n");
 }

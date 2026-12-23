@@ -4,9 +4,10 @@ import { readFile } from "./read-file.ts";
 import { askUser } from "./ask-user.ts";
 import { search, listFiles } from "./search.ts";
 import { shell } from "./shell.ts";
+import { updatePlan } from "./plan.ts";
 import type { Registry, Tool } from "./types.ts";
 
-export const coreTools: Tool[] = [readFile, search, editFile, shell, listFiles, askUser];
+export const coreTools: Tool[] = [readFile, search, editFile, shell, listFiles, askUser, updatePlan];
 
 export function registry(tools: Tool[] = coreTools): Registry {
   return {

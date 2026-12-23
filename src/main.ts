@@ -28,7 +28,7 @@ async function main() {
   if (!process.env.MY_AGENT_API_KEY?.trim()) throw new Error("请设置环境变量 MY_AGENT_API_KEY");
   const config = loadConfig();
   const reminders = reminderStore(config.dataDir);
-  const { id, base, memory, servers, hasNotes, close } = await openAgent({ config, root, resume: values.resume, reminders });
+  const { id, base, memory, servers, skills, hasNotes, close } = await openAgent({ config, root, resume: values.resume, reminders });
   try {
     console.log(sanitize(["会话：" + id, "模型：" + config.model, "工作区：" + root].join("\n")));
     if (hasNotes) console.log("已读取 AGENTS.md");
@@ -37,7 +37,7 @@ async function main() {
     for (const { name, tools, error } of servers) {
       console.log(sanitize("MCP " + name + (error ? " 连接失败：" + error : "：" + tools.length + " 个工具")));
     }
-    await repl(base, root, { store: reminders, notify: systemNotice }, memory, servers);
+    await repl(base, root, { store: reminders, notify: systemNotice }, memory, servers, skills);
   } finally {
     await close();
   }

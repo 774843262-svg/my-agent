@@ -10,6 +10,9 @@ import type { Counts } from "./vault.ts";
 // Tools whose text stays in the user's own data directory and so keeps real values.
 const local = new Set(["set_reminder", "remember"]);
 
+// Files the agent builds from structured content. Real values belong in them, credentials do not.
+const documents = new Set(["create_document", "create_spreadsheet", "create_slides"]);
+
 const anyToken = /\[\[[\w-]+:\d+:[^\]\s]+\]\]/g;
 
 export class AuditFailure extends Error {}
@@ -61,8 +64,8 @@ export function redaction(root: string, audit: Audit) {
     report(point, counts);
     return list;
   }
-  // Arguments for MCP servers can be nested. The user sees the restored values before they leave.
-  function external(args: Record<string, unknown>, counts: Counts) {
+  // Arguments can be nested. The user sees the restored values before they leave.
+  function nested(args: Record<string, unknown>, counts: Counts, secrets: string) {
     function visit(value: unknown): unknown {
       if (typeof value === "string") {
         if ([...value.matchAll(token)].length !== (value.match(anyToken)?.length ?? 0)) {
@@ -70,7 +73,7 @@ export function redaction(root: string, audit: Audit) {
         }
         return vault.restore(value, (original, type) => {
           counts[type] = (counts[type] ?? 0) + 1;
-          if (type === "api_key") throw new Refusal("Secrets cannot be sent to external tools.");
+          if (type === "api_key") throw new Refusal(secrets);
           return original;
         });
       }
@@ -99,7 +102,9 @@ export function redaction(root: string, audit: Audit) {
     hooks.transformToolArgs.use((args, name) => {
       const counts: Counts = {};
       if (name === "ask_user") return args;
-      if (name.startsWith("mcp__")) return external(args, counts);
+      if (name.startsWith("mcp__")) return nested(args, counts, "Secrets cannot be sent to external tools.");
+      if (documents.has(name) && !String(args.path).match(anyToken)) return nested(args, counts, "Secrets cannot be written into documents.");
+      if (name === "computer_action" && ![args.app, args.ref, args.key].some(value => String(value).match(anyToken))) return nested(args, counts, "Secrets cannot be typed into other apps.");
       let file: string | undefined;
       for (const [field, text] of Object.entries(args)) {
         if (typeof text !== "string") continue;

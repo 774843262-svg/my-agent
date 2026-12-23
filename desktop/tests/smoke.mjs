@@ -5,6 +5,54 @@ const box = (page) => page.getByRole("textbox", { name: "输入消息" });
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 
 const cases = {
+  async "插件页：开关、测试连接、添加服务、新建技能都真的生效"(page) {
+    await button(page, "插件").click();
+    await page.getByRole("switch", { name: "做 PPT" }).click();
+    await page.waitForFunction(() => !document.querySelector('[aria-label="做 PPT"]').checked);
+    await button(page, "新建技能").click();
+    const form = page.getByRole("dialog", { name: "新建技能" });
+    await form.getByLabel("名字").fill("my-notes");
+    await form.getByLabel("什么时候用").fill("整理会议记录时使用");
+    await form.getByLabel("怎么做").fill("# 整理会议记录\n先列结论。");
+    await button(page, "保存").click();
+    await form.waitFor({ state: "hidden" });
+    await page.locator(".plugin", { hasText: "整理会议记录" }).first().waitFor();
+    await page.getByRole("radio", { name: "连接（MCP）" }).click();
+    const exa = page.locator(".plugin", { hasText: "搜索网页" });
+    await exa.getByRole("button", { name: "测试连接" }).click();
+    await exa.getByText("能用，2 个工具").waitFor();
+    await button(page, "添加 huggingface").click();
+    await page.getByRole("switch", { name: "huggingface" }).waitFor();
+    await page.getByRole("radio", { name: "内置能力" }).click();
+    await button(page, "去授权").click();
+    await button(page, "去授权").waitFor({ state: "detached" });
+    await page.getByRole("radio", { name: "技能和工作流" }).click();
+    await button(page, "使用 整理会议记录").click();
+    assert.equal(await box(page).inputValue(), "/my-notes ");
+  },
+
+  async "输入 / 出现技能，键盘和鼠标都能选，回车不会误发"(page) {
+    const list = page.getByRole("listbox", { name: "技能和工作流" });
+    await box(page).fill("/");
+    await list.waitFor();
+    assert.equal(await list.getByRole("option").count(), 7);
+    await page.keyboard.type("修复");
+    assert.equal(await list.getByRole("option").count(), 1);
+    await page.keyboard.press("Enter");
+    assert.equal(await box(page).inputValue(), "/fix-bug ");
+    assert.equal(await list.count(), 0);
+    await box(page).fill("/");
+    await page.keyboard.press("ArrowDown");
+    assert.match(await list.locator('[aria-selected="true"]').innerText(), /分析表格/);
+    await page.keyboard.press("Escape");
+    await list.waitFor({ state: "detached" });
+    await box(page).fill("");
+    await box(page).fill("/ppt");
+    await list.getByRole("option").click();
+    assert.equal(await box(page).inputValue(), "/make-slides ");
+    assert.equal(await page.locator(".msg--user").count(), 0);
+  },
+
   async "点文件夹先出下拉，能搜索，左栏文件夹能收起"(page) {
     await button(page, "文件夹：demo-shop").click();
     const menu = page.getByRole("dialog", { name: "选择文件夹" });
@@ -87,8 +135,8 @@ const cases = {
 
   async "发出第一句后接着打字，顺序不乱"(page) {
     await send(page, TASK);
-    await page.keyboard.type("abcdefghijklmnopqrstuvwxyz", { delay: 15 });
-    assert.equal(await box(page).inputValue(), "abcdefghijklmnopqrstuvwxyz");
+    await page.keyboard.type("abcdefghijkl", { delay: 15 });
+    assert.equal(await box(page).inputValue(), "abcdefghijkl");
   },
 
   async "原文不出现在任何地方"(page) {

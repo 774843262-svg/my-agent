@@ -1,0 +1,48 @@
+import type { AgentBridge, Plugins } from "./types";
+
+const skill = (name: string, title: string, description: string, workflow = false) => ({ name, title, description, workflow, builtin: true, on: true });
+
+type Methods = Pick<AgentBridge, "openFile" | "getPlugins" | "setPlugin" | "testServer" | "addServer" | "removeServer" | "saveSkill" | "importSkill" | "removeSkill" | "allowComputer">;
+
+/** 只用于界面开发和检查。 */
+export function mockPlugins(): Methods {
+  const plugins: Plugins = {
+    features: [{ id: "documents", on: true, ready: true }, { id: "code", on: true, ready: true }, { id: "computer", on: true, ready: false }],
+    skills: [
+      skill("word-report", "写 Word 文档", "写一份排好版的 Word 文档：报告、方案、通知、简历、会议材料。"),
+      skill("excel-analysis", "分析表格数据", "分析 Excel 或 CSV 数据，算出结果，做成带公式的 Excel 表和图。"),
+      skill("make-slides", "做 PPT", "做 PPT 演示文稿，每页一个结论，带图表和讲稿。"),
+      skill("read-papers", "读长文档", "读 PDF、论文、合同或长文档，提炼要点并注明出处页码。"),
+      skill("code-review", "审查代码", "审查代码或改动，找出真正的问题。"),
+      skill("fix-bug", "修复 bug", "一步步找到并修好一个 bug。", true),
+      skill("weekly-report", "写周报", "根据一周的 git 提交、文件和用户口述，写周报。", true),
+    ],
+    servers: [{ name: "files", on: true, command: "node server-filesystem demo-shop" }, { name: "exa", on: true, url: "https://mcp.exa.ai/mcp" }, { name: "context7", on: false, url: "https://mcp.context7.com/mcp" }],
+    catalog: [{ name: "huggingface", url: "https://huggingface.co/mcp" }, { name: "awsdocs", url: "https://knowledge-mcp.global.api.aws" }],
+  };
+  return {
+    async openFile() {},
+    async getPlugins() { return structuredClone(plugins); },
+    async setPlugin(kind, name, on) {
+      const item = kind === "feature" ? plugins.features.find((f) => f.id === name) : (kind === "skill" ? plugins.skills : plugins.servers).find((s) => s.name === name);
+      if (item) item.on = on;
+    },
+    async testServer(name) {
+      if (name === "files") throw new Error("Connection closed");
+      return ["web_search_exa", "web_fetch_exa"];
+    },
+    async addServer(name, url) {
+      if (plugins.servers.some((s) => s.name === name)) throw new Error("已经有同名的连接：" + name);
+      plugins.servers.push({ name, on: true, url });
+      plugins.catalog = plugins.catalog.filter((s) => s.name !== name);
+      return true;
+    },
+    async removeServer(name) { plugins.servers = plugins.servers.filter((s) => s.name !== name); },
+    async saveSkill({ name, description, body }) {
+      plugins.skills.push({ name, description, title: /^#\s+(.+)$/m.exec(body)?.[1] ?? name, workflow: false, builtin: false, on: true });
+    },
+    async importSkill() { return false; },
+    async removeSkill(name) { plugins.skills = plugins.skills.filter((s) => s.name !== name); },
+    async allowComputer() { plugins.features[2]!.ready = true; return true; },
+  };
+}

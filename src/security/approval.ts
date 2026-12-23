@@ -5,9 +5,9 @@ function diff(prefix: string, text: unknown) {
   return text === "" ? "" : String(text).split("\n").map(line => prefix + " " + line).join("\n");
 }
 
-function prompt({ name, args, preview, risk, remember }: Action) {
+function prompt({ name, args, preview, risk, remember, restored }: Action) {
   const lines = ["⚠ agent 想执行：" + name];
-  if (risk === "external" && !remember) lines.push("⚠ 含你的真实信息，批准后会交给这个外部工具");
+  if ((risk === "external" || risk === "computer") && restored) lines.push("⚠ 含你的真实信息，批准后会交给" + (risk === "external" ? "这个外部工具" : "这个应用"));
   if (preview !== undefined) lines.push(preview);
   else if (name === "shell") {
     if (args.network === true) lines.push("⚠ 需要联网");
@@ -15,7 +15,7 @@ function prompt({ name, args, preview, risk, remember }: Action) {
   } else if (name === "edit_file") {
     lines.push((args.old_string === "" ? "新建 " : "修改 ") + String(args.path), diff("-", args.old_string), diff("+", args.new_string));
   } else lines.push(JSON.stringify(args));
-  const choices = name === "shell" && args.network !== true ? "y/n/a（本次运行记住相同命令和超时）" : remember ? "y/n/a（本次运行不再询问这个工具）" : "y/n";
+  const choices = name === "shell" && args.network !== true ? "y/n/a（本次运行记住相同命令和超时）" : remember ? "y/n/a（本次运行不再询问同类操作）" : "y/n";
   return sanitize(lines.join("\n") + "\n允许吗？[" + choices + "，拒绝时可附理由：n 理由] ");
 }
 
@@ -28,10 +28,12 @@ export function rememberKey({ name, args, remember }: Action) {
 export const accessModes = ["ask", "auto", "full"] as const;
 export type Access = typeof accessModes[number];
 
-/** auto covers what stays inside the project: file edits and offline commands. */
-export function preapproved(access: Access, { name, args, restored }: Action) {
-  if (access === "auto") return name === "edit_file" || name === "shell" && args.network !== true;
-  return access === "full" && !restored;
+const inProject = new Set(["edit_file", "create_document", "create_spreadsheet", "create_slides", "run_code"]);
+
+/** auto covers what stays inside the project: file edits and offline commands. Other apps are confirmed in every mode. */
+export function preapproved(access: Access, { name, risk, args, restored }: Action) {
+  if (access === "auto") return inProject.has(name) || name === "shell" && args.network !== true;
+  return access === "full" && !restored && risk !== "computer";
 }
 
 type Ask = (prompt: string, signal: AbortSignal) => Promise<string>;

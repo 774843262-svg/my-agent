@@ -50,6 +50,19 @@ export interface MemoryItem { id: string; scope: "user" | "project"; text: strin
 /** 用户自己存在本机的内容，显示真实文字。 */
 export interface Notebook { reminders: ReminderItem[]; memories: MemoryItem[] }
 
+export type FeatureId = "documents" | "code" | "computer";
+export interface SkillInfo { name: string; title: string; description: string; workflow: boolean; builtin: boolean; on: boolean }
+/** url 是别人托管的服务，command 是在本机沙箱里运行的程序。 */
+export interface ServerInfo { name: string; on: boolean; url?: string; command?: string }
+export interface Plugins {
+  /** ready 为 false 表示还差一步：操作电脑要系统授权，运行代码没有装数据分析库。 */
+  features: { id: FeatureId; on: boolean; ready: boolean }[];
+  skills: SkillInfo[];
+  servers: ServerInfo[];
+  /** 还没有添加的现成服务。 */
+  catalog: { name: string; url: string }[];
+}
+
 export interface AgentBridge {
   listSessions(): Promise<SessionSummary[]>;
   loadSession(id: string): Promise<StoredEvent[]>;
@@ -71,4 +84,20 @@ export interface AgentBridge {
   getNotebook(workspace: string | null): Promise<Notebook>;
   cancelReminder(id: number): Promise<void>;
   forget(workspace: string | null, id: string): Promise<void>;
+  /** 用默认应用打开 agent 在项目里生成的文件，或者在访达里显示。 */
+  openFile(sessionId: string, path: string, reveal: boolean): Promise<void>;
+  getPlugins(): Promise<Plugins>;
+  /** 开关从下一个新任务开始生效。 */
+  setPlugin(kind: "feature" | "skill" | "server", name: string, on: boolean): Promise<void>;
+  /** 真的连一次，返回它提供的工具名。 */
+  testServer(name: string): Promise<string[]>;
+  /** 返回 false 表示用户没有同意。 */
+  addServer(name: string, url: string): Promise<boolean>;
+  removeServer(name: string): Promise<void>;
+  saveSkill(skill: { name: string; description: string; body: string }): Promise<void>;
+  /** 选一个带 SKILL.md 的文件夹。返回 false 表示没有选。 */
+  importSkill(): Promise<boolean>;
+  removeSkill(name: string): Promise<void>;
+  /** 请系统弹出辅助功能授权，返回现在有没有权限。 */
+  allowComputer(): Promise<boolean>;
 }

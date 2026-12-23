@@ -17,6 +17,16 @@ async function tour(open, theme, options = {}, english = false) {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "New task", exact: true }).click();
   }
+  await page.getByRole("button", { name: /^(插件|Plugins)$/ }).click();
+  await shot("plugins");
+  for (const [text, name] of [[/^(连接（MCP）|Connections \(MCP\))$/, "plugins-servers"], [/^(内置能力|Built in)$/, "plugins-features"]]) {
+    await page.getByRole("radio", { name: text }).click();
+    await shot(name);
+  }
+  await page.getByRole("button", { name: /^(新建任务|New task)$/ }).click();
+  await page.getByRole("textbox").fill("/");
+  await shot("slash");
+  await page.getByRole("textbox").fill("");
   const allow = page.getByRole("button", { name: /允许这一次|Allow once/ });
 
   if (!english) await shot("empty");

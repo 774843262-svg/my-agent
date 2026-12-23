@@ -1,4 +1,4 @@
-import { ChevronDown, Clock, EyeOff, Folder, FolderOpen, PanelLeft, Search, Settings, SquarePen } from "lucide-react";
+import { Blocks, ChevronDown, Clock, EyeOff, Folder, FolderOpen, PanelLeft, Search, Settings, SquarePen } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { SessionSummary } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
@@ -6,7 +6,7 @@ import { baseName, formatRelative, shortPath } from "../lib/format";
 import { Logo } from "./Logo";
 import { RichText } from "./Text";
 
-export type View = "chat" | "privacy" | "notebook";
+export type View = "chat" | "privacy" | "notebook" | "plugins";
 
 interface SidebarProps {
   sessions: SessionSummary[];
@@ -70,6 +70,7 @@ export function Sidebar({ sessions, currentId, view, onHide, onNew, onNewIn, onO
       )}
       <div className="sidebar__nav">
         <button type="button" className="navitem" onClick={onNew}><SquarePen size={16} aria-hidden />{t("newSession")}</button>
+        <button type="button" className="navitem" aria-current={view === "plugins" ? "page" : undefined} onClick={() => onView("plugins")}><Blocks size={16} aria-hidden />{t("pluginsTitle")}</button>
         <button type="button" className="navitem" aria-current={view === "notebook" ? "page" : undefined} onClick={() => onView("notebook")}><Clock size={16} aria-hidden />{t("notebookEntry")}</button>
         <button type="button" className="navitem" aria-current={view === "privacy" ? "page" : undefined} onClick={() => onView("privacy")}><EyeOff size={16} aria-hidden />{t("privacyEntry")}</button>
       </div>

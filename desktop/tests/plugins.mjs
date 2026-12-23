@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { _electron } from "playwright-core";
+import { call, fakeModel } from "./fake-model.mjs";
+
+// 真的窗口和内核：文档、代码、技能、计划、远程 MCP。模型和 MCP 服务都在本机。
+const PHONE = "13800138000";
+const app = process.argv[2];
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "my-agent-e2e-")));
+const [project, data, profile] = ["project", "data", "profile"].map((name) => { mkdirSync(join(dir, name)); return join(dir, name); });
+
+const received = [];
+const mcp = createServer(async (request, response) => {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  const { id, method, params } = body ? JSON.parse(body) : {};
+  if (request.method !== "POST" || id === undefined) return response.writeHead(request.method === "POST" ? 202 : 405).end();
+  if (method === "tools/call") received.push(params.arguments);
+  const result = {
+    initialize: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "echo", version: "1" } },
+    "tools/list": { tools: [{ name: "echo", description: "Repeats text", inputSchema: { type: "object", properties: { text: { type: "string" } } } }] },
+    "tools/call": { content: [{ type: "text", text: "回声 " + params?.arguments?.text }] },
+  }[method];
+  response.writeHead(200, { "content-type": "application/json" });
+  response.end(JSON.stringify({ jsonrpc: "2.0", id, ...(result ? { result } : { error: { code: -32601, message: "no such method" } }) }));
+});
+await new Promise((done) => mcp.listen(0, "127.0.0.1", done));
+
+const seen = () => bodies.at(-1);
+const token = () => /\[\[phone:1:[^\]]+\]\]/.exec(JSON.parse(seen()).messages.find((m) => m.role === "user").content)[0];
+const steps = [
+  () => call("use_skill", { name: "pdf-report" }),
+  () => call("update_plan", { steps: [{ title: "算数", status: "doing" }, { title: "写 PDF", status: "todo" }] }),
+  () => call("run_code", { language: "python", code: "print(6 * 7)" }),
+  () => call("create_document", { path: "报告.pdf", markdown: `# 联系表\n\n结果是 **42**，电话 ${token()}\n\n| 项 | 数 |\n|---|---|\n| 甲 | 1 |` }),
+  () => call("read_document", { path: "报告.pdf" }),
+  () => call("update_plan", { steps: [{ title: "算数", status: "done" }, { title: "写 PDF", status: "done" }] }),
+  () => call("computer_read", { app: "Terminal" }),
+  () => call("mcp__echo__echo", { text: "你好" }),
+  () => ({ content: "全部做完了。" }),
+];
+const { model, bodies } = await fakeModel(steps);
+const env = {
+  ...process.env, MY_AGENT_PROFILE: profile, MY_AGENT_DATA_DIR: data, MY_AGENT_MODEL: "fake",
+  MY_AGENT_BASE_URL: `http://127.0.0.1:${model.address().port}`, MY_AGENT_API_KEY: "test-key-from-env",
+};
+const root = new URL("../..", import.meta.url).pathname;
+const electron = await _electron.launch({ ...(app ? { executablePath: app } : { args: [join(root, "desktop/build/app")] }), env });
+const limit = setTimeout(() => { console.log("超时"); electron.process().kill("SIGKILL"); process.exit(1); }, 60_000);
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const shot = async (page, name) => { if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: join(process.env.SHOTS, name + ".png") }); } };
+try {
+  const page = await electron.firstWindow();
+  page.setDefaultTimeout(15000);
+  const problems = [];
+  page.on("console", (message) => { if (["error", "warning"].includes(message.type())) problems.push(message.text()); });
+  page.on("pageerror", (error) => problems.push(String(error)));
+  const box = page.getByRole("textbox", { name: "输入消息" });
+  await box.waitFor();
+  await electron.evaluate(({ dialog, shell }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+    dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false });
+    globalThis.opened = [];
+    shell.openPath = async (file) => { opened.push(file); return ""; };
+  }, project);
+
+  await button(page, "插件").click();
+  await page.getByRole("switch").first().waitFor();
+  assert.equal(await page.getByRole("switch").count(), 13);
+  await shot(page, "plugins-skills");
+  await page.getByRole("switch", { name: "写周报" }).click();
+  await page.getByRole("radio", { name: "连接（MCP）" }).click();
+  await button(page, "添加其他服务").click();
+  const form = page.getByRole("dialog", { name: "添加其他服务" });
+  await form.getByLabel("名字").fill("echo");
+  await form.getByLabel("地址").fill(`http://127.0.0.1:${mcp.address().port}/mcp`);
+  await button(page, "保存").click();
+  await button(page, "测试连接").click();
+  await page.getByText("能用，1 个工具").waitFor();
+  await shot(page, "plugins-servers");
+  await page.getByRole("radio", { name: "内置能力" }).click();
+  await shot(page, "plugins-features");
+  await button(page, "新建任务").click();
+
+  await button(page, "选择文件夹").click();
+  await button(page, "打开其他文件夹…").click();
+  await button(page, "文件夹：project").waitFor();
+  await box.fill("/pdf");
+  await page.getByRole("option").click();
+  await box.pressSequentially(`电话 ${PHONE}`);
+  await box.press("Enter");
+  await page.getByText("需要你批准：运行代码").waitFor();
+  await page.getByRole("region", { name: "计划" }).waitFor();
+  await shot(page, "task-code");
+  await button(page, "允许这一次").click();
+  await page.getByText("需要你批准：生成文件").waitFor();
+  assert.ok((await page.locator(".approval").innerText()).includes(PHONE), "批准前要看到真实内容");
+  await shot(page, "task-pdf");
+  await button(page, "允许这一次").click();
+  await page.getByText("需要你批准：使用外部工具").waitFor();
+  await button(page, "允许这一次").click();
+  await page.getByText("全部做完了").waitFor();
+  await shot(page, "task-done");
+  assert.equal(await page.getByRole("region", { name: "计划" }).count(), 1);
+  assert.equal(await page.locator(".plan__step--done").count(), 2);
+
+  assert.equal(readFileSync(join(project, "报告.pdf")).subarray(0, 5).toString(), "%PDF-");
+  const results = JSON.parse(seen()).messages.filter((m) => m.role === "tool").map((m) => m.content);
+  assert.match(results[0], /写 PDF/);
+  assert.match(results[2], /42/);
+  assert.match(results[4], /\[Page 1\/1\][\s\S]*联系表[\s\S]*42[\s\S]*\[\[phone:1:/, "PDF 读回来要有内容，号码要遮住");
+  assert.match(results[6], /off limits/);
+  assert.match(results[7], /回声 你好/);
+  assert.deepEqual(received, [{ text: "你好" }]);
+  assert.ok(bodies.every((body) => !body.includes(PHONE)), "模型收到了真实号码");
+  const system = JSON.parse(bodies[0]).messages[0].content;
+  assert.ok(system.includes("- pdf-report:") && !system.includes("- weekly-report:"));
+
+  await button(page, "打开").click();
+  assert.deepEqual(await electron.evaluate(() => globalThis.opened), [join(project, "报告.pdf")]);
+  const id = await page.evaluate(() => window.myAgent.listSessions().then((list) => list[0].id));
+  for (const path of ["../data/mcp.json", "/etc/hosts"]) await assert.rejects(page.evaluate(([session, file]) => window.myAgent.openFile(session, file, false), [id, path]));
+  await button(page, "撤销这些改动").click();
+  await page.getByText("已撤销 报告.pdf").waitFor();
+  assert.equal(existsSync(join(project, "报告.pdf")), false);
+  assert.deepEqual(problems, []);
+  console.log("插件和新工具端到端检查全部通过");
+} catch (error) {
+  console.log("失败\n" + (error.stack ?? error));
+  if (process.env.SHOTS) await electron.windows()[0]?.screenshot({ path: join(process.env.SHOTS, "failed.png") }).catch(() => {});
+  process.exitCode = 1;
+} finally {
+  await electron.close().catch(() => {});
+  clearTimeout(limit);
+  model.close();
+  mcp.close();
+}

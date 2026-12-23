@@ -1,0 +1,213 @@
+import { Check, FolderInput, LoaderCircle, Plug, Plus, Trash2 } from "lucide-react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { AgentBridge, Plugins, SkillInfo } from "../bridge/types";
+import { useI18n } from "../i18n/I18nContext";
+import type { MessageKey } from "../i18n/messages";
+import { FEATURES, lookOf, SERVERS, skillText } from "../lib/plugins";
+import { Notice } from "./Notice";
+import { SafeText } from "./Text";
+
+const TABS = [["skills", "pluginsSkills"], ["servers", "pluginsServers"], ["features", "pluginsFeatures"]] as const satisfies [string, MessageKey][];
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+function Switch({ label, on, onChange }: { label: string; on: boolean; onChange(on: boolean): void }) {
+  return <label className="switch"><input type="checkbox" role="switch" aria-label={label} checked={on} onChange={(event) => onChange(event.target.checked)} /><i /></label>;
+}
+
+function Card({ icon, tone, title, tag, text, control, children }: { icon: ReactNode; tone: string; title: string; tag?: string; text: ReactNode; control?: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="plugin">
+      <span className={`tile tile--${tone}`}>{icon}</span>
+      <div className="plugin__head"><strong><SafeText text={title} /></strong>{tag && <span className="plugin__tag">{tag}</span>}</div>
+      {control}
+      <p className="plugin__text">{text}</p>
+      {children && <div className="plugin__foot">{children}</div>}
+    </li>
+  );
+}
+
+/** 弹出的小表单：新建技能、添加连接。 */
+function FormDialog({ opener, title, fields, onSubmit }: {
+  opener: ReactNode; title: string;
+  fields: { name: string; label: string; hint?: string; pattern?: string; long?: boolean; type?: string }[];
+  onSubmit(values: Record<string, string>): Promise<unknown>;
+}) {
+  const { t } = useI18n();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState<string>();
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, String(value).trim()]));
+    onSubmit(values).then(() => { dialog.current?.close(); form.reset(); setError(undefined); }, (reason: unknown) => setError(message(reason)));
+  };
+  return (
+    <>
+      <button type="button" className="btn btn--sm" onClick={() => dialog.current?.showModal()}>{opener}</button>
+      <dialog ref={dialog} className="settings formdialog" aria-label={title} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+        <form className="form" onSubmit={submit}>
+          <h2>{title}</h2>
+          {fields.map(({ name, label, hint, pattern, long, type = "text" }) => (
+            <label key={name} className="field">
+              <span className="field__label">{label}</span>
+              {long
+                ? <textarea name={name} required rows={9} className="field__input field__input--long" />
+                : <input name={name} required type={type} pattern={pattern} className="field__input" autoComplete="off" spellCheck={false} />}
+              {hint && <span className="field__hint">{hint}</span>}
+            </label>
+          ))}
+          {error !== undefined && <p className="field__error">{error}</p>}
+          <div className="form__actions">
+            <button type="submit" className="btn btn--primary">{t("pluginsSave")}</button>
+            <button type="button" className="btn btn--ghost" onClick={() => dialog.current?.close()}>{t("pluginsCancel")}</button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
+/** 连一次看看能不能用，并列出工具。 */
+function TestButton({ bridge, name }: { bridge: AgentBridge; name: string }) {
+  const { t } = useI18n();
+  const [state, setState] = useState<{ busy?: boolean; tools?: string[]; error?: string }>({});
+  const test = () => {
+    setState({ busy: true });
+    bridge.testServer(name).then((tools) => setState({ tools }), (error: unknown) => setState({ error: message(error) }));
+  };
+  return (
+    <>
+      <button type="button" className="btn btn--ghost btn--sm" disabled={state.busy} onClick={test}>
+        {state.busy ? <LoaderCircle size={13} className="spin" aria-hidden /> : <Plug size={13} aria-hidden />}{t(state.busy ? "pluginsTesting" : "pluginsTest")}
+      </button>
+      {state.tools && <span className="plugin__ok" title={state.tools.join("\n")}><Check size={13} aria-hidden />{t("pluginsTestOk", state.tools.length)}</span>}
+      {state.error !== undefined && <span className="field__error">{state.error}</span>}
+    </>
+  );
+}
+
+interface PluginsPageProps { bridge: AgentBridge; plugins: Plugins | undefined; onChange(): Promise<void>; onUse(skill: SkillInfo): void }
+
+export function PluginsPage({ bridge, plugins, onChange, onUse }: PluginsPageProps) {
+  const { t, lang } = useI18n();
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("skills");
+  const [error, setError] = useState<string>();
+  const run = (task: Promise<unknown>) => { task.then(onChange).then(() => setError(undefined), (reason: unknown) => setError(message(reason))); };
+  const remove = (label: string, action: () => Promise<void>) => (
+    <button type="button" className="btn btn--ghost btn--sm" aria-label={`${t("notebookRemove")} ${label}`} title={t("notebookRemove")} onClick={() => run(action())}><Trash2 size={13} aria-hidden /></button>
+  );
+  const skillCard = (skill: SkillInfo) => {
+    const [Icon, tone] = lookOf(skill);
+    const { title, description } = skillText(skill, lang);
+    return (
+      <Card
+        key={skill.name} icon={<Icon size={18} aria-hidden />} tone={tone} title={title} tag={skill.builtin ? undefined : t("pluginsMine")} text={<SafeText text={description} />}
+        control={<Switch label={title} on={skill.on} onChange={(on) => run(bridge.setPlugin("skill", skill.name, on))} />}
+      >
+        <code>/{skill.name}</code>
+        {!skill.builtin && remove(title, () => bridge.removeSkill(skill.name))}
+        <button type="button" className="btn btn--ghost btn--sm plugin__use" disabled={!skill.on} aria-label={`${t("pluginsUse")} ${title}`} onClick={() => onUse(skill)}>{t("pluginsUse")}</button>
+      </Card>
+    );
+  };
+  const about = (name: string) => SERVERS[name]?.[lang === "zh" ? 0 : 1];
+
+  return (
+    <main className="main main--page">
+      <div className="main__scroll">
+        <div className="page page--wide">
+          <div className="page__head">
+            <h1 className="page__title">{t("pluginsTitle")}</h1>
+            <p className="page__sub">{t("pluginsLead")}</p>
+          </div>
+          <div className="segmented segmented--page" role="radiogroup" aria-label={t("pluginsTitle")}>
+            {TABS.map(([id, label]) => (
+              <label key={id} className="segmented__option"><input type="radio" name="plugins" checked={tab === id} onChange={() => setTab(id)} /><span>{t(label)}</span></label>
+            ))}
+          </div>
+          {error !== undefined && <Notice bad title={t("pluginsFailed")} detail={error} />}
+          {plugins && tab === "skills" && (
+            <>
+              {[true, false].map((workflow) => (
+                <section key={String(workflow)} className="section">
+                  <div className="section__head">
+                    <h2 className="section__title">{t(workflow ? "pluginsWorkflows" : "pluginsSkillsOnly")}</h2>
+                    {workflow && (
+                      <div className="field__row">
+                        <button type="button" className="btn btn--sm" onClick={() => run(bridge.importSkill())}><FolderInput size={13} aria-hidden />{t("skillImport")}</button>
+                        <FormDialog
+                          opener={<><Plus size={13} aria-hidden />{t("skillNew")}</>} title={t("skillNew")}
+                          fields={[
+                            { name: "name", label: t("skillName"), hint: t("skillNameHint"), pattern: "[a-z0-9]+(-[a-z0-9]+)*" },
+                            { name: "description", label: t("skillDescription"), hint: t("skillDescriptionHint") },
+                            { name: "body", label: t("skillBody"), hint: t("skillBodyHint"), long: true },
+                          ]}
+                          onSubmit={({ name = "", description = "", body = "" }) => bridge.saveSkill({ name, description, body }).then(onChange)}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <ul className="plugins">{plugins.skills.filter((skill) => skill.workflow === workflow).map(skillCard)}</ul>
+                </section>
+              ))}
+            </>
+          )}
+          {plugins && tab === "servers" && (
+            <>
+              <section className="section">
+                <div className="section__head">
+                  <h2 className="section__title">{t("serversAdded")}</h2>
+                  <FormDialog
+                    opener={<><Plus size={13} aria-hidden />{t("serverNew")}</>} title={t("serverNew")}
+                    fields={[
+                      { name: "name", label: t("skillName"), hint: t("skillNameHint"), pattern: "[a-z0-9\\-]{1,20}" },
+                      { name: "url", label: t("serverUrl"), hint: t("serverUrlHint"), type: "url" },
+                    ]}
+                    onSubmit={({ name = "", url = "" }) => bridge.addServer(name, url).then(onChange)}
+                  />
+                </div>
+                {plugins.servers.length === 0 && <p className="records__empty">{t("serversEmpty")}</p>}
+                <ul className="plugins">
+                  {plugins.servers.map(({ name, on, url, command }) => (
+                    <Card
+                      key={name} icon={<Plug size={18} aria-hidden />} tone={url ? "blue" : "green"} title={name} tag={t(url ? "serverRemote" : "serverLocal")} text={about(name) ?? <SafeText text={url ?? command ?? ""} />}
+                      control={<Switch label={name} on={on} onChange={(next) => run(bridge.setPlugin("server", name, next))} />}
+                    >
+                      <TestButton bridge={bridge} name={name} />{remove(name, () => bridge.removeServer(name))}
+                    </Card>
+                  ))}
+                </ul>
+              </section>
+              {plugins.catalog.length > 0 && (
+                <section className="section">
+                  <h2 className="section__title">{t("serversCatalog")}</h2>
+                  <ul className="plugins">
+                    {plugins.catalog.map(({ name, url }) => (
+                      <Card
+                        key={name} icon={<Plug size={18} aria-hidden />} tone="grey" title={name} text={about(name) ?? url}
+                        control={<button type="button" className="btn btn--sm" aria-label={`${t("pluginsAdd")} ${name}`} onClick={() => run(bridge.addServer(name, url))}><Plus size={13} aria-hidden />{t("pluginsAdd")}</button>}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
+          {plugins && tab === "features" && (
+            <ul className="plugins plugins--one">
+              {plugins.features.map(({ id, on, ready }) => {
+                const { icon: Icon, tone, title, hint, missing } = FEATURES[id];
+                return (
+                  <Card key={id} icon={<Icon size={18} aria-hidden />} tone={tone} title={t(title)} text={t(hint)} control={<Switch label={t(title)} on={on} onChange={(next) => run(bridge.setPlugin("feature", id, next))} />}>
+                    {!ready && missing && <span className="plugin__missing">{t(missing)}</span>}
+                    {!ready && id === "computer" && <button type="button" className="btn btn--sm" onClick={() => run(bridge.allowComputer())}>{t("featureComputerAllow")}</button>}
+                  </Card>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
