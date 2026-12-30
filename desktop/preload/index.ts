@@ -4,7 +4,7 @@ import type { Reply } from "../main/ipc.ts";
 
 // Kept as a plain list: the preload script must not pull in the validation code.
 const methods = [
-  "listSessions", "loadSession", "createSession", "renameSession", "pinSession", "deleteSession", "getContext", "compactSession", "showProject", "pickWorkspace", "send", "cancel", "resolveApproval", "answerQuestion",
+  "listSessions", "loadSession", "createSession", "renameSession", "pinSession", "deleteSession", "getContext", "compactSession", "showProject", "setMode", "exportSession", "sendFeedback", "pickWorkspace", "send", "cancel", "resolveApproval", "answerQuestion",
   "undo", "listModels", "getSettings", "saveSettings", "pickAvatar", "saveApiKey", "changeDataDir", "getNotebook", "cancelReminder", "forget",
   "openFile", "getPlugins", "setPlugin", "testServer", "addServer", "removeServer", "readSkill", "saveSkill", "importSkill", "removeSkill", "allowComputer",
   "getBuddy", "openBuddy", "saveBuddyTask", "changeBuddyTask", "setBuddyCheckIn", "seeBuddy", "getBrowser", "browse", "placeBrowser", "clearBrowser",

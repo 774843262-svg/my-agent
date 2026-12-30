@@ -24,6 +24,11 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   deleteSession: z.tuple([id]),
   getContext: z.tuple([id, z.boolean().optional()]),
   compactSession: z.tuple([id]),
+  setMode: z.tuple([id, z.union([
+    z.strictObject({ plan: z.boolean() }), z.strictObject({ goal: z.enum(["pause", "resume", "clear"]) }), z.strictObject({ goal: z.literal("set"), text: z.string().trim().min(1).max(4000) }),
+  ])]),
+  exportSession: z.tuple([id]),
+  sendFeedback: z.tuple([z.string().trim().min(1).max(4000)]),
   showProject: z.tuple([id]),
   // The preload script turns the dropped files into these paths. The page itself cannot name one.
   attach: z.tuple([path, z.array(path).min(1).max(20).optional()]),

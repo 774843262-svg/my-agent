@@ -4,6 +4,9 @@ import { compact, contextUsage, COMPACT_AT } from "../../src/context/compact.ts"
 import { persona, stamp, unstamp } from "../../src/buddy/prompt.ts";
 import { buddyStore } from "../../src/buddy/store.ts";
 import { taskTools } from "../../src/tools/tasks.ts";
+import { goalRound, guardedRegistry, MAX_ROUNDS, modeStore, modeTools, planned, unmarked } from "../../src/agent/modes.ts";
+import type { Modes } from "../../src/agent/modes.ts";
+import { exportSession } from "../../src/session/export.ts";
 import { runTurn } from "../../src/agent/loop.ts";
 import type { Agent } from "../../src/agent/loop.ts";
 import { undoHistory } from "../../src/agent/undo.ts";
@@ -46,6 +49,14 @@ interface Live {
   undo(): void;
   context(): ContextUsage;
   compact(): Promise<void>;
+  modes: Modes;
+  setModes(modes: Modes): void;
+  /** After a turn that was stopped, failed or cut off the goal waits for the user. */
+  rest(): void;
+  /** Continues toward the goal until it is settled, stopped or out of rounds. */
+  pursue(): Promise<void>;
+  /** The turn that is running is a round of the goal. */
+  pursuing?: boolean;
   close(): Promise<void>;
 }
 
@@ -63,7 +74,7 @@ export interface HostOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo"
+type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo"
   | "getNotebook" | "cancelReminder" | "forget">;
 
 export function titleFrom(text: string) {
@@ -101,6 +112,8 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     return workspace(path);
   }
 
+  const rested = (modes: Modes): Modes => modes.goal?.status === "active" ? { ...modes, goal: { ...modes.goal, status: "paused" } } : modes;
+
   async function open(root: string, resume?: string): Promise<Live> {
     // Read again for every turn, so a new model or key applies from the next message on.
     const buddy = root === buddyRoot();
@@ -121,7 +134,11 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
       client: client ?? { chat: request => createOpenAICompatClient(settings).chat(request) },
-      model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(browser && { browser }), ...(buddy && { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) }), ...(fetch && { fetch }),
+      model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(browser && { browser }), ...(buddy ? { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) } : { extraTools: modeTools({
+        modes: () => session.modes,
+        settle: (status, note) => session.setModes({ ...session.modes, goal: { ...session.modes.goal!, status, note } }),
+        leavePlan: () => session.setModes({ ...session.modes, plan: undefined }),
+      }) }), ...(fetch && { fetch }),
       onAudit(event) {
         if ("type" in event) push(fromMask({ ts: new Date().toISOString(), ...event }, turnId()));
       },
@@ -164,13 +181,13 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       });
     }
     const agent: Agent = {
-      ...base, undo: undoHistory(),
+      ...base, undo: undoHistory(), registry: guardedRegistry(base.registry, () => !!session.modes.plan),
       store: {
         append(event) {
           base.store.append(event);
           if (event.type === "user") {
             begun = true;
-            session.title ||= titleFrom(unstamp(event.content).text);
+            session.title ||= titleFrom(unmarked(unstamp(event.content).text).text);
           }
           if (event.type === "assistant") setPartial("");
           const stored = { v: 1 as const, ts: now(), ...event };
@@ -200,14 +217,37 @@ export function createHost({ config, access, emit, attention, client, buddyName,
           convert.start(call, now());
           callId = convert.callId(call.id);
         },
-        async ask({ question, options }, signal) {
-          return (await request({ type: "question_requested", turnId: convert.turnId(), callId, question, ...(options && { options }) }, signal))?.text;
+        async ask({ question, options, plan }, signal) {
+          return (await request({ type: "question_requested", turnId: convert.turnId(), callId, question, ...(options && { options }), ...(plan && { plan }) }, signal))?.text;
         },
       },
     };
     const session: Live = {
       id, root, events, partial: "", updatedAt: Date.now(),
-      title: titleFrom(events.map(e => e.event).find(e => e.type === "user")?.content ?? ""),
+      title: titleFrom(events.flatMap(({ event }) => event.type === "user" && event.content ? [event.content] : [])[0] ?? ""),
+      // After a restart nothing continues by itself: the user resumes the goal.
+      modes: rested(modeStore(settings.dataDir).get(resume ?? "")),
+      setModes(modes) {
+        session.modes = modes;
+        modeStore(config().dataDir).set(id, modes);
+        emit(id, { ts: now(), event: { type: "modes", turnId: turnId(), modes } });
+      },
+      rest() {
+        const { goal } = session.modes;
+        if (goal?.status === "active") session.setModes({ ...session.modes, goal: { ...goal, status: "paused" } });
+      },
+      async pursue() {
+        for (;;) {
+          const { goal } = session.modes;
+          if (goal?.status !== "active" || session.controller) return;
+          if (goal.round >= goal.max) return session.setModes({ ...session.modes, goal: { ...goal, status: "blocked", note: "自动推进的次数用完了" } });
+          const round = goal.round + 1;
+          session.setModes({ ...session.modes, goal: { ...goal, round } });
+          session.pursuing = true;
+          const done = await session.send(goalRound(goal, round), new AbortController()).finally(() => { session.pursuing = false; });
+          if (!done) session.rest();
+        }
+      },
       async send(text, controller) {
         session.controller = controller;
         begun = false;
@@ -271,7 +311,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
   function known(): SessionSummary[] {
     const { dataDir } = config();
     const list = new Map(listSessions(dataDir).map(({ id, workspace: path, title, updatedAt }) =>
-      [id, { id, workspace: path, title: titleFrom(title), updatedAt: new Date(updatedAt).toISOString() }]));
+      [id, { id, workspace: path, title: titleFrom(unmarked(title).text), updatedAt: new Date(updatedAt).toISOString() }]));
     for (const { id, root, title, updatedAt } of live.values()) {
       list.set(id, { id, workspace: root, title, updatedAt: new Date(updatedAt).toISOString() });
     }
@@ -328,11 +368,13 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       const session = live.get(id) ?? await opening.get(id);
       if (!session) {
         const { dataDir } = config();
-        return history(readSession(dataDir, id), readMasks(dataDir, id)).events;
+        const stored = history(readSession(dataDir, id), readMasks(dataDir, id)).events;
+        const modes = rested(modeStore(dataDir).get(id));
+        return modes.plan || modes.goal ? [...stored, { ts: new Date().toISOString(), event: { type: "modes", turnId: stored.at(-1)?.event.turnId ?? "t1", modes } }] : stored;
       }
       const ts = new Date().toISOString();
       const turnId = session.events.at(-1)?.event.turnId ?? "t1";
-      return [...session.events,
+      return [...session.events, ...(session.modes.plan || session.modes.goal ? [{ ts, event: { type: "modes" as const, turnId, modes: session.modes } }] : []),
         ...(session.partial ? [{ ts, event: { type: "reply_partial" as const, turnId, content: session.partial } }] : []),
         ...(session.request ? [{ ts, event: session.request.event }] : [])];
     },
@@ -354,6 +396,27 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       const used = last?.type === "assistant" ? last.usage!.promptTokens + last.usage!.completionTokens : 0;
       return { max, used, compactAt: Math.floor(max * COMPACT_AT) };
     },
+    async setMode(id, change) {
+      const session = await resume(id);
+      if (session.root === buddyRoot()) throw Error("小鲨鱼的聊天里没有目标和计划模式，换到普通任务里用");
+      const { modes } = session;
+      if ("plan" in change) return session.setModes({ ...modes, plan: change.plan || undefined });
+      if (change.goal === "clear") session.setModes({ ...modes, goal: undefined });
+      else if (change.goal === "set") {
+        // An edited goal keeps going, a new one starts at round one.
+        if (!session.title) {
+          session.title = titleFrom(change.text);
+          sessionLabels(config().dataDir).set(id, { title: session.title });
+        }
+        const old = modes.goal?.status === "active" || modes.goal?.status === "paused" ? modes.goal : undefined;
+        session.setModes({ ...modes, goal: { text: change.text, status: "active", round: old?.round ?? 0, max: old?.max ?? MAX_ROUNDS } });
+      } else if (!modes.goal || modes.goal.status === "done") throw Error("现在没有进行中的目标");
+      else if (change.goal === "pause") session.setModes({ ...modes, goal: { ...modes.goal, status: "paused" } });
+      else session.setModes({ ...modes, goal: { text: modes.goal.text, status: "active", round: modes.goal.round, max: modes.goal.round >= modes.goal.max ? modes.goal.max + MAX_ROUNDS : modes.goal.max } });
+      if (change.goal === "pause" || change.goal === "clear") {
+        if (session.pursuing) session.controller?.abort();
+      } else if (!session.controller) await session.pursue();
+    },
     async compactSession(id) {
       const session = await resume(id);
       if (session.controller) throw Error("等这一轮结束再压缩");
@@ -365,7 +428,11 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       if (session.controller) throw Error("上一轮还没有结束");
       if (!text.trim()) return;
       if (buddy) buddyStore(config().dataDir).heard(Date.now());
-      await session.send(buddy ? stamp(text, Date.now()) : text, new AbortController());
+      const done = await session.send(buddy ? stamp(text, Date.now()) : session.modes.plan ? planned(text) : text, new AbortController());
+      if (buddy) return;
+      // A message does not end the goal. Stopping its answer does pause it.
+      if (!done) session.rest();
+      await session.pursue();
     },
     async cancel(id) {
       live.get(id)?.controller?.abort();
@@ -434,6 +501,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       allowed.add(root);
       return root;
     },
+    export: (id: string, to: string) => exportSession(config().dataDir, id, find(id).title, to),
     folder: (id: string) => permit(find(id).workspace),
     attach: (path: string, files: string[]) => attach(permit(path), files),
     /** Stops using a session and returns its files. */
@@ -445,6 +513,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       live.delete(id);
       const { dataDir } = config();
       sessionLabels(dataDir).set(id, undefined);
+      modeStore(dataDir).set(id, undefined);
       return [join(dataDir, "sessions", id + ".jsonl"), join(dataDir, "audit", id + ".jsonl")].filter(existsSync);
     },
     /** The real path of a file in the session's folder. */

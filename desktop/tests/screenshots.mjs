@@ -24,6 +24,9 @@ async function tour(open, theme, options = {}, english = false) {
     await shot(name);
   }
   await page.getByRole("button", { name: /^(新建任务|New task)$/ }).click();
+  await page.locator(".composer__add").click();
+  await shot("plus");
+  await page.keyboard.press("Escape");
   await page.getByRole("textbox").fill("/");
   await shot("slash");
   await page.getByRole("textbox").fill("");
@@ -66,6 +69,18 @@ async function tour(open, theme, options = {}, english = false) {
   await page.getByRole("button", { name: /^(模型|Model)$/ }).click();
   await shot("settings-model");
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^(新建任务|New task)$/ }).click();
+  await page.locator(".composer__add").click();
+  await page.locator("#slash-2").click();
+  await send(page, english ? "Fix the coupon" : "修好优惠券");
+  await page.locator(".planreview").waitFor();
+  await shot("plan");
+  await page.locator(".planreview .btn--primary").click();
+  await page.getByRole("textbox").first().fill(english ? "/goal All tests pass, with no other change in behaviour" : "/goal 所有测试通过，别的行为不变");
+  await page.keyboard.press("Enter");
+  await page.locator(".goalbar--active").waitFor();
+  await page.waitForTimeout(1100);
+  await shot("goal");
   await page.locator(".navitem--buddy").click();
   await page.locator(".chat__due").waitFor();
   await shot("buddy");

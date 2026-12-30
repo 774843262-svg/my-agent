@@ -21,6 +21,7 @@ import { settingsStore } from "./settings.ts";
 import { loadShellEnv } from "./shell-env.ts";
 
 const origin = "app://my-agent";
+const ISSUES = "https://github.com/774843262-svg/my-agent/issues/new";
 const root = join(import.meta.dirname, "renderer");
 const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -206,6 +207,17 @@ function start() {
       } else if (!viewable.has(kind)) throw new Error("这种文件不能直接打开");
       const problem = await shell.openPath(file);
       if (problem) throw new Error(problem);
+    },
+    async exportSession(id) {
+      const { filePath } = await dialog.showSaveDialog(window!, { defaultPath: join(app.getPath("downloads"), "my-agent-" + id + ".zip"), filters: [{ name: "ZIP", extensions: ["zip"] }], message: "隐私已经遮住。里面有对话、隐私记录和一份方便阅读的文字版。" });
+      if (!filePath) return false;
+      await host.export(id, filePath);
+      shell.showItemInFolder(filePath);
+      return true;
+    },
+    async sendFeedback(text) {
+      const lines = text.split("\n");
+      await shell.openExternal(ISSUES + "?title=" + encodeURIComponent(lines[0]!.slice(0, 80)) + "&body=" + encodeURIComponent(text));
     },
     async showProject(id) {
       const problem = await shell.openPath(host.folder(id));

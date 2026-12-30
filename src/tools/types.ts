@@ -6,6 +6,8 @@ import type { ToolSpec } from "../llm/types.ts";
 export interface Question {
   question: string;
   options?: string[] | undefined;
+  /** Markdown to review. The answer is APPROVE_PLAN, or what should change. */
+  plan?: string;
 }
 
 export interface ToolContext {

@@ -64,7 +64,7 @@
   animation: rise 160ms ease-out;
 }
 .composer--home .slash { top: calc(100% + 8px); bottom: auto; }
-.slash__list { max-height: 262px; overflow-y: auto; }
+.slash__list { max-height: min(430px, 52vh); overflow-y: auto; }
 .slash__item { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) auto; align-items: center; gap: 10px; height: 36px; padding: 0 8px; border-radius: 10px; font-size: 13.5px; cursor: pointer; }
 .slash__item[aria-selected="true"] { background: var(--bg-hover); }
 .slash__hint { overflow: hidden; font-size: 12.5px; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
@@ -90,7 +90,7 @@
 .filecard__name { overflow: hidden; font-weight: 550; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .plugin__foot:empty { display: none; }
 /* 首页的输入框在窗口中间，列表只用它下面的高度。 */
-.composer--home .slash__list { max-height: max(112px, calc(50vh - 206px)); }
+.composer--home .slash__list { max-height: max(150px, calc(50vh - 122px)); }
 [data-theme="dark"] .tile { color: color-mix(in oklab, var(--tile) 72%, #FFFFFF); background: color-mix(in oklab, var(--tile) 24%, var(--bg-surface)); }
 
 /* 来源标签：自制蓝，官方金，开源绿，我的紫。 */
@@ -99,3 +99,7 @@
 .plugin__tag--open { --tone: #18935A; }
 .plugin__tag--mine { --tone: #7A5CFF; }
 .plugin__tag[class*="--"] { background: color-mix(in oklab, var(--tone) 12%, var(--bg-surface)); color: color-mix(in oklab, var(--tone) 85%, var(--text-primary)); font-weight: 500; }
+
+.slash__icon { display: grid; place-items: center; width: 24px; color: var(--text-secondary); }
+.slash__title small { margin-left: 8px; font-size: 12.5px; color: var(--text-faint); }
+.slash__hint--end { grid-column: 3 / -1; text-align: right; }

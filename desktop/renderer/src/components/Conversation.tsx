@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Circle, CircleCheck, LoaderCircle, Undo2 } from "lucide-react";
+import { Check, ChevronRight, Circle, CircleCheck, LoaderCircle, Target, Undo2 } from "lucide-react";
 import { Fragment, memo, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import { splitFiles } from "../lib/files";
@@ -94,10 +94,12 @@ function TimelineItem({ item, actions }: { item: Exclude<Block, { kind: "steps" 
   switch (item.kind) {
     case "user": {
       const { text, files } = splitFiles(item.content);
+      if (item.trigger?.kind === "goal") return <p className="roundmark"><Target size={13} aria-hidden />{t("goalMark", item.trigger.round, item.trigger.max)}</p>;
       return (
         <div className="msg msg--user">
           <span className="sr-only">{t("userLabel")}</span>
           <div className="msg__body">
+            {item.plan && <span className="plantag">{t("cmdPlan")}</span>}
             {text && <RichText text={text} />}
             {files.length > 0 && <div className="filechips">{files.map((path) => <FileChip key={path} path={path} />)}</div>}
           </div>

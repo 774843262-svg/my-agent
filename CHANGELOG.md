@@ -2,6 +2,39 @@
 
 Newest first. Each entry is one upload.
 
+## 30 December 2026, second upload
+
+### Add a menu with goals, plan mode, feedback and export
+
+**Menu**
+
+- The plus button opens a menu instead of the file window. Typing / opens the same menu, followed by the skills (Composer.tsx, SlashMenu.tsx, lib/commands.ts).
+- Entries: file, goal, plan, feedback, compact, permission, model and export. Commands also work when typed, such as /goal, /plan off or /compact.
+
+**Goals**
+
+- /goal keeps the agent working by itself, round after round, up to 25 rounds (src/agent/modes.ts, desktop/main/host.ts).
+- It ends when the agent reports the goal as reached. It may only give up after the same obstacle in three rounds in a row.
+- Stopping it, an error or a restart pauses the goal until you resume it. A bar above the input shows the round and lets you edit, pause, resume and clear it (GoalBar.tsx).
+
+**Plan mode**
+
+- The agent explores and hands over a plan. Editing files, running commands and operating apps or pages are refused in the kernel until you approve it, in every permission mode.
+- The plan can be approved or sent back with a remark (PlanPanel.tsx).
+
+**Export and feedback**
+
+- Export saves a ZIP with a readable copy, the session and its privacy log. All of it is already masked (src/session/export.ts).
+- Feedback opens the GitHub issue page with your text. Conversations are not attached.
+
+**Interface**
+
+- The heading and the input on the home page sit in the middle of the window.
+
+**Tests**
+
+- tests/unit/modes.test.ts, four new interface tests, and a run of plan, goal, export and feedback in the real app.
+
 ## 30 December 2026
 
 ### Tighten approvals, show failures, add a licence and automatic tests

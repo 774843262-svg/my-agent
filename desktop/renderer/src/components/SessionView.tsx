@@ -1,16 +1,19 @@
 import { ArrowDown, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AgentBridge, SessionSummary, Settings, SkillInfo } from "../bridge/types";
+import type { AgentBridge, ModeChange, SessionSummary, Settings, SkillInfo } from "../bridge/types";
 import { useSession } from "../hooks/useSession";
 import { useI18n } from "../i18n/I18nContext";
-import { buildTimeline, isRunning, lastUserText, pendingApproval, pendingQuestion, undoable } from "../lib/timeline";
+import type { CommandId } from "../lib/commands";
+import { buildTimeline, currentModes, isRunning, lastUserText, pendingApproval, pendingQuestion, undoable } from "../lib/timeline";
 import { withFiles } from "../lib/files";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { Composer } from "./Composer";
 import { ContextMenu } from "./ContextMenu";
 import { Conversation } from "./Conversation";
 import { FileOpener } from "./ToolCall";
+import { GoalBar } from "./GoalBar";
 import { Notice } from "./Notice";
+import { PlanPanel } from "./PlanPanel";
 import { PrivacyPage } from "./PrivacyPage";
 import { QuestionPanel } from "./QuestionPanel";
 
@@ -30,12 +33,17 @@ interface SessionViewProps {
   onAttach(files?: File[]): Promise<void>;
   onDetach(path?: string): void;
   /** 新会话的第一句话，订阅好之后才发出，取一次就清空。 */
-  takeFirst(id: string): string | undefined;
+  takeFirst(id: string): FirstMessage | undefined;
+  onFeedback(text: string): void;
   onChange(): void;
   onNewSession(): void;
 }
 
-export function SessionView({ bridge, session, model, settings, onSettings, onProblem, access, skills, view, draft, onDraft, files, onAttach, onDetach, takeFirst, onChange, onNewSession }: SessionViewProps) {
+/** 新会话的第一句话，或者一开始就定下的目标。 */
+export type FirstMessage = { text: string } | { goal: string };
+const COMMANDS_HERE: readonly CommandId[] = ["file", "goal", "plan", "feedback", "compact", "permission", "model", "export"];
+
+export function SessionView({ bridge, session, model, settings, onSettings, onProblem, access, skills, view, draft, onDraft, files, onAttach, onDetach, takeFirst, onFeedback, onChange, onNewSession }: SessionViewProps) {
   const { t, lang } = useI18n();
   const { id } = session;
   const { events, status, reload } = useSession(bridge, id, lang, onChange);
@@ -49,9 +57,10 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   const pending = useMemo(() => pendingApproval(events), [events]);
   const running = useMemo(() => isRunning(events), [events]);
   const question = useMemo(() => pendingQuestion(events), [events]);
+  const modes = useMemo(() => currentModes(events), [events]);
   const changed = useMemo(() => undoable(events), [events]);
   const version = useMemo(() => events.filter(({ event }) => event.type === "turn_finished" || event.type === "compacted").length, [events]);
-  const lastEvent = events.findLast(({ event }) => event.type !== "redacted" && event.type !== "warning" && event.type !== "compacted")?.event;
+  const lastEvent = events.findLast(({ event }) => event.type !== "redacted" && event.type !== "warning" && event.type !== "compacted" && event.type !== "modes")?.event;
   // 有工具在跑或在等批准时，那一行自己会说明状态。
   const busy = lastEvent?.type === "tool_started" || lastEvent?.type === "approval_requested"
     || lastEvent?.type === "question_requested" || lastEvent?.type === "reply_partial"
@@ -67,8 +76,10 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
 
   useEffect(() => {
     const first = takeFirst(id);
-    if (first) send(first);
-  }, [id, send, takeFirst]);
+    if (!first) return;
+    if ("goal" in first) run(bridge.setMode(id, { goal: "set", text: first.goal }));
+    else send(first.text);
+  }, [bridge, id, run, send, takeFirst]);
 
   // 打开会话时草稿已经在输入框里，光标放到末尾，接着打的字才不会插到前面。
   useLayoutEffect(() => {
@@ -109,8 +120,19 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   if (view === "privacy") return <PrivacyPage events={events} />;
 
   const submit = () => { send(withFiles(draft.trim(), files)); onDraft(""); onDetach(); };
+  const setMode = (change: ModeChange) => run(bridge.setMode(id, change));
+  const command = (name: CommandId, rest: string) => {
+    if (name === "goal") setMode(rest === "pause" || rest === "resume" || rest === "clear" ? { goal: rest } : { goal: "set", text: rest.replace(/^edit\s+/, "") });
+    else if (name === "plan") {
+      if (rest === "off" || (!rest && modes.plan)) setMode({ plan: false });
+      else run(bridge.setMode(id, { plan: true }).then(() => { if (rest) send(rest); }));
+    } else if (name === "compact") run(bridge.compactSession(id));
+    else if (name === "export") run(bridge.exportSession(id).then(() => {}));
+    else if (name === "feedback") onFeedback(rest);
+  };
   const actions = running ? undefined : {
-    onRetry: () => send(lastUserText(events)),
+    // 目标的那一轮没有用户说的话，重试就是继续推进。
+    onRetry: () => (modes.goal && !lastUserText(events) ? setMode({ goal: "resume" }) : send(lastUserText(events))),
     onContinue: () => send(t("continuePrompt")),
     onNewSession,
   };
@@ -154,8 +176,13 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
               onDecide={(approved, reason, remember) => bridge.resolveApproval(id, pending.callId, approved, reason, remember)}
             />
           )}
-          {question && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
+          {question?.plan && <PlanPanel key={question.callId} plan={question.plan} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
+          {question && !question.plan && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
+          {modes.goal && <GoalBar goal={modes.goal} onChange={setMode} />}
           <Composer
+            commands={COMMANDS_HERE}
+            onCommand={command}
+            planning={!!modes.plan}
             ref={composer}
             value={draft}
             onChange={onDraft}

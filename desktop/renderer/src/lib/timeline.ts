@@ -1,4 +1,4 @@
-import type { AgentEvent, ApprovalAction, Decision, OutcomeStatus, StoredEvent } from "../bridge/types";
+import type { AgentEvent, Modes, ApprovalAction, Decision, OutcomeStatus, StoredEvent } from "../bridge/types";
 
 export interface ToolCall {
   callId: string;
@@ -14,7 +14,7 @@ export interface ToolCall {
 export interface PlanStep { title: string; status: "todo" | "doing" | "done" }
 
 export type Item =
-  | { kind: "user"; key: string; content: string; trigger?: Extract<AgentEvent, { type: "user" }>["trigger"] }
+  | { kind: "user"; key: string; content: string; trigger?: Extract<AgentEvent, { type: "user" }>["trigger"]; plan?: true }
   | { kind: "reply"; key: string; content: string }
   | { kind: "reads"; key: string; calls: ToolCall[] }
   | { kind: "call"; key: string; call: ToolCall }
@@ -26,7 +26,7 @@ export type Item =
 
 export interface Turn { turnId: string; /** 开始的时间。 */ at: string; items: Item[] }
 
-export interface PendingQuestion { callId: string; question: string; options?: string[] }
+export interface PendingQuestion { callId: string; question: string; options?: string[]; plan?: string }
 export interface PendingApproval { turnId: string; callId: string; action: ApprovalAction }
 
 const READ_ONLY = new Set(["read_file", "read_document", "search"]);
@@ -63,7 +63,7 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
 
     switch (event.type) {
       case "user":
-        turn.items.push({ kind: "user", key: itemKey(event.turnId, turn.items), content: event.content, ...(event.trigger && { trigger: event.trigger }) });
+        turn.items.push({ kind: "user", key: itemKey(event.turnId, turn.items), content: event.content, ...(event.trigger && { trigger: event.trigger }), ...(event.plan && { plan: event.plan }) });
         break;
       case "reply":
       case "reply_partial":
@@ -135,6 +135,7 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
           });
         }
         break;
+      case "modes":
       case "question_requested":
       case "redacted":
         break;
@@ -213,3 +214,6 @@ export function targetOf(name: string, args: Record<string, unknown>): string {
   }
   return name;
 }
+
+/** 现在的目标和计划模式。 */
+export const currentModes = (events: StoredEvent[]): Modes => events.flatMap(({ event }) => event.type === "modes" ? [event.modes] : []).at(-1) ?? {};

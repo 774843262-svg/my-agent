@@ -145,3 +145,6 @@
 /* 压缩过的地方画一条分隔线。 */
 .compacted { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--text-faint); }
 .compacted::before, .compacted::after { content: ""; flex: 1; height: 1px; background: var(--border-strong); }
+
+.roundmark { display: inline-flex; align-items: center; justify-self: center; gap: 6px; padding: 3px 12px; border-radius: 999px; background: color-mix(in oklab, var(--blue) 10%, var(--bg-surface)); color: var(--blue-text); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.plantag { display: inline-block; margin-right: 7px; padding: 0 7px; border-radius: 6px; background: color-mix(in oklab, #8A63F5 18%, var(--bg-surface)); color: color-mix(in oklab, #8A63F5 78%, var(--text-primary)); font-size: 12px; line-height: 1.7; }

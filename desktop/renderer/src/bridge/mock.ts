@@ -5,7 +5,8 @@ import { createVault } from "./redact";
 import { BUDDY_ID, buddyHistory, buddyStory } from "./buddyStory";
 import { cartStory } from "./story";
 import type { ApprovalResult, StoryContext, StoryFn } from "./storyContext";
-import type { AgentBridge, AppEvent, BrowserState, BuddyState, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
+import type { AgentBridge, AppEvent, ModeChange, Modes, BrowserState, BuddyState, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
+import { APPROVE_PLAN } from "./types";
 
 const WORKSPACES = ["~/projects/demo-shop", "~/projects/notes-cli", "~/projects/ledger-tools"];
 
@@ -240,6 +241,52 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     this.push(id, { type: "compacted", turnId: "turn-" + this.turnSeq, before: 201_490, after: 36_590 });
   }
   async showProject(): Promise<void> {}
+  async exportSession(): Promise<boolean> { return true; }
+  async sendFeedback(): Promise<void> {}
+  private modes = new Map<string, Modes>();
+  private reviews = new Map<string, (answer: string) => void>();
+  private changeModes(id: string, modes: Modes) {
+    this.modes.set(id, modes);
+    this.push(id, { type: "modes", turnId: `turn-${Math.max(1, this.turnSeq)}`, modes });
+  }
+  /** 演示：目标推进两轮就完成。 */
+  async setMode(id: string, change: ModeChange): Promise<void> {
+    const modes = this.modes.get(id) ?? {};
+    if ("plan" in change) return this.changeModes(id, { ...modes, plan: change.plan || undefined });
+    if (change.goal === "clear") return this.changeModes(id, { ...modes, goal: undefined });
+    if (change.goal === "pause") return modes.goal && this.changeModes(id, { ...modes, goal: { ...modes.goal, status: "paused" } });
+    this.changeModes(id, { ...modes, goal: change.goal === "set" ? { text: change.text, status: "active", round: 0, max: 25 } : { ...modes.goal!, status: "active" } });
+    for (const [zh, en] of [["先跑了一遍测试，3 项没过，已经改好 2 项。", "Ran the tests: 3 failed, 2 are fixed."], ["最后一项也改好了，12 项测试全部通过。", "The last one is fixed too. All 12 tests pass."]] as const) {
+      const goal = this.modes.get(id)?.goal;
+      if (goal?.status !== "active") return;
+      const turnId = `turn-${++this.turnSeq}`;
+      const round = goal.round + 1;
+      this.changeModes(id, { ...this.modes.get(id), goal: { ...goal, round } });
+      this.push(id, { type: "user", turnId, content: "", trigger: { kind: "goal", round, max: goal.max } });
+      await delay(900);
+      this.push(id, { type: "reply", turnId, content: this.settings.language === "en" ? en : zh });
+      this.push(id, { type: "turn_finished", turnId, status: "done", tokens: 900 });
+    }
+    const last = this.modes.get(id)?.goal;
+    if (last?.status === "active") this.changeModes(id, { ...this.modes.get(id), goal: { ...last, status: "done", note: this.settings.language === "en" ? "All 12 tests pass" : "12 项测试全部通过" } });
+  }
+  /** 演示：计划模式下先给一份计划，批准了才说开始。 */
+  private async planned(id: string, content: string): Promise<void> {
+    const english = this.settings.language === "en";
+    const turnId = `turn-${++this.turnSeq}`;
+    const callId = `call-${++this.callSeq}`;
+    this.push(id, { type: "user", turnId, content, plan: true });
+    await delay(300);
+    this.push(id, { type: "tool_started", turnId, callId, name: "exit_plan_mode", args: {} });
+    const plan = english ? "# Fix the coupon\n\n1. Change `>` to `>=` in `src/cart.js`\n2. Add a test for an order of exactly 300\n3. Run `npm test`\n\n**Check:** all tests pass and nothing else changed." : "# 修好优惠券\n\n1. 把 `src/cart.js` 里的 `>` 改成 `>=`\n2. 加一个正好 300 元的测试\n3. 跑 `npm test`\n\n**怎么检查：**测试全过，别的行为不变。";
+    this.push(id, { type: "question_requested", turnId, callId, question: "", plan });
+    const answer = await new Promise<string>((done) => { this.reviews.set(callId, done); });
+    this.push(id, { type: "tool_finished", turnId, callId, content: "ok", isError: false, ms: 10 });
+    const approved = answer === APPROVE_PLAN;
+    if (approved) this.changeModes(id, { ...this.modes.get(id), plan: undefined });
+    this.push(id, { type: "reply", turnId, content: approved ? (english ? "Starting with step 1." : "好，从第 1 步开始。") : (english ? "I will rework the plan." : "好，我改一下计划。") });
+    this.push(id, { type: "turn_finished", turnId, status: "done", tokens: 700 });
+  }
 
   private buddy: BuddyState = {
     checkIn: true, unread: true,
@@ -315,6 +362,7 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
   async send(sessionId: string, text: string): Promise<void> {
     const record = this.sessions.get(sessionId);
     if (!record || text.trim().length === 0 || this.runs.has(sessionId)) return;
+    if (this.modes.get(sessionId)?.plan) return this.planned(sessionId, record.mask(text).masked);
 
     const run = new Run();
     this.runs.set(sessionId, run);
@@ -348,7 +396,7 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     this.runs.get(sessionId)?.answer(callId, { approved, ...(reason !== undefined ? { reason } : {}) });
   }
 
-  async answerQuestion(): Promise<void> {}
+  async answerQuestion(_id: string, callId: string, answer: string): Promise<void> { this.reviews.get(callId)?.(answer); }
 
   async undo(sessionId: string): Promise<void> {
     const last = this.sessions.get(sessionId)?.appended.findLast(({ event }) => event.type === "turn_finished")?.event;

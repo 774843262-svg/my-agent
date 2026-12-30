@@ -14,12 +14,14 @@ import { NotebookPage } from "./components/NotebookPage";
 import { PluginsPage } from "./components/PluginsPage";
 import { PrivacyPage } from "./components/PrivacyPage";
 import type { SessionActions } from "./components/SessionRow";
-import { SessionView } from "./components/SessionView";
+import { SessionView, type FirstMessage } from "./components/SessionView";
+import { FeedbackDialog } from "./components/FeedbackDialog";
 import { SettingsDialog, type SettingsSection } from "./components/SettingsDialog";
 import { Sidebar, type View } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { Toast } from "./components/Toast";
 import { reason } from "./lib/reason";
+import type { CommandId } from "./lib/commands";
 import { withFiles } from "./lib/files";
 import { useTheme } from "./hooks/useTheme";
 import { I18nProvider, useI18n } from "./i18n/I18nContext";
@@ -43,6 +45,7 @@ export function App({ bridge }: { bridge: AgentBridge }) {
 }
 
 const NO_FILES: string[] = [];
+const HOME_COMMANDS: readonly CommandId[] = ["file", "goal", "plan", "feedback", "permission", "model"];
 
 interface ShellProps { bridge: AgentBridge; settings: Settings; onSettings(settings: Settings): void }
 
@@ -65,16 +68,20 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
     setAttached((all) => ({ ...all, [id]: [...new Set([...(all[id] ?? []), ...paths])] }));
   };
   const detach = (id: string, path?: string) => setAttached((all) => ({ ...all, [id]: path === undefined ? [] : (all[id] ?? []).filter((item) => item !== path) }));
-  const first = useRef<{ id: string; text: string } | null>(null);
-  const composer = useRef<HTMLTextAreaElement>(null);
-
-  const refresh = useCallback(() => { void bridge.listSessions().then(setSessions); }, [bridge]);
-  useEffect(refresh, [refresh, lang]);
-
   // 没做成的事要说出来，不能像没点到一样。
   const [problem, setProblem] = useState<string>();
   const report = useCallback((error: unknown) => setProblem(reason(error)), []);
   const closeProblem = useCallback(() => setProblem(undefined), []);
+
+  const first = useRef<{ id: string; message: FirstMessage } | null>(null);
+  // 首页还没有会话，计划模式先记着，建好会话再打开。
+  const [planFirst, setPlanFirst] = useState(false);
+  const [feedback, setFeedback] = useState(false);
+  const giveFeedback = useCallback((text: string) => { if (text) bridge.sendFeedback(text).catch(report); else setFeedback(true); }, [bridge, report]);
+  const composer = useRef<HTMLTextAreaElement>(null);
+
+  const refresh = useCallback(() => { void bridge.listSessions().then(setSessions); }, [bridge]);
+  useEffect(refresh, [refresh, lang]);
 
   const [plugins, setPlugins] = useState<Plugins>();
   const [pluginsFailed, setPluginsFailed] = useState<string>();
@@ -125,11 +132,12 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   };
   const [startError, setStartError] = useState<string>();
   const starting = useRef(false);
-  const start = async () => {
+  const start = async (goal?: string, asked?: string) => {
     if (starting.current) return;
     starting.current = true;
     setStartError(undefined);
-    const text = draft.trim();
+    const text = goal ?? asked ?? draft.trim();
+    const plan = planFirst || asked !== undefined;
     const files = attached[""] ?? [];
     // 发送时就清空：之后选工作区、建会话期间打的字都算下一句。
     setDraft("", "");
@@ -138,8 +146,10 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
       const target = workspace ?? await pick();
       if (!target) return;
       const session = await bridge.createSession(target);
+      if (plan) await bridge.setMode(session.id, { plan: true });
       created = true;
-      first.current = { id: session.id, text: withFiles(text, files) };
+      setPlanFirst(false);
+      first.current = { id: session.id, message: goal === undefined ? { text: withFiles(text, files) } : { goal } };
       detach("");
       // 立刻切换，中间不留会丢字的空隙。
       flushSync(() => {
@@ -152,14 +162,14 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
     } finally {
       starting.current = false;
       // 没选工作区或创建失败时，把原话放回输入框。
-      if (!created) setDrafts((all) => ({ ...all, "": text + (all[""] ?? "") }));
+      if (!created) setDrafts((all) => ({ ...all, "": (goal === undefined ? "" : "/goal ") + text + (all[""] ?? "") }));
     }
   };
   const takeFirst = useCallback((id: string) => {
     if (first.current?.id !== id) return undefined;
-    const { text } = first.current;
+    const { message } = first.current;
     first.current = null;
-    return text;
+    return message;
   }, []);
 
   const inSession = view === "chat" || view === "privacy" ? current : undefined;
@@ -229,6 +239,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
             onAttach={(folder, files) => attach("buddy", folder, files)}
             onDetach={(path) => detach("buddy", path)}
             onChange={loadBuddy}
+            onFeedback={giveFeedback}
           />
         ) : view === "plugins" ? (
           <PluginsPage bridge={bridge} plugins={plugins} failed={pluginsFailed} onChange={loadPlugins} onUse={({ name }) => { setDraft("", `/${name} `); openNew(); }} />
@@ -251,6 +262,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               onAttach={(files) => attach(current.id, current.workspace, files)}
               onDetach={(path) => detach(current.id, path)}
               takeFirst={takeFirst}
+              onFeedback={giveFeedback}
               onChange={refresh}
               onNewSession={openNew}
             />
@@ -263,6 +275,14 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
                 value={draft}
                 onChange={(text) => setDraft("", text)}
                 onSend={() => { void start(); }}
+                commands={HOME_COMMANDS}
+                planning={planFirst}
+                onCommand={(id, rest) => {
+                  if (id === "goal") void start(rest);
+                  else if (id === "plan" && rest && rest !== "off") void start(undefined, rest);
+                  else if (id === "plan") setPlanFirst(rest !== "off" && !planFirst);
+                  else if (id === "feedback") giveFeedback(rest);
+                }}
                 model={model}
                 access={access}
                 skills={skills}
@@ -277,7 +297,8 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
             </Home>
           )}
       </div>
-      {browser?.open && <BrowserPane bridge={bridge} state={browser} covered={!!settingsAt} onProblem={report} />}
+      {browser?.open && <BrowserPane bridge={bridge} state={browser} covered={!!settingsAt || feedback} onProblem={report} />}
+      {feedback && <FeedbackDialog onSend={(text) => bridge.sendFeedback(text)} onClose={() => setFeedback(false)} />}
       {problem !== undefined && <Toast text={problem} onClose={closeProblem} />}
       {settingsAt && <SettingsDialog bridge={bridge} settings={settings} initial={settingsAt} onSaved={onSettings} onClose={() => setSettingsAt(undefined)} />}
     </div>

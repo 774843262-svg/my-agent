@@ -154,11 +154,13 @@ try {
   writeFileSync(outside, "a,b");
   writeFileSync(join(dir, ".env"), "KEY=1");
   await electron.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, outside);
-  await button(page, "添加文件").click();
+  await button(page, "添加和指令").click();
+  await page.getByRole("option", { name: /^文件/ }).click();
   await page.locator(".composer .filechip", { hasText: "报价.csv" }).waitFor();
   assert.equal(readFileSync(join(project, "附件/报价.csv"), "utf8"), "a,b");
   await electron.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(dir, ".env"));
-  await button(page, "添加文件").click();
+  await button(page, "添加和指令").click();
+  await page.getByRole("option", { name: /^文件/ }).click();
   await page.locator(".composer .field__error").waitFor();
   // 页面不能自己编一个文件出来。
   await assert.rejects(page.evaluate((path) => window.myAgent.attach(path, [new File(["x"], "/etc/hosts")]), project));

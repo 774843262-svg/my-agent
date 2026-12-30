@@ -1,3 +1,4 @@
+import { unmarked } from "../../src/agent/modes.ts";
 import { unstamp } from "../../src/buddy/prompt.ts";
 import type { AuditedMask } from "../../src/audit/log.ts";
 import type { StoredSessionEvent } from "../../src/session/jsonl-store.ts";
@@ -67,7 +68,8 @@ export function converter(emit: (stored: StoredEvent) => void) {
         tokens = 0;
         waiting.clear();
         const { text, trigger } = unstamp(stored.content.replace(/^\[User undid edits to [^\n]*\. Read again\.\]\n/, ""));
-        put(ts, { type: "user", turnId: turnId(), content: text, ...(trigger && { trigger }) });
+        const { text: said, plan, goal } = unmarked(text);
+        put(ts, { type: "user", turnId: turnId(), content: said, ...(trigger ? { trigger } : goal && { trigger: { kind: "goal", ...goal } }), ...(plan && { plan }) });
       } else if (stored.type === "assistant") {
         const { content, tool_calls = [] } = stored.message;
         tokens += stored.usage?.totalTokens ?? 0;

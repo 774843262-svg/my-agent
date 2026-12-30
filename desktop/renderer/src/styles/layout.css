@@ -168,8 +168,8 @@ section + .sidebar__label { margin-top: 8px; }
 .dock__inner { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: var(--column); margin: 0 auto; }
 .dock__jump { position: absolute; z-index: 1; bottom: calc(100% + 10px); left: 50%; border-radius: 999px; transform: translateX(-50%); }
 
-/* 首页：整块内容在窗口里居中。 */
-.home { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); align-content: safe center; justify-items: center; overflow: hidden auto; padding: 0 32px calc(var(--bar-h) + 7vh); }
+/* 首页：标题和输入框在窗口正中，下面留出和标题栏一样高的空。 */
+.home { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); align-content: safe center; justify-items: center; overflow: hidden auto; padding: 0 32px var(--bar-h); }
 /* 鲨鱼背后缓慢流动的柔光。 */
 .home::before {
   content: "";
@@ -198,7 +198,7 @@ section + .sidebar__label { margin-top: 8px; }
 .logo { flex: none; user-select: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .home__title, .home__composer { animation: rise 500ms 60ms ease-out backwards; }
-.home__title { margin: 150px 0 32px; font-size: 30px; font-weight: 650; line-height: 1.35; letter-spacing: -0.01em; text-align: center; text-wrap: balance; text-shadow: 0 0 3px var(--bg-surface), 0 0 10px var(--bg-surface), 0 0 20px var(--bg-surface); }
+.home__title { margin: 0 0 32px; font-size: 30px; font-weight: 650; line-height: 1.35; letter-spacing: -0.01em; text-align: center; text-wrap: balance; text-shadow: 0 0 3px var(--bg-surface), 0 0 10px var(--bg-surface), 0 0 20px var(--bg-surface); }
 .home__composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: var(--column); }
 
 /* 会话右边的“更多”，悬停或键盘聚焦时出现。 */

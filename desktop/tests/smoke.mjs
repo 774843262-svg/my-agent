@@ -32,10 +32,10 @@ const cases = {
   },
 
   async "输入 / 出现技能，键盘和鼠标都能选，回车不会误发"(page) {
-    const list = page.getByRole("listbox", { name: "技能和工作流" });
+    const list = page.getByRole("listbox", { name: "指令和技能" });
     await box(page).fill("/");
     await list.waitFor();
-    assert.equal(await list.getByRole("option").count(), 9);
+    assert.equal(await list.getByRole("option").count(), 15);
     await page.keyboard.type("修复");
     assert.equal(await list.getByRole("option").count(), 1);
     await page.keyboard.press("Enter");
@@ -43,7 +43,7 @@ const cases = {
     assert.equal(await list.count(), 0);
     await box(page).fill("/");
     await page.keyboard.press("ArrowDown");
-    assert.match(await list.locator('[aria-selected="true"]').innerText(), /分析表格/);
+    assert.match(await list.locator('[aria-selected="true"]').innerText(), /目标/);
     await page.keyboard.press("Escape");
     await list.waitFor({ state: "detached" });
     await box(page).fill("");
@@ -406,6 +406,79 @@ const cases = {
     await page.getByText("连上了，可用模型 3 个").waitFor();
   },
 
+  async "“+”菜单：和输入 / 是同一个，选权限、模型、反馈都真的打开"(page) {
+    const list = page.getByRole("listbox", { name: "指令和技能" });
+    const plus = button(page, "添加和指令");
+    await plus.click();
+    assert.deepEqual((await list.getByRole("option").allInnerTexts()).map((text) => text.split(/\s/)[0].replace(/[a-z]+$/, "")), ["文件", "目标", "计划", "反馈", "权限", "模型"]);
+    // 菜单完整地放得下，不用滚动。
+    assert.equal(await list.evaluate((element) => element.scrollHeight <= element.clientHeight && element.getBoundingClientRect().bottom <= innerHeight), true);
+    await plus.click();
+    assert.equal(await list.count(), 0);
+    await plus.click();
+    await page.keyboard.press("Escape");
+    assert.equal(await list.count(), 0);
+    await plus.click();
+    await page.locator(".home__title").click();
+    assert.equal(await list.count(), 0);
+    for (const [name, dialog] of [[/^权限/, "执行操作前是否问我"], [/^模型/, "模型和思考强度"]]) {
+      await plus.click();
+      await list.getByRole("option", { name }).click();
+      await page.getByRole("dialog", { name: dialog }).waitFor();
+      await page.waitForTimeout(200);
+      assert.ok(await page.getByRole("dialog", { name: dialog }).isVisible());
+      await page.keyboard.press("Escape");
+    }
+    await box(page).fill("/feedback");
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog", { name: "反馈" }).waitFor();
+    await button(page, "取消").click();
+    assert.equal(await box(page).inputValue(), "");
+  },
+
+  async "目标：在首页写下就开始，一轮轮推进到完成，能修改和清除"(page) {
+    await button(page, "添加和指令").click();
+    await page.getByRole("option", { name: /^目标/ }).click();
+    assert.equal(await box(page).inputValue(), "/goal ");
+    await page.keyboard.press("Enter");
+    await page.getByText("在 /goal 后面写上要达成的目标").waitFor();
+    await box(page).fill("/goal 让测试全部通过");
+    await page.keyboard.press("Enter");
+    const bar = page.getByRole("region", { name: "目标" });
+    await bar.getByText("推进中 · 第 1/25 轮").waitFor();
+    await page.getByText("目标 · 第 2/25 轮").waitFor();
+    await bar.getByText("已完成 · 第 2/25 轮 · 12 项测试全部通过").waitFor();
+    assert.equal(await page.locator(".msg--user").count(), 0);
+    await button(bar, "清除目标").click();
+    await bar.waitFor({ state: "detached" });
+  },
+
+  async "计划模式：先给计划，要求修改，再批准后退出"(page) {
+    await button(page, "添加和指令").click();
+    await page.getByRole("option", { name: /^计划/ }).click();
+    await button(page, "退出计划模式").waitFor();
+    await send(page, "修好优惠券");
+    const review = page.getByRole("region", { name: "计划写好了，请你过目" });
+    await review.getByRole("heading", { name: "修好优惠券" }).waitFor();
+    await review.getByRole("textbox").fill("再加一个测试");
+    await page.keyboard.press("Enter");
+    await page.getByText("我改一下计划").waitFor();
+    await box(page).fill("好了吗");
+    await page.keyboard.press("Enter");
+    await button(review, "批准并开始").click();
+    await page.getByText("从第 1 步开始").waitFor();
+    assert.equal(await button(page, "退出计划模式").count(), 0);
+    assert.equal(await page.locator(".plantag").count(), 2);
+    await button(page, "添加和指令").click();
+    assert.equal(await page.getByRole("listbox", { name: "指令和技能" }).getByRole("option").count(), 8);
+  },
+
+  async "首页的标题和输入框在窗口正中"(page) {
+    await page.waitForTimeout(800); // 等入场动画放完
+    const off = await page.evaluate(() => { const top = document.querySelector(".home__title").getBoundingClientRect().top, bottom = document.querySelector(".composer__card").getBoundingClientRect().bottom, pane = document.querySelector(".pane").getBoundingClientRect(); return (top + bottom) / 2 - (pane.top + pane.bottom) / 2; });
+    assert.ok(Math.abs(off) < 4, "偏了 " + off);
+  },
+
   async "附件能拖进来、移除，发出后显示成标签"(page) {
     const drop = (type) => page.evaluate((name) => {
       const dataTransfer = new DataTransfer();
@@ -416,7 +489,8 @@ const cases = {
     await page.getByText("松开就添加到这条消息").waitFor();
     await drop("drop");
     await page.locator(".filechip", { hasText: "报表.csv" }).waitFor();
-    await button(page, "添加文件").click();
+    await button(page, "添加和指令").click();
+    await page.getByRole("option", { name: /^文件/ }).click();
     await page.locator(".filechip", { hasText: "报价单.xlsx" }).waitFor();
     await button(page, "移除 报价单.xlsx").click();
     assert.equal(await page.locator(".filechip").count(), 1);

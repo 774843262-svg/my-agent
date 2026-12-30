@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,6 +41,12 @@ const steps = [
   () => call("browser_action", { action: "click", ref: ref('link "去别处') }),
   () => call("browser_read", {}),
   () => ({ content: "网页办完了" }),
+  () => call("edit_file", { path: "a.txt", old_string: "", new_string: "hi" }),
+  () => call("exit_plan_mode", { plan: "# 建一个文件\n1. 写 `a.txt`" }),
+  () => ({ content: "计划批准了" }),
+  () => ({ content: "第一轮做了一半" }),
+  () => call("update_goal", { status: "complete", note: "检查过了" }),
+  () => ({ content: "目标达成" }),
 ];
 const { model, bodies } = await fakeModel(steps);
 const env = { ...process.env, MY_AGENT_PROFILE: profile, MY_AGENT_DATA_DIR: data, MY_AGENT_MODEL: "fake", MY_AGENT_BASE_URL: `http://127.0.0.1:${model.address().port}`, MY_AGENT_API_KEY: "test-key-from-env" };
@@ -113,7 +119,35 @@ try {
   await button(pane, "关闭浏览器").click();
   await pane.waitFor({ state: "detached" });
   assert.equal(await count(), 0);
-  console.log("内置浏览器端到端检查全部通过");
+
+  // 计划模式：真的不让改文件，批准后退出；目标：自己推进到完成；导出：存成 ZIP。
+  await button(page, "添加和指令").click();
+  await page.getByRole("option", { name: /^计划/ }).click();
+  await button(page, "退出计划模式").waitFor();
+  await box.fill("建个文件");
+  await box.press("Enter");
+  await page.getByRole("region", { name: "计划写好了，请你过目" }).getByRole("heading", { name: "建一个文件" }).waitFor();
+  assert.match(seen().at(-1), /Plan mode is on/);
+  assert.equal(existsSync(join(project, "a.txt")), false);
+  await button(page, "批准并开始").click();
+  await page.getByText("计划批准了").waitFor();
+  await button(page, "退出计划模式").waitFor({ state: "detached" });
+  await box.fill("/goal 把事情做完");
+  await box.press("Enter");
+  await page.getByText("目标达成").waitFor();
+  await page.getByText("已完成 · 第 2/25 轮 · 检查过了").waitFor();
+  const zip = join(dir, "out.zip");
+  await electron.evaluate(({ dialog, shell }, path) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: path }); shell.showItemInFolder = (file) => { globalThis.shown = file; }; shell.openExternal = async (url) => { globalThis.external = url; }; }, zip);
+  await box.fill("/export");
+  await box.press("Enter");
+  await electron.evaluate(async () => { for (let i = 0; i < 60 && !globalThis.shown; i++) await new Promise((done) => setTimeout(done, 50)); });
+  assert.ok(existsSync(zip));
+  await box.fill("/feedback 按钮太小\n第二行 & 符号");
+  await box.press("Enter");
+  await electron.evaluate(async () => { for (let i = 0; i < 60 && !globalThis.external; i++) await new Promise((done) => setTimeout(done, 50)); });
+  const link = new URL(await electron.evaluate(() => globalThis.external));
+  assert.deepEqual([link.host, link.searchParams.get("title"), link.searchParams.get("body")], ["github.com", "按钮太小", "按钮太小\n第二行 & 符号"]);
+  console.log("内置浏览器、计划和目标端到端检查全部通过");
 } catch (error) {
   console.log("失败\n" + (error.stack ?? error) + "\n" + bodies.at(-1)?.slice(-1500));
   if (process.env.SHOTS) await electron.windows()[0]?.screenshot({ path: join(process.env.SHOTS, "web-failed.png") }).catch(() => {});

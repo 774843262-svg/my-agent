@@ -4,6 +4,7 @@ import type { AgentBridge, BuddyState, SessionSummary, SkillInfo } from "../brid
 import { useSession } from "../hooks/useSession";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
+import type { CommandId } from "../lib/commands";
 import { withFiles } from "../lib/files";
 import { buildTimeline, isRunning, pendingApproval, pendingQuestion } from "../lib/timeline";
 import { ApprovalPanel } from "./ApprovalPanel";
@@ -38,7 +39,9 @@ interface BuddyPageProps {
   onAttach(folder: string, files?: File[]): Promise<void>;
   onDetach(path?: string): void;
   onChange(): void;
+  onFeedback(text: string): void;
 }
+const COMMANDS_HERE: readonly CommandId[] = ["file", "feedback", "compact", "permission", "model", "export"];
 
 export function BuddyPage(props: BuddyPageProps) {
   const { bridge, lead, name } = props;
@@ -56,7 +59,7 @@ export function BuddyPage(props: BuddyPageProps) {
   );
 }
 
-function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access, skills, draft, onDraft, files, onAttach, onDetach, onChange, session, onRestart }: BuddyPageProps & { session: SessionSummary; onRestart(): void }) {
+function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access, skills, draft, onDraft, files, onAttach, onDetach, onChange, onFeedback, session, onRestart }: BuddyPageProps & { session: SessionSummary; onRestart(): void }) {
   const { t, lang } = useI18n();
   const { id } = session;
   const { events, status } = useSession(bridge, id, lang, onChange);
@@ -197,6 +200,12 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
               {pending && <ApprovalPanel key={pending.callId} action={pending.action} onDecide={(approved, reason, remember) => bridge.resolveApproval(id, pending.callId, approved, reason, remember)} />}
               {question && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
               <Composer
+                commands={COMMANDS_HERE}
+                onCommand={(command, rest) => {
+                  if (command === "compact") run(bridge.compactSession(id));
+                  else if (command === "export") run(bridge.exportSession(id));
+                  else if (command === "feedback") onFeedback(rest);
+                }}
                 ref={composer}
                 placeholder={t("buddyPlaceholder", name)}
                 value={draft}
