@@ -1,0 +1,8 @@
+{
+  "origin": "official",
+  "by": "OpenAI",
+  "license": "Apache-2.0",
+  "url": "https://github.com/openai/skills/tree/49f948faa9258a0c61caceaf225e179651397431/skills/.curated/security-threat-model",
+  "title": "威胁建模",
+  "description": "读代码找出信任边界、攻击路径和对策，写成一份威胁模型。"
+}

@@ -10,7 +10,7 @@ import { editServer, mcpConfig, readServers } from "../../src/mcp/config.ts";
 import { toolCache } from "../../src/mcp/tool-cache.ts";
 import { pluginState } from "../../src/plugins/state.ts";
 import { preapproved, rememberKey } from "../../src/security/approval.ts";
-import { createSkill, importSkill, listSkills, parseSkill } from "../../src/skills/store.ts";
+import { createSkill, importSkill, listSkills, parseSkill, skillFiles } from "../../src/skills/store.ts";
 import { computerTools } from "../../src/tools/computer.ts";
 import { documentTools } from "../../src/tools/documents.ts";
 import { runCode } from "../../src/tools/run-code.ts";
@@ -170,7 +170,15 @@ describe("skills", () => {
     const builtin = listSkills(path("data"));
     expect(builtin.length).toBeGreaterThanOrEqual(13);
     expect(builtin.filter(s => s.workflow).map(s => s.name)).toContain("fix-bug");
-    for (const s of builtin) expect(s.title).not.toBe(s.name);
+    for (const s of builtin) expect(s.source?.title ?? s.title).not.toBe(s.name);
+    // Skills by others keep their licence next to them, and say which commit they came from.
+    const others = builtin.filter(s => s.source);
+    expect(others.map(s => s.source!.origin).sort()).toEqual([...Array(4).fill("official"), ...Array(6).fill("open")].sort());
+    for (const s of others) {
+      expect(s.source!.url).toMatch(/\/tree\/[0-9a-f]{40}\//);
+      expect(readFileSync(s.dir + "/LICENSE.txt", "utf8").length).toBeGreaterThan(500);
+      expect(skillFiles(s)).not.toContain("source.json");
+    }
     createSkill(path("data"), { name: "fix-bug", description: "我的\n做法", body: "# 我的" });
     expect(listSkills(path("data")).find(s => s.name === "fix-bug")).toMatchObject({ builtin: false, title: "我的", description: "我的 做法" });
     expect(() => createSkill(path("data"), { name: "fix-bug", description: "x", body: "x" })).toThrow("同名");

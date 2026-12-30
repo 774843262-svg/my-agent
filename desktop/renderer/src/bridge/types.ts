@@ -51,9 +51,15 @@ export interface MemoryItem { id: string; scope: "user" | "project"; text: strin
 export interface Notebook { reminders: ReminderItem[]; memories: MemoryItem[] }
 
 export type FeatureId = "documents" | "code" | "computer";
-export interface SkillInfo { name: string; title: string; description: string; workflow: boolean; builtin: boolean; on: boolean }
+/** 从哪来：own 自制，official 厂商官方，open 开源社区，mine 用户自己加的。 */
+export type Origin = "own" | "official" | "open" | "mine";
+export interface SkillInfo {
+  name: string; title: string; description: string; workflow: boolean; builtin: boolean; on: boolean; origin: Origin;
+  /** 别人写的才有：作者、许可证和原文地址。 */
+  source?: { by: string; license: string; url: string };
+}
 /** url 是别人托管的服务，command 是在本机沙箱里运行的程序。 */
-export interface ServerInfo { name: string; on: boolean; url?: string; command?: string }
+export interface ServerInfo { name: string; on: boolean; url?: string; command?: string; /** 地址和推荐列表里的一致。 */ known?: boolean }
 export interface Plugins {
   /** ready 为 false 表示还差一步：操作电脑要系统授权，运行代码没有装数据分析库。 */
   features: { id: FeatureId; on: boolean; ready: boolean }[];

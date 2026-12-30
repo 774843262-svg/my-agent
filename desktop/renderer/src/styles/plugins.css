@@ -92,3 +92,10 @@
 /* 首页的输入框在窗口中间，列表只用它下面的高度。 */
 .composer--home .slash__list { max-height: max(112px, calc(50vh - 206px)); }
 [data-theme="dark"] .tile { color: color-mix(in oklab, var(--tile) 72%, #FFFFFF); background: color-mix(in oklab, var(--tile) 24%, var(--bg-surface)); }
+
+/* 来源标签：自制蓝，官方金，开源绿，我的紫。 */
+.plugin__tag--own { --tone: #1F66F0; }
+.plugin__tag--official { --tone: #B7791F; }
+.plugin__tag--open { --tone: #18935A; }
+.plugin__tag--mine { --tone: #7A5CFF; }
+.plugin__tag[class*="--"] { background: color-mix(in oklab, var(--tone) 12%, var(--bg-surface)); color: color-mix(in oklab, var(--tone) 85%, var(--text-primary)); font-weight: 500; }

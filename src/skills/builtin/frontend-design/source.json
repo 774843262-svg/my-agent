@@ -1,0 +1,8 @@
+{
+  "origin": "official",
+  "by": "Anthropic",
+  "license": "Apache-2.0",
+  "url": "https://github.com/anthropics/skills/tree/719bc4d770751e89b8937629f83a2f87bcdef070/skills/frontend-design",
+  "title": "设计界面",
+  "description": "让网页和界面有自己的风格，不像套模板。做新页面或改版时使用。"
+}

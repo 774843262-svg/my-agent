@@ -1,5 +1,5 @@
-import { AppWindow, BarChart3, Bug, CalendarCheck, Code2, FileSpreadsheet, FileText, FlaskConical, FolderTree, Globe, Hammer, Presentation, ScanText, SearchCode, Sparkles, type LucideIcon } from "lucide-react";
-import type { FeatureId, SkillInfo } from "../bridge/types";
+import { AppWindow, BadgeCheck, BarChart3, Bug, Frame, MessagesSquare, Network, NotebookPen, Palette, PenLine, Scissors, ShieldHalf, Stethoscope, CalendarCheck, Code2, FileSpreadsheet, FileText, FlaskConical, FolderTree, Globe, Hammer, Presentation, ScanText, SearchCode, Sparkles, type LucideIcon } from "lucide-react";
+import type { FeatureId, Origin, SkillInfo } from "../bridge/types";
 import type { Lang, MessageKey } from "../i18n/messages";
 
 export const FEATURES: Record<FeatureId, { icon: LucideIcon; tone: string; title: MessageKey; hint: MessageKey; missing?: MessageKey }> = {
@@ -12,6 +12,9 @@ const LOOKS: Record<string, [LucideIcon, string]> = {
   "word-report": [FileText, "blue"], "pdf-report": [FileText, "rose"], "excel-analysis": [FileSpreadsheet, "green"], "make-slides": [Presentation, "amber"],
   "read-papers": [ScanText, "violet"], "code-review": [SearchCode, "cyan"], "write-tests": [FlaskConical, "green"], "web-research": [Globe, "blue"],
   "organize-files": [FolderTree, "amber"], "fix-bug": [Bug, "rose"], "build-feature": [Hammer, "violet"], "weekly-report": [CalendarCheck, "cyan"], "data-to-deck": [BarChart3, "blue"],
+  "frontend-design": [Palette, "rose"], "security-threat-model": [ShieldHalf, "amber"], "obsidian-markdown": [NotebookPen, "violet"], "json-canvas": [Frame, "cyan"],
+  "systematic-debugging": [Stethoscope, "rose"], "verification-before-completion": [BadgeCheck, "green"], "code-simplification": [Scissors, "cyan"], "api-and-interface-design": [Network, "blue"],
+  "grilling": [MessagesSquare, "amber"], "humanizer": [PenLine, "violet"],
 };
 export const lookOf = (skill: SkillInfo): [LucideIcon, string] => (skill.builtin ? LOOKS[skill.name] : undefined) ?? [Sparkles, "violet"];
 
@@ -29,12 +32,26 @@ const ENGLISH: Record<string, [string, string]> = {
   "fix-bug": ["Fix a bug", "Reproduce, locate, write a test, fix, verify."],
   "build-feature": ["Build a feature", "From requirements to tested, finished code."],
   "weekly-report": ["Weekly report", "Turns a week of commits and notes into a report."],
+  "frontend-design": ["Design an interface", "Gives pages a look of their own instead of a template."],
+  "security-threat-model": ["Threat model", "Finds trust boundaries, attack paths and mitigations in a codebase."],
+  "obsidian-markdown": ["Write Obsidian notes", "Wikilinks, callouts, properties and other Obsidian syntax."],
+  "json-canvas": ["Draw on a canvas", "Mind maps, flowcharts and diagrams as .canvas files."],
+  "systematic-debugging": ["Debug systematically", "Finds the root cause before changing anything."],
+  "verification-before-completion": ["Verify before finishing", "Runs the check and shows the evidence before calling it done."],
+  "code-simplification": ["Simplify code", "Easier to read and change, with the same behavior."],
+  "api-and-interface-design": ["Design an API", "Stable interfaces that are hard to misuse."],
+  "grilling": ["Grill a plan", "Asks round after round until every decision is settled."],
+  "humanizer": ["Remove the AI tone", "Rewrites text so that it reads like a person wrote it."],
   "data-to-deck": ["From data to deck", "Raw data to an Excel result and a PowerPoint presentation."],
 };
 export function skillText(skill: SkillInfo, lang: Lang) {
   const [title, description] = (skill.builtin && lang === "en" && ENGLISH[skill.name]) || [skill.title, skill.description];
   return { title, description };
 }
+
+export const ORIGINS: Record<Origin, MessageKey> = { own: "originOwn", official: "originOfficial", open: "originOpen", mine: "pluginsMine" };
+/** 推荐列表里只有它是社区做的，其余都由服务商自己提供。 */
+export const serverOrigin = (name: string): Origin => name === "gitmcp" ? "open" : "official";
 
 export const SERVERS: Record<string, [zh: string, en: string]> = {
   exa: ["搜索网页，读网页正文", "Searches the web and reads pages"],

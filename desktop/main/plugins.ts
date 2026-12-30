@@ -33,8 +33,11 @@ export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch 
       const allowed = await trusted();
       return {
         features: features.map(id => ({ id, on: on(id), ready: id === "computer" ? allowed : id === "code" ? existsSync(join(dir, "python/pandas")) : true })),
-        skills: listSkills(dir).map(({ name, title, description, workflow, builtin }) => ({ name, title, description, workflow, builtin, on: on("skill:" + name) })),
-        servers: Object.entries(servers).map(([name, config]) => ({ name, on: !config.disabled, ...("url" in config ? { url: config.url } : { command: [config.command, ...config.args].join(" ") }) })),
+        skills: listSkills(dir).map(({ name, title, description, workflow, builtin, source }) => ({
+          name, title: source?.title ?? title, description: source?.description ?? description, workflow, builtin, on: on("skill:" + name), origin: source?.origin ?? (builtin ? "own" : "mine"),
+          ...(source && { source: { by: source.by, license: source.license, url: source.url } }),
+        })),
+        servers: Object.entries(servers).map(([name, config]) => ({ name, on: !config.disabled, ...("url" in config ? { url: config.url, known: catalog.some(item => item.name === name && item.url === config.url) } : { command: [config.command, ...config.args].join(" ") }) })),
         catalog: catalog.filter(({ name }) => !servers[name]).map(({ name, url }) => ({ name, url })),
       };
     },

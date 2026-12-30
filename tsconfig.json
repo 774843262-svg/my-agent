@@ -20,5 +20,6 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "tests", "eval", "scripts", "desktop/*.ts", "desktop/main", "desktop/preload", "vitest.config.ts"]
+  "include": ["src", "tests", "eval", "scripts", "desktop/*.ts", "desktop/main", "desktop/preload", "vitest.config.ts"],
+  "exclude": ["src/skills/builtin"]
 }

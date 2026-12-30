@@ -1,10 +1,10 @@
 import { Check, FolderInput, LoaderCircle, PencilLine, Plug, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import type { AgentBridge, Plugins, SkillInfo } from "../bridge/types";
+import type { AgentBridge, Origin, Plugins, SkillInfo } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
-import { FEATURES, lookOf, SERVERS, skillText } from "../lib/plugins";
+import { FEATURES, lookOf, ORIGINS, serverOrigin, SERVERS, skillText } from "../lib/plugins";
 import { Notice } from "./Notice";
 import { SafeText } from "./Text";
 
@@ -15,17 +15,24 @@ function Switch({ label, on, onChange }: { label: string; on: boolean; onChange(
   return <label className="switch"><input type="checkbox" role="switch" aria-label={label} checked={on} onChange={(event) => onChange(event.target.checked)} /><i /></label>;
 }
 
-function Card({ icon, tone, title, tag, text, control, children }: { icon: ReactNode; tone: string; title: string; tag?: string; text: ReactNode; control?: ReactNode; children?: ReactNode }) {
+function Card({ icon, tone, title, tag, text, control, children }: { icon: ReactNode; tone: string; title: string; tag?: ReactNode; text: ReactNode; control?: ReactNode; children?: ReactNode }) {
   return (
     <li className="plugin">
       <span className={`tile tile--${tone}`}>{icon}</span>
-      <div className="plugin__head"><strong><SafeText text={title} /></strong>{tag && <span className="plugin__tag">{tag}</span>}</div>
+      <div className="plugin__head"><strong><SafeText text={title} /></strong>{tag}</div>
       {control}
       <p className="plugin__text">{text}</p>
       {children && <div className="plugin__foot">{children}</div>}
     </li>
   );
 }
+
+/** 从哪来：自制、官方、开源或我的。 */
+function OriginTag({ origin, by, title }: { origin: Origin; by?: string; title?: string }) {
+  const { t } = useI18n();
+  return <span className={`plugin__tag plugin__tag--${origin}`} title={title}>{t(ORIGINS[origin])}{by && ` · ${by}`}</span>;
+}
+const ORDER: Origin[] = ["mine", "own", "official", "open"];
 
 /** 弹出的小表单：新建技能、添加连接。 */
 function FormDialog({ opener, title, fields, onOpen, onSubmit }: {
@@ -121,7 +128,7 @@ export function PluginsPage({ bridge, plugins, onChange, onUse }: PluginsPagePro
     const { title, description } = skillText(skill, lang);
     return (
       <Card
-        key={skill.name} icon={<Icon size={18} aria-hidden />} tone={tone} title={title} tag={skill.builtin ? undefined : t("pluginsMine")} text={<SafeText text={description} />}
+        key={skill.name} icon={<Icon size={18} aria-hidden />} tone={tone} title={title} tag={<OriginTag origin={skill.origin} by={skill.source?.by} title={skill.source && `${skill.source.license}\n${skill.source.url}`} />} text={<SafeText text={description} />}
         control={<Switch label={title} on={skill.on} onChange={(on) => run(bridge.setPlugin("skill", skill.name, on))} />}
       >
         <code>/{skill.name}</code>
@@ -168,7 +175,7 @@ export function PluginsPage({ bridge, plugins, onChange, onUse }: PluginsPagePro
                       </div>
                     )}
                   </div>
-                  <ul className="plugins">{plugins.skills.filter((skill) => skill.workflow === workflow).map(skillCard)}</ul>
+                  <ul className="plugins">{plugins.skills.filter((skill) => skill.workflow === workflow).toSorted((a, b) => ORDER.indexOf(a.origin) - ORDER.indexOf(b.origin)).map(skillCard)}</ul>
                 </section>
               ))}
             </>
@@ -189,9 +196,9 @@ export function PluginsPage({ bridge, plugins, onChange, onUse }: PluginsPagePro
                 </div>
                 {plugins.servers.length === 0 && <p className="records__empty">{t("serversEmpty")}</p>}
                 <ul className="plugins">
-                  {plugins.servers.map(({ name, on, url, command }) => (
+                  {plugins.servers.map(({ name, on, url, command, known }) => (
                     <Card
-                      key={name} icon={<Plug size={18} aria-hidden />} tone={url ? "blue" : "green"} title={name} tag={t(url ? "serverRemote" : "serverLocal")} text={about(name) ?? <SafeText text={url ?? command ?? ""} />}
+                      key={name} icon={<Plug size={18} aria-hidden />} tone={url ? "blue" : "green"} title={name} tag={<>{known && <OriginTag origin={serverOrigin(name)} />}<span className="plugin__tag">{t(url ? "serverRemote" : "serverLocal")}</span></>} text={about(name) ?? <SafeText text={url ?? command ?? ""} />}
                       control={<Switch label={name} on={on} onChange={(next) => run(bridge.setPlugin("server", name, next))} />}
                     >
                       <TestButton bridge={bridge} name={name} />{remove(name, () => bridge.removeServer(name))}
@@ -205,7 +212,7 @@ export function PluginsPage({ bridge, plugins, onChange, onUse }: PluginsPagePro
                   <ul className="plugins">
                     {plugins.catalog.map(({ name, url }) => (
                       <Card
-                        key={name} icon={<Plug size={18} aria-hidden />} tone="grey" title={name} text={about(name) ?? url}
+                        key={name} icon={<Plug size={18} aria-hidden />} tone="grey" title={name} tag={<OriginTag origin={serverOrigin(name)} />} text={about(name) ?? url}
                         control={<button type="button" className="btn btn--sm" aria-label={`${t("pluginsAdd")} ${name}`} onClick={() => run(bridge.addServer(name, url))}><Plus size={13} aria-hidden />{t("pluginsAdd")}</button>}
                       />
                     ))}

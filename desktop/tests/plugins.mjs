@@ -69,7 +69,7 @@ try {
 
   await button(page, "插件").click();
   await page.getByRole("switch").first().waitFor();
-  assert.equal(await page.getByRole("switch").count(), 13);
+  assert.equal(await page.getByRole("switch").count(), 23);
   await shot(page, "plugins-skills");
   await page.getByRole("switch", { name: "写周报" }).click();
   await page.getByRole("radio", { name: "连接（MCP）" }).click();

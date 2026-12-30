@@ -1,0 +1,8 @@
+{
+  "origin": "open",
+  "by": "Addy Osmani",
+  "license": "MIT",
+  "url": "https://github.com/addyosmani/agent-skills/tree/abeb209c43eb9fff62ab078d48c16d8d11d6257c/skills/api-and-interface-design",
+  "title": "设计接口",
+  "description": "设计稳定、不容易用错的 API 和模块边界。"
+}

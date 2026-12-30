@@ -13,7 +13,16 @@ export interface Skill {
   dir: string;
   workflow: boolean;
   builtin: boolean;
+  /** Set for skills that others wrote. Their text is kept as published. */
+  source?: Source;
 }
+
+const source = z.strictObject({
+  origin: z.enum(["official", "open"]), by: z.string(), license: z.string(), url: z.url(),
+  /** What people see in the Chinese interface. The model gets the original description. */
+  title: z.string(), description: z.string(),
+});
+export type Source = z.infer<typeof source>;
 
 export const skillName = z.string().max(64).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 const MAX = 200 * 1024;
@@ -72,7 +81,11 @@ function load(root: string | undefined, builtin: boolean): Skill[] {
   for (const entry of readdirSync(root).sort()) {
     const file = join(root, entry, "SKILL.md");
     try {
-      if (statSync(file).size <= MAX) skills.push(parseSkill(readFileSync(file, "utf8"), join(root, entry), builtin));
+      if (statSync(file).size > MAX) continue;
+      const skill = parseSkill(readFileSync(file, "utf8"), join(root, entry), builtin);
+      const about = join(root, entry, "source.json");
+      // Only the skills that ship with the app may say where they come from.
+      skills.push(builtin && existsSync(about) ? { ...skill, source: source.parse(JSON.parse(readFileSync(about, "utf8"))) } : skill);
     } catch {
       // Not a skill, or a broken one.
     }
@@ -155,6 +168,6 @@ export function skillFile(skill: Skill, file: string) {
 }
 
 export function skillFiles(skill: Skill) {
-  return readdirSync(skill.dir, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && entry.name !== "SKILL.md")
+  return readdirSync(skill.dir, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && !["SKILL.md", "LICENSE.txt", "source.json"].includes(entry.name))
     .map(entry => relative(skill.dir, join(entry.parentPath, entry.name))).filter(path => !path.split(sep).some(part => part.startsWith("."))).slice(0, 50);
 }

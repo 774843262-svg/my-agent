@@ -35,7 +35,7 @@ const cases = {
     const list = page.getByRole("listbox", { name: "技能和工作流" });
     await box(page).fill("/");
     await list.waitFor();
-    assert.equal(await list.getByRole("option").count(), 7);
+    assert.equal(await list.getByRole("option").count(), 9);
     await page.keyboard.type("修复");
     assert.equal(await list.getByRole("option").count(), 1);
     await page.keyboard.press("Enter");
@@ -254,6 +254,8 @@ const cases = {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.reload();
     await box(page).waitFor();
+    // 只看鲨鱼：背后的柔光每次渲染会差一两级颜色。
+    await page.evaluate(() => { document.querySelector(".sea").parentElement.classList.remove("home"); });
     let still = "";
     for (let i = 0; i < 20 && still !== (still = await frame()); i++) await page.waitForTimeout(300);
     await page.waitForTimeout(400);

@@ -75,7 +75,7 @@ The agent can save lasting facts with your approval, either about you (all proje
 
 ## Skills and workflows
 
-A skill is a folder with a `SKILL.md` in the [Agent Skills](https://agentskills.io) format. Thirteen are built in, four of them step-by-step workflows. The model sees only names and descriptions until it loads one. Type `/` in the desktop composer to pick one, or create, edit, import and switch them off on the plugin page. Your own live in `skills` in the data directory. Project folders are never searched for skills.
+A skill is a folder with a `SKILL.md` in the [Agent Skills](https://agentskills.io) format. Thirteen were written for this project, four of them step-by-step workflows. Ten more come from others and are included as published, each with its licence and a link to the exact source in its folder: four official ones from Anthropic, OpenAI and Obsidian, and six from open source authors. The plugin page labels where each skill and connection comes from. The model sees only names and descriptions until it loads one. Type `/` in the desktop composer to pick one, or create, edit, import and switch them off on the plugin page. Your own live in `skills` in the data directory. Project folders are never searched for skills.
 
 ## MCP servers
 

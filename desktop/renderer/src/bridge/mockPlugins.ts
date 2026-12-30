@@ -1,6 +1,6 @@
-import type { AgentBridge, Plugins } from "./types";
+import type { AgentBridge, Origin, Plugins } from "./types";
 
-const skill = (name: string, title: string, description: string, workflow = false) => ({ name, title, description, workflow, builtin: true, on: true });
+const skill = (name: string, title: string, description: string, workflow = false) => ({ name, title, description, workflow, builtin: true, on: true, origin: "own" as Origin });
 
 type Methods = Pick<AgentBridge, "openFile" | "getPlugins" | "setPlugin" | "testServer" | "addServer" | "removeServer" | "readSkill" | "saveSkill" | "importSkill" | "removeSkill" | "allowComputer">;
 
@@ -14,10 +14,12 @@ export function mockPlugins(): Methods {
       skill("make-slides", "做 PPT", "做 PPT 演示文稿，每页一个结论，带图表和讲稿。"),
       skill("read-papers", "读长文档", "读 PDF、论文、合同或长文档，提炼要点并注明出处页码。"),
       skill("code-review", "审查代码", "审查代码或改动，找出真正的问题。"),
+      { ...skill("frontend-design", "设计界面", "让网页和界面有自己的风格，不像套模板。做新页面或改版时使用。"), origin: "official", source: { by: "Anthropic", license: "Apache-2.0", url: "https://github.com/anthropics/skills" } },
+      { ...skill("grilling", "拷问方案", "一轮一轮追问你的计划，直到每个决定都想清楚。"), origin: "open", source: { by: "Matt Pocock", license: "MIT", url: "https://github.com/mattpocock/skills" } },
       skill("fix-bug", "修复 bug", "一步步找到并修好一个 bug。", true),
       skill("weekly-report", "写周报", "根据一周的 git 提交、文件和用户口述，写周报。", true),
     ],
-    servers: [{ name: "files", on: true, command: "node server-filesystem demo-shop" }, { name: "exa", on: true, url: "https://mcp.exa.ai/mcp" }, { name: "context7", on: false, url: "https://mcp.context7.com/mcp" }],
+    servers: [{ name: "files", on: true, command: "node server-filesystem demo-shop" }, { name: "exa", on: true, url: "https://mcp.exa.ai/mcp", known: true }, { name: "context7", on: false, url: "https://mcp.context7.com/mcp", known: true }],
     catalog: [{ name: "huggingface", url: "https://huggingface.co/mcp" }, { name: "awsdocs", url: "https://knowledge-mcp.global.api.aws" }],
   };
   const bodies = new Map<string, string>();
@@ -47,7 +49,7 @@ export function mockPlugins(): Methods {
       bodies.set(name, body);
       const old = replace && plugins.skills.find((s) => s.name === name);
       if (old) { Object.assign(old, { description, title: /^#\s+(.+)$/m.exec(body)?.[1] ?? name }); return; }
-      plugins.skills.push({ name, description, title: /^#\s+(.+)$/m.exec(body)?.[1] ?? name, workflow: false, builtin: false, on: true });
+      plugins.skills.push({ name, description, title: /^#\s+(.+)$/m.exec(body)?.[1] ?? name, workflow: false, builtin: false, on: true, origin: "mine" });
     },
     async importSkill() { return false; },
     async removeSkill(name) { plugins.skills = plugins.skills.filter((s) => s.name !== name); },
