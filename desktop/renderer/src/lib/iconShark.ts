@@ -1,0 +1,144 @@
+/** 小鲨鱼，画在 512×512 的格子里，头朝右。身体、尾巴和背鳍融成一整块，胸鳍单独盖在上面。 */
+const BODY = [
+  "M494 250C462 184 388 132 300 130C214 130 154 176 104 238C154 320 222 380 312 380C392 380 452 334 494 250Z",
+  "M140 214C112 190 92 152 50 118C36 107 20 116 25 134C36 172 50 206 48 240C46 276 30 306 18 344C13 361 28 372 43 361C86 330 112 298 144 270Z",
+  "M352 146C314 122 280 84 232 52C218 43 203 52 207 69C216 108 216 140 200 176Z",
+];
+const FIN = "M322 304C306 350 270 396 220 424C206 432 193 421 199 406C214 370 222 338 224 300C254 282 300 284 322 304Z";
+const BELLY = "M500 262C444 292 396 302 340 300C262 298 190 284 118 252C160 330 222 392 312 392C404 392 480 340 500 262Z";
+const GILLS = ["M306 214C296 234 296 256 306 276", "M284 220C275 237 275 254 284 271", "M263 226C256 239 256 252 263 265"];
+const SMILE = "M450 296C434 314 412 322 390 318";
+const EYE = { x: 390, y: 220, r: 18 };
+const TILT = -0.1;
+const CENTER = { x: 256, y: 242 };
+
+type Ctx = CanvasRenderingContext2D;
+const layer = (size: number, options?: CanvasRenderingContext2DSettings) => Object.assign(document.createElement("canvas"), { width: size, height: size }).getContext("2d", options)!;
+
+/** 在 512 的格子里画，整条鱼微微抬头。 */
+function posed(ctx: Ctx, size: number, draw: () => void) {
+  ctx.save();
+  ctx.scale(size / 512, size / 512);
+  ctx.translate(256, 256);
+  ctx.rotate(TILT);
+  ctx.translate(-CENTER.x, -CENTER.y);
+  draw();
+  ctx.restore();
+}
+
+/** 糊开再收紧边缘：尖角变圆，接缝变成平滑的弧。 */
+function melt(size: number, shapes: readonly string[], soften: number): Ctx {
+  const sharp = layer(size);
+  posed(sharp, size, () => { for (const shape of shapes) sharp.fill(new Path2D(shape)); });
+  const soft = layer(size, { willReadFrequently: true });
+  soft.filter = `blur(${(soften * size) / 512}px)`;
+  soft.drawImage(sharp.canvas, 0, 0);
+  const pixels = soft.getImageData(0, 0, size, size);
+  const edge = Math.max(4, size / 24);
+  for (let i = 3; i < pixels.data.length; i += 4) {
+    pixels.data[i] = 255 * Math.min(1, Math.max(0, (pixels.data[i]! / 255 - 0.46) * edge + 0.5));
+  }
+  soft.putImageData(pixels, 0, 0);
+  return soft;
+}
+
+/** 单色剪影，眼睛镂空。菜单栏图标用。 */
+export function silhouette(size: number): HTMLCanvasElement {
+  const shape = melt(size, [...BODY, FIN], 8);
+  shape.filter = "none";
+  shape.globalCompositeOperation = "destination-out";
+  posed(shape, size, () => { shape.beginPath(); shape.arc(EYE.x, EYE.y, EYE.r * 1.35, 0, 7); shape.fill(); });
+  return shape.canvas;
+}
+
+/** 流动的色团：位置、半径、颜色，和各自绕圈的快慢。 */
+const BLOBS = [
+  { x: 0.66, y: 0.26, r: 0.5, color: "0 112 255", wx: 0.12, wy: 0.08, pace: 0.7, phase: 0 },
+  { x: 0.16, y: 0.36, r: 0.4, color: "116 84 255", wx: 0.08, wy: 0.14, pace: 0.55, phase: 2 },
+  { x: 0.4, y: 0.7, r: 0.38, color: "0 214 255", wx: 0.18, wy: 0.08, pace: 0.8, phase: 4 },
+  { x: 0.86, y: 0.56, r: 0.3, color: "60 214 255", wx: 0.1, wy: 0.1, pace: 0.62, phase: 1 },
+  { x: 0.46, y: 0.34, r: 0.2, color: "120 226 255", wx: 0.26, wy: 0.1, pace: 0.9, phase: 5 },
+] as const;
+
+/** 铺满画布的流光渐变。 */
+export function flow(ctx: Ctx, size: number, time: number): void {
+  ctx.fillStyle = "#2A6CFF";
+  ctx.fillRect(0, 0, size, size);
+  for (const { x, y, r, color, wx, wy, pace, phase } of BLOBS) {
+    const cx = (x + wx * Math.sin(time * pace + phase)) * size;
+    const cy = (y + wy * Math.cos(time * pace * 1.3 + phase)) * size;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * size);
+    glow.addColorStop(0, `rgb(${color} / 0.95)`);
+    glow.addColorStop(0.45, `rgb(${color} / 0.5)`);
+    glow.addColorStop(1, `rgb(${color} / 0)`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+  }
+}
+
+/** 准备好各层，返回上色函数：渐变、肚皮、受光、胸鳍、五官。detail 关掉时不画细线，给很小的图标用。 */
+export function painter(size: number, detail = true) {
+  const body = melt(size, BODY, 8).canvas;
+  const fin = melt(size, [FIN], 6).canvas;
+  const belly = layer(size);
+  belly.filter = `blur(${(5 * size) / 512}px)`;
+  posed(belly, size, () => { belly.fillStyle = "#FFFFFF"; belly.fill(new Path2D(BELLY)); });
+  // 背上的一道柔光，让身体有体积。
+  const light = layer(size);
+  light.filter = `blur(${(13 * size) / 512}px)`;
+  posed(light, size, () => {
+    light.lineCap = "round"; light.lineWidth = 24; light.strokeStyle = "#FFFFFF";
+    light.stroke(new Path2D("M226 176C286 148 366 152 416 190"));
+  });
+  const small = layer(64);
+  const coat = layer(size);
+  const limb = layer(size);
+  const face = layer(size);
+  posed(face, size, () => {
+    face.lineCap = "round";
+    if (detail) {
+      face.strokeStyle = "rgb(255 255 255 / 0.72)"; face.lineWidth = 7;
+      for (const gill of GILLS) face.stroke(new Path2D(gill));
+      face.strokeStyle = "rgb(8 40 120 / 0.62)"; face.lineWidth = 7;
+      face.stroke(new Path2D(SMILE));
+    }
+    const r = detail ? EYE.r : EYE.r * 1.5;
+    face.fillStyle = "#0A1F55"; face.beginPath(); face.arc(EYE.x, EYE.y, r, 0, 7); face.fill();
+    face.fillStyle = "#FFFFFF"; face.beginPath(); face.arc(EYE.x + r * 0.34, EYE.y - r * 0.36, r * 0.36, 0, 7); face.fill();
+  });
+
+  /** blink 是眼睛闭上的程度，0 到 1。 */
+  return function paint(time: number, blink = 0): HTMLCanvasElement {
+    flow(small, 64, time);
+    coat.globalCompositeOperation = "source-over";
+    coat.globalAlpha = 1;
+    coat.imageSmoothingQuality = "high";
+    coat.drawImage(small.canvas, 0, 0, size, size);
+    coat.globalAlpha = 0.6;
+    coat.drawImage(belly.canvas, 0, 0);
+    coat.globalAlpha = 0.34;
+    coat.drawImage(light.canvas, 0, 0);
+    coat.globalAlpha = 1;
+    coat.globalCompositeOperation = "destination-in";
+    coat.drawImage(body, 0, 0);
+
+    limb.globalCompositeOperation = "source-over";
+    limb.drawImage(small.canvas, 0, 0, size, size);
+    limb.fillStyle = "rgb(20 60 235 / 0.42)";
+    limb.fillRect(0, 0, size, size);
+    limb.globalCompositeOperation = "destination-in";
+    limb.drawImage(fin, 0, 0);
+
+    coat.globalCompositeOperation = "source-over";
+    coat.drawImage(limb.canvas, 0, 0);
+    if (blink < 0.5) coat.drawImage(face.canvas, 0, 0);
+    else posed(coat, size, () => {
+      coat.lineCap = "round"; coat.lineWidth = 8; coat.strokeStyle = "#0A1F55";
+      coat.stroke(new Path2D("M372 222C382 232 398 232 408 222"));
+      coat.lineWidth = 7; coat.strokeStyle = "rgb(8 40 120 / 0.62)"; coat.stroke(new Path2D(SMILE));
+      coat.strokeStyle = "rgb(255 255 255 / 0.72)";
+      for (const gill of GILLS) coat.stroke(new Path2D(gill));
+    });
+    return coat.canvas;
+  };
+}
