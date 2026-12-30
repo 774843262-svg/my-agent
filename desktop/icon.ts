@@ -11,6 +11,7 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const source = stripTypeScriptTypes(readFileSync(here("renderer/src/lib/shark.ts"), "utf8")).replaceAll("export ", "");
 const page = `
 const mask = silhouette(1024);
+const fine = painter(1024), plain = painter(1024, false);
 const paint = size => Object.assign(document.createElement("canvas"), { width: size, height: size }).getContext("2d");
 window.icon = (size) => {
   const ctx = paint(size);
@@ -18,14 +19,13 @@ window.icon = (size) => {
   ctx.save();
   // Apple's grid: an 824 tile with a soft shadow.
   ctx.shadowColor = "rgb(0 20 60 / 0.28)"; ctx.shadowBlur = size / 50; ctx.shadowOffsetY = size / 90;
-  ctx.beginPath(); ctx.roundRect(100, 100, 824, 824, 186); ctx.fillStyle = "#FFFFFF"; ctx.fill();
+  ctx.beginPath(); ctx.roundRect(100, 100, 824, 824, 186); 
+  const tile = ctx.createLinearGradient(0, 100, 0, 924); tile.addColorStop(0, "#FFFFFF"); tile.addColorStop(1, "#E9F3FF");
+  ctx.fillStyle = tile; ctx.fill();
   ctx.restore();
-  const shark = paint(1024);
-  flow(shark, 1024, 1.1);
-  shark.globalCompositeOperation = "destination-in"; shark.drawImage(mask, 0, 0);
   ctx.imageSmoothingQuality = "high";
-  const width = size < 40 ? 880 : 790;
-  ctx.drawImage(shark.canvas, 512 - width / 2, 512 - width / 2, width, width);
+  const width = size < 40 ? 820 : 740;
+  ctx.drawImage((size < 70 ? plain : fine)(1.1), 512 - width / 2, 512 - width / 2, width, width);
   return ctx.canvas.toDataURL("image/png");
 };
 window.tray = (size) => {

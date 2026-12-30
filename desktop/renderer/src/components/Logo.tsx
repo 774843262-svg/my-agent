@@ -7,7 +7,7 @@ export function Logo({ size }: { size: number }) {
   return <img className="logo" src={icon} width={size} height={size} alt="" draggable={false} />;
 }
 
-const SIZE = 184;
+const SIZE = 212;
 
 /** 首页的流光鲨鱼。鼠标靠近时光点会让开。 */
 export function Shark() {
