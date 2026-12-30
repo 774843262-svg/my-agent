@@ -29,7 +29,7 @@ async function tour(open, theme, options = {}, english = false) {
   await page.getByRole("textbox").fill("");
   const allow = page.getByRole("button", { name: /允许这一次|Allow once/ });
 
-  if (!english) await shot("empty");
+  await shot("empty");
   await page.locator(".menubtn--folder").click();
   await shot("folder");
   await page.keyboard.press("Escape");

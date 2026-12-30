@@ -2,6 +2,18 @@
 
 A security-first coding and personal assistant agent for macOS, written in TypeScript. It has a desktop app and a terminal interface, works with OpenAI-compatible models, asks before every change, and masks private data before the model sees it.
 
+![Home screen](docs/images/home.png)
+
+Every change waits for your approval. The phone number in the request is masked before the model sees it.
+
+![Approving a file edit](docs/images/approval.png)
+
+| Privacy log | Skills and workflows |
+|---|---|
+| ![Privacy log](docs/images/privacy.png) | ![Plugin page](docs/images/plugins.png) |
+
+The screenshots use sample data.
+
 ## Quick start
 
 Install Node.js 24 and pnpm. ripgrep comes with the dependencies. Set `MY_AGENT_API_KEY` in your environment. The default provider is DeepSeek. Override it with `MY_AGENT_BASE_URL` and `MY_AGENT_MODEL`. Sessions use `~/.my-agent/sessions` unless you set `MY_AGENT_DATA_DIR` to another data directory.
