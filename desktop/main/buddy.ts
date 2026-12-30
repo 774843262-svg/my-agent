@@ -29,8 +29,9 @@ export function createBuddy({ host, dataDir, hasKey, changed, fail, clock = Date
     openBuddy: () => host.buddy.open(),
     async saveBuddyTask({ id, text, at, repeat, title }) {
       if (at <= clock()) throw new Error("这个时间已经过了，换一个晚一点的。");
+      // A number or a word is never cut in half.
       const short = [...text.replace(/\s+/g, " ").trim()];
-      const task = { title: title || (short.length > 16 ? short.slice(0, 16).join("") + "…" : short.join("")), text, at, repeat };
+      const task = { title: title || (short.length > 16 ? short.slice(0, 16).join("").replace(/(?<=.)[\w@.+-]+$/, "").trim() + "…" : short.join("")), text, at, repeat };
       if (id === undefined) store().add(task);
       else if (!store().edit(id, task)) throw new Error("找不到这个任务");
       changed();

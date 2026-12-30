@@ -168,6 +168,26 @@ try {
   await page.evaluate(() => { setTimeout(() => { location.href = "https://example.com"; }); });
   await new Promise((done) => setTimeout(done, 500));
   assert.equal(await electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getURL()), "app://my-agent/");
+
+  step = "第一次用：没有密钥，插件配置是坏的";
+  await electron.close();
+  env.MY_AGENT_API_KEY = "";
+  env.SHELL = "/usr/bin/false";
+  env.MY_AGENT_PROFILE = mkdtempSync(join(dir, "fresh-"));
+  env.MY_AGENT_DATA_DIR = mkdtempSync(join(dir, "fresh-data-"));
+  writeFileSync(join(env.MY_AGENT_DATA_DIR, "mcp.json"), "{坏");
+  electron = await start();
+  page = await electron.firstWindow();
+  page.setDefaultTimeout(15000);
+  await page.getByText("还没有填写 API 密钥").first().waitFor();
+  await button(page, "去填写").click();
+  await page.locator(".settings").waitFor();
+  await page.keyboard.press("Escape");
+  await button(page, "插件").click();
+  await page.getByText("插件清单没有读出来").waitFor();
+  writeFileSync(join(env.MY_AGENT_DATA_DIR, "mcp.json"), JSON.stringify({ mcpServers: {} }));
+  await button(page, "重试").click();
+  await page.getByRole("switch").first().waitFor();
   console.log("桌面应用端到端检查全部通过");
 } catch (error) {
   console.log("失败，停在：" + step + "\n" + (error.stack ?? error));

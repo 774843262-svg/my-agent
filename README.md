@@ -16,7 +16,7 @@ The screenshots use sample data.
 
 ## Quick start
 
-Install Node.js 24 and pnpm. ripgrep comes with the dependencies. Set `MY_AGENT_API_KEY` in your environment. The default provider is DeepSeek. Override it with `MY_AGENT_BASE_URL` and `MY_AGENT_MODEL`. Sessions use `~/.my-agent/sessions` unless you set `MY_AGENT_DATA_DIR` to another data directory.
+You need a Mac with Node.js 24 and pnpm. ripgrep comes with the dependencies. The desktop app also needs Apple's command line tools (`xcode-select --install`), and its first build downloads Electron and the helper for other apps. Set `MY_AGENT_API_KEY` in your environment. The default provider is DeepSeek. Override it with `MY_AGENT_BASE_URL` and `MY_AGENT_MODEL`. Sessions use `~/.my-agent/sessions` unless you set `MY_AGENT_DATA_DIR` to another data directory.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -36,15 +36,15 @@ pnpm desktop:pack   # build desktop/dist/my-agent-darwin-*/my-agent.app
 The desktop app and the terminal share the same kernel and data directory. `src/session/open-agent.ts` wires both. The Electron main process runs the agent. The window only draws events and sends back decisions through a small checked interface.
 
 - The page has no Node access, no network access and cannot navigate or open windows. Every call from it is validated in the main process. File names in replies open on click. Web pages and SVG files ask first, because scripts inside them run in the browser. It can only open folders picked in the system dialog or used before.
-- Real values reach the page only inside a pending approval and are dropped after the decision.
+- In conversations, real values reach the page only inside a pending approval and are dropped after the decision. Reminders, memories and scheduled tasks are your own notes and show their real text.
 - An API key saved in settings is encrypted by the macOS keychain and cannot be read back by the page. Otherwise the app reads `MY_AGENT_*` and `PATH` from your login shell. Changing the service address needs confirmation in a system dialog.
-- The composer sets how much runs without asking. *Ask every time* is the default. *Auto in project* runs file edits and offline commands. *Full auto* runs everything except calls that pass restored private values to an external tool, needs confirmation in a system dialog and ends when the app quits. The kernel checks the mode before every call. Path checks, the sandbox, masking and the audit log apply in all three. Network commands in full auto can send project files as they are, without masking.
+- The composer sets how much runs without asking. *Ask every time* is the default. *Auto in project* runs file edits and offline commands. *Full auto* runs everything, web pages included, except operating other apps and calls that pass restored private values to an external tool or a web page. It needs confirmation in a system dialog and ends when the app quits. The kernel checks the mode before every call. Path checks, the sandbox, masking and the audit log apply in all three. Network commands in full auto can send project files as they are, without masking.
 - Sessions can be renamed, pinned and moved to the Trash from the sidebar. Finished steps fold into one line that opens again on click.
 - The ring next to the model shows how full the context is. Click it to see what fills it, set the limit or compress now. The total comes from the service, and the split is estimated.
 - The little shark is someone to talk to, in one long chat of its own, under whatever name you give it. It gives its own view instead of repeating yours, and says it is an AI when asked. It can also do things later: ask for something every morning, or add it in the panel on the right. Due tasks run in that chat under the same permissions, so anything that needs approval waits for you. It may speak first, at most once a day and never at night, and you can turn that off.
 
   ![Chat with the little shark](docs/images/buddy.png)
-- The browser beside the chat is for you and the agent together. It asks once per site before the agent opens, reads or acts on a page, masks private details before they reach the model, and never types passwords or downloads files. Its sign-ins are kept apart from the app.
+- The browser beside the chat is for you and the agent together. Except in full auto, it asks before the agent opens, reads or acts on a page, and you can allow a site for the rest of the run. If the page moves to another site while you decide, nothing happens. It masks private details before they reach the model, and never types passwords or downloads files. Its sign-ins are kept apart from the app.
 - Operating other apps uses the macOS helper from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (MIT), downloaded at build time against a fixed checksum. It works from the window's text rather than screenshots, because a screenshot cannot be masked. Terminals, code editors, password managers and system settings stay off limits.
 - Closing the window keeps the agent and reminders running in the menu bar. Quit from there or with Cmd+Q.
 - The packaged app is signed for the local Mac only. Set `electron_config_cache` to choose where the Electron download is kept. The output folder must be on a disk that supports symbolic links, so not exFAT.
@@ -75,8 +75,8 @@ The agent can save lasting facts with your approval, either about you (all proje
 
 - **Documents.** The agent creates Word, PDF, Excel and PowerPoint files and reads them back, along with PDFs you already have. New files need approval and can be undone. Excel formulas are worked out when the file is written, so previews show results and the agent can check them. PDF output needs the desktop app.
 - **Attachments.** Drop files into the desktop window or pick them with the plus button. Files outside the project are copied to `附件` inside it. Names such as `.env` are refused.
-- **Code.** `run_code` runs Python, JavaScript or shell in the same offline sandbox as other commands. `scripts/python-libs.sh DATA_DIR` installs pandas and matplotlib for it.
-- **Other apps.** The agent can read a window and click or type in it through macOS Accessibility, which you turn on in System Settings. Every click and keystroke needs approval in all modes. Terminals, editors, password managers, System Settings and this app are off limits. Apps that draw their own interface, such as games, cannot be read.
+- **Code.** `run_code` runs Python or JavaScript in the same offline sandbox as other commands, without the quoting problems of a shell command. `scripts/python-libs.sh DATA_DIR` installs pandas and matplotlib for it.
+- **Other apps.** The agent can read a window and click or type in it through macOS Accessibility, which you turn on in System Settings. You can allow reading an app for the rest of the run. Every click and keystroke needs its own approval in all modes. Terminals, editors, password managers, System Settings and this app are off limits. Apps that draw their own interface, such as games, cannot be read.
 - **Plans.** Longer tasks show a checklist that updates as the agent works.
 
 ## Skills and workflows
@@ -123,3 +123,9 @@ Audit records in `audit/<sessionId>.jsonl` contain timestamps, processing points
 ## Tests
 
 Run `pnpm typecheck` and `./node_modules/.bin/vitest run`. The adapter tests need permission to listen on localhost. For the desktop app, `pnpm desktop:ui` checks the interface with sample data in Chrome and `pnpm desktop:e2e` drives the real app against a local stand-in for the model. The demo has one intentional failure, excluded from Vitest. Run it with `cd tests/fixtures/demo-repo && node --test`.
+
+[Every push](.github/workflows/test.yml) runs the type checks, the unit tests and the interface tests on macOS.
+
+## License
+
+[MIT](LICENSE). The skills under `src/skills/builtin` that come from others keep their own licences, each next to the skill. The helper for other apps is part of DeepSeek Harness (MIT). [CHANGELOG.md](CHANGELOG.md) lists what changed in each upload.

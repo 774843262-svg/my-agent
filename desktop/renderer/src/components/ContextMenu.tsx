@@ -16,15 +16,16 @@ interface ContextMenuProps {
   version: number;
   onSettings(settings: Settings): void;
   onCompact(): Promise<void>;
+  onProblem(error: unknown): void;
 }
 
 /** 输入框里的用量圆环。点开看上下文被什么占着，调上限，或者现在就压缩。 */
-export function ContextMenu({ bridge, sessionId, settings, running, version, onSettings, onCompact }: ContextMenuProps) {
+export function ContextMenu({ bridge, sessionId, settings, running, version, onSettings, onCompact, onProblem }: ContextMenuProps) {
   const { t, lang } = useI18n();
   const [usage, setUsage] = useState<ContextUsage>();
   const [busy, setBusy] = useState(false);
   const open = useRef(false);
-  const load = useCallback((detail: boolean) => { bridge.getContext(sessionId, detail).then(setUsage, () => {}); }, [bridge, sessionId]);
+  const load = useCallback((detail: boolean) => { bridge.getContext(sessionId, detail).then(setUsage, (error: unknown) => { if (detail) onProblem(error); }); }, [bridge, sessionId, onProblem]);
   useEffect(() => load(open.current), [load, version, settings.contextTokens, settings.model]);
 
   const { max = settings.contextTokens, used = 0, compactAt = max, parts } = usage ?? {};
@@ -62,7 +63,7 @@ export function ContextMenu({ bridge, sessionId, settings, running, version, onS
           <div className="segmented">
             {CONTEXT_LIMITS.map((limit) => (
               <label key={limit} className="segmented__option">
-                <input type="radio" name="context-limit" checked={settings.contextTokens === limit} onChange={() => { bridge.saveSettings({ contextTokens: limit }).then(onSettings, () => {}); }} />
+                <input type="radio" name="context-limit" checked={settings.contextTokens === limit} onChange={() => { bridge.saveSettings({ contextTokens: limit }).then(onSettings, onProblem); }} />
                 <span>{tokens(limit)}</span>
               </label>
             ))}

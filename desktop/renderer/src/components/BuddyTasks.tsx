@@ -1,4 +1,4 @@
-import { CalendarClock, Check, LoaderCircle, Pause, Pencil, Play, Plus, Trash2, TriangleAlert, Zap } from "lucide-react";
+import { CalendarClock, Check, LoaderCircle, Pause, Pencil, Play, Plus, Trash2, TriangleAlert, X, Zap } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { AgentBridge, BuddyState, BuddyTask, Repeat } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
@@ -20,9 +20,9 @@ function nextMorning() {
   return date.setHours(8, 0, 0, 0);
 }
 
-interface BuddyTasksProps { bridge: AgentBridge; buddy: BuddyState; running: boolean; onChange(): void }
+interface BuddyTasksProps { bridge: AgentBridge; buddy: BuddyState; running: boolean; onChange(): void; onClose(): void }
 
-export function BuddyTasks({ bridge, buddy, running, onChange }: BuddyTasksProps) {
+export function BuddyTasks({ bridge, buddy, running, onChange, onClose }: BuddyTasksProps) {
   const { t, lang } = useI18n();
   const [editing, setEditing] = useState<BuddyTask | "new">();
   const [failed, setFailed] = useState<string>();
@@ -31,7 +31,7 @@ export function BuddyTasks({ bridge, buddy, running, onChange }: BuddyTasksProps
 
   return (
     <aside className="tasks" aria-label={t("buddyTasks")}>
-      <div className="tasks__head"><h2>{t("buddyTasks")}</h2><button type="button" className="iconbtn" aria-label={t("taskNew")} title={t("taskNew")} onClick={() => setEditing("new")}><Plus size={16} aria-hidden /></button></div>
+      <div className="tasks__head"><h2>{t("buddyTasks")}</h2><button type="button" className="iconbtn" aria-label={t("taskNew")} title={t("taskNew")} onClick={() => setEditing("new")}><Plus size={16} aria-hidden /></button><button type="button" className="iconbtn" aria-label={t("tasksHide")} title={t("tasksHide")} onClick={onClose}><X size={16} aria-hidden /></button></div>
       {editing && <TaskForm key={editing === "new" ? "new" : editing.id} bridge={bridge} task={editing === "new" ? undefined : editing} onDone={() => { setEditing(undefined); onChange(); }} />}
       {failed !== undefined && <p className="field__error" role="alert">{failed}</p>}
       {buddy.tasks.length === 0 && !editing && (

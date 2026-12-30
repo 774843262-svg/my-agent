@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,20 +12,24 @@ const TEAM = "NAN929V4UM";
 
 /** Downloads the pinned package once and copies the helper and its licenses into `out`. */
 export async function installCua(out: string) {
-  const cache = fileURLToPath(new URL("build/cua/" + VERSION, import.meta.url));
-  if (!existsSync(cache)) {
+  const folder = fileURLToPath(new URL("build/cua/", import.meta.url));
+  const archive = join(folder, VERSION + ".tgz");
+  mkdirSync(folder, { recursive: true });
+  if (!existsSync(archive)) {
     const reply = await fetch(`https://registry.npmjs.org/@deepseek-ai/dsh-cua-macos/-/dsh-cua-macos-${VERSION}.tgz`);
     if (!reply.ok) throw new Error("Could not download the computer use helper: " + reply.status);
-    const bytes = Buffer.from(await reply.arrayBuffer());
-    if (createHash("sha512").update(bytes).digest("base64") !== INTEGRITY) throw new Error("The computer use helper does not match its checksum");
-    const work = cache + ".part";
-    rmSync(work, { recursive: true, force: true });
-    mkdirSync(work, { recursive: true });
-    writeFileSync(work + "/package.tgz", bytes);
-    execFileSync("/usr/bin/tar", ["-xzf", work + "/package.tgz", "-C", work]);
-    renameSync(work, cache);
+    writeFileSync(archive, Buffer.from(await reply.arrayBuffer()));
   }
-  const native = join(cache, "package/native");
+  // Checked on every build, not only after downloading.
+  if (createHash("sha512").update(readFileSync(archive)).digest("base64") !== INTEGRITY) {
+    rmSync(archive);
+    throw new Error("The computer use helper does not match its checksum. Try again to download it anew.");
+  }
+  const work = join(folder, "unpacked");
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work);
+  execFileSync("/usr/bin/tar", ["-xzf", archive, "-C", work]);
+  const native = join(work, "package/native");
   const versions = join(native, "bin/darwin-" + process.arch);
   const bundle = readdirSync(versions).map(name => join(versions, name, "DSH Computer Use.app")).find(path => existsSync(path));
   if (!bundle) throw new Error("No computer use helper for this Mac");

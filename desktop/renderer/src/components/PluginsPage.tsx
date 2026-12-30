@@ -66,7 +66,7 @@ function FormDialog({ opener, title, fields, onOpen, onSubmit }: {
               {hint && <span className="field__hint">{hint}</span>}
             </label>
           ))}
-          {error !== undefined && <p className="field__error">{error}</p>}
+          {error !== undefined && <p className="field__error" role="alert">{error}</p>}
           <div className="form__actions">
             <button type="submit" className="btn btn--primary">{t("pluginsSave")}</button>
             <button type="button" className="btn btn--ghost" onClick={() => dialog.current?.close()}>{t("pluginsCancel")}</button>
@@ -108,14 +108,14 @@ function TestButton({ bridge, name }: { bridge: AgentBridge; name: string }) {
         {state.busy ? <LoaderCircle size={13} className="spin" aria-hidden /> : <Plug size={13} aria-hidden />}{t(state.busy ? "pluginsTesting" : "pluginsTest")}
       </button>
       {state.tools && <span className="plugin__ok" title={state.tools.join("\n")}><Check size={13} aria-hidden />{t("pluginsTestOk", state.tools.length)}</span>}
-      {state.error !== undefined && <span className="field__error">{state.error}</span>}
+      {state.error !== undefined && <span className="field__error" role="alert">{state.error}</span>}
     </>
   );
 }
 
-interface PluginsPageProps { bridge: AgentBridge; plugins: Plugins | undefined; onChange(): Promise<void>; onUse(skill: SkillInfo): void }
+interface PluginsPageProps { bridge: AgentBridge; plugins: Plugins | undefined; /** 整页都没读出来的原因。 */ failed: string | undefined; onChange(): Promise<void>; onUse(skill: SkillInfo): void }
 
-export function PluginsPage({ bridge, plugins, onChange, onUse }: PluginsPageProps) {
+export function PluginsPage({ bridge, plugins, failed, onChange, onUse }: PluginsPageProps) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("skills");
   const [error, setError] = useState<string>();
@@ -154,6 +154,8 @@ export function PluginsPage({ bridge, plugins, onChange, onUse }: PluginsPagePro
             ))}
           </div>
           {error !== undefined && <Notice bad title={t("pluginsFailed")} detail={error} />}
+          {!plugins && failed !== undefined && <Notice bad title={t("pluginsLoadFailed")} detail={failed}><button type="button" className="btn btn--sm" onClick={() => { onChange().catch(() => {}); }}>{t("noticeRetry")}</button></Notice>}
+          {!plugins && failed === undefined && <div className="loading" role="status"><span className="loading__text">{t("pluginsLoading")}</span>{["62%", "88%", "74%"].map((width) => <div key={width} className="loading__line" style={{ width }} />)}</div>}
           {plugins && tab === "skills" && (
             <>
               {[true, false].map((workflow) => (

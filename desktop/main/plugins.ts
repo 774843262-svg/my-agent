@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { catalog } from "../../src/mcp/catalog.ts";
-import { editServer, readServers } from "../../src/mcp/config.ts";
+import { checkFolders, editServer, readServers } from "../../src/mcp/config.ts";
 import { connectServers } from "../../src/mcp/connect.ts";
 import { toolCache } from "../../src/mcp/tool-cache.ts";
 import { features, pluginState } from "../../src/plugins/state.ts";
@@ -56,7 +56,7 @@ export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch 
       const root = mkdtempSync(join(realpathSync.native(tmpdir()), "my-agent-test-"));
       const cache = toolCache(dataDir());
       try {
-        const [server] = await connectServers({ [name]: config }, root, value => value, { cache: { get: () => undefined, set: cache.set }, ...(fetch && { fetch }) });
+        const [server] = await connectServers(checkFolders({ [name]: config }), root, value => value, { cache: { get: () => undefined, set: cache.set }, ...(fetch && { fetch }) });
         await server!.close();
         if (server!.error) throw Error(server!.error.slice(0, 500));
         return server!.tools.map(tool => tool.name.replace(/^mcp__.+?__/, ""));

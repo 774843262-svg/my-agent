@@ -8,7 +8,7 @@ import type { Tool } from "./types.ts";
 
 // Apps that are never read or operated. Text typed here would escape the sandbox, change this Mac's security, or reach stored passwords.
 const blocked = [
-  /^local\./, /^com\.deepseek\./, /^com\.apple\.(Terminal|keychainaccess|Passwords|systempreferences|SystemPreferences|ScriptEditor2|Automator|shortcuts|ActivityMonitor|DiskUtility|SecurityAgent|dt\.Xcode)$/,
+  /^local\./, /^com\.github\.Electron$/, /^com\.deepseek\./, /^com\.apple\.(Terminal|keychainaccess|Passwords|systempreferences|SystemPreferences|ScriptEditor2|Automator|shortcuts|ActivityMonitor|DiskUtility|SecurityAgent|dt\.Xcode)$/,
   /iterm/i, /^dev\.warp/, /ghostty/i, /kitty/i, /alacritty/i, /wezterm/i, /^co\.zeit\.hyper/, /^org\.tabby/,
   /^com\.microsoft\.VSCode/, /^com\.vscodium/, /^com\.jetbrains\./, /^com\.google\.android\.studio/, /^com\.todesktop\./, /^dev\.zed\./, /^com\.sublimetext/, /^com\.anthropic\./, /^com\.openai\./,
   /1password/i, /^com\.agilebits/, /bitwarden/i, /lastpass/i, /dashlane/i, /keepass/i, /enpass/i,
@@ -100,13 +100,13 @@ export function computerTools(desk: Desk = shared, run: Helper = runHelper): Too
     const item = seen.get(known(name)?.id ?? "")?.items.get(ref);
     return item ? "“" + (item.title || item.description || (typeof item.value === "string" && item.value.slice(0, 60)) || item.role.replace(/^AX/, "")) + "”" : ref;
   };
-  const appKey = (app: string) => known(app) && "computer:" + known(app)!.id;
+  const appKey = (app: string) => known(app) && "computer_read:" + known(app)!.id;
 
   const listApps = defineTool({
     name: "list_apps", description: "List the apps that are open on this Mac.", risk: "read", schema: z.strictObject({}),
     async execute(_, { signal }) {
       try {
-        return { content: (await desk("listApps", {}, signal) as { name: string }[]).map(app => app.name).join("\n") };
+        return { content: (await desk("listApps", {}, signal) as { name: string; bundleId?: string }[]).filter(app => !blocked.some(pattern => pattern.test(app.bundleId ?? ""))).map(app => app.name).join("\n") };
       } catch (error) {
         return explain(error);
       }
@@ -168,7 +168,6 @@ export function computerTools(desk: Desk = shared, run: Helper = runHelper): Too
         case "scroll": return "在" + name + "里滚动";
       }
     },
-    remember: ({ app }) => appKey(app),
     async execute({ app, action, ref, text = "", key }, { signal }) {
       const { id, name } = known(app)!;
       let appHandle: string;
@@ -195,6 +194,7 @@ export function computerTools(desk: Desk = shared, run: Helper = runHelper): Too
             await desk("scroll", { appHandle, windowId: window.windowId, x: Math.max(0, middle[0]!), y: Math.max(0, middle[1]!), deltaLinesX: 0, deltaLinesY: text === "up" ? 10 : -10 }, signal);
           } else {
             if (/^.*subrole=AXSecureTextField.*\bfocused\b|^.*\bfocused\b.*subrole=AXSecureTextField/m.test(state.tree)) throw Error("password");
+            if (state.truncated && !/\bfocused\b/.test(state.tree)) throw Error("The window is too large to see where the cursor is. Click the field first, or use set_text.");
             if (action === "type") await desk("typeText", { appHandle, ...(windowId && { windowId }), text }, signal);
             else await desk("pressKey", { appHandle, ...(windowId && { windowId }), ...chord(key!) }, signal);
           }

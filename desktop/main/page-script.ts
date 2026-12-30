@@ -4,7 +4,7 @@
  * Runs inside the page, in a world its own scripts cannot see. It is sent as text, so it may use nothing from outside.
  * `run` reads the page, or finds and prepares the element for one action.
  */
-export function pageScript(request: { kind: "read" } | { kind: "aim"; ref: string } | { kind: "focus"; ref?: string } | { kind: "select"; ref: string; text: string }) {
+export function pageScript(request: { kind: "read"; first: number } | { kind: "aim"; ref: string } | { kind: "type"; ref?: string; text: string } | { kind: "select"; ref: string; text: string }) {
   const store = globalThis as unknown as { agentRefs?: Map<string, Element> };
   const clean = (text: string | null | undefined, limit = 200) => (text ?? "").replace(/\s+/g, " ").trim().slice(0, limit);
   const find = (ref: string) => {
@@ -26,16 +26,29 @@ export function pageScript(request: { kind: "read" } | { kind: "aim"; ref: strin
     element.click();
     return null;
   }
-  if (request.kind === "focus") {
-    const element = request.ref ? find(request.ref) : document.activeElement;
+  if (request.kind === "type") {
+    const wanted = request.ref ? find(request.ref) : undefined;
+    if (wanted && secret(wanted)) throw new Error("Password and card fields are off limits. Ask the user to fill it in.");
+    wanted?.scrollIntoView({ block: "center", behavior: "instant" });
+    wanted?.focus();
+    let element = document.activeElement;
+    while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+    // The page may move the cursor while it is being placed. From here to the insertion nothing else can run.
+    if (wanted && element !== wanted) throw new Error("The page moved the cursor to another field. Nothing was typed.");
     if (!element || element === document.body) throw new Error("Nothing on the page has the cursor. Give a ref.");
+    if (element.tagName === "IFRAME") throw new Error("The cursor is inside an embedded page. Ask the user to fill it in.");
     if (secret(element)) throw new Error("Password and card fields are off limits. Ask the user to fill it in.");
-    if (request.ref) {
-      (element as HTMLElement).scrollIntoView({ block: "center", behavior: "instant" });
-      (element as HTMLElement).focus();
-      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) element.select();
-      else if ((element as HTMLElement).isContentEditable) getSelection()?.selectAllChildren(element);
-      else throw new Error("That element does not take text.");
+    const field = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element : undefined;
+    if (!field && !(element as HTMLElement).isContentEditable) throw new Error("That element does not take text.");
+    if (wanted) {
+      if (field) field.select();
+      else getSelection()?.selectAllChildren(element);
+    }
+    const done = request.text ? document.execCommand("insertText", false, request.text) : document.execCommand("delete");
+    // Dates, numbers and the like only take a whole value.
+    if (field && wanted && (!done || field.value !== request.text) && field instanceof HTMLInputElement && !["text", "search", "url", "tel", "email"].includes(field.type)) {
+      field.value = request.text;
+      for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true }));
     }
     return null;
   }
@@ -93,7 +106,7 @@ export function pageScript(request: { kind: "read" } | { kind: "aim"; ref: strin
     if (block) flush();
     const kind = role(node);
     if (kind) {
-      const ref = "e" + (refs.size + 1);
+      const ref = "e" + (request.first + refs.size);
       const label = name(node);
       const password = secret(node);
       refs.set(ref, node);

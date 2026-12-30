@@ -73,7 +73,11 @@ export function editServer(dataDir: string, name: string, change: (entry: Record
 export function mcpConfig(dataDir: string, root: string): Record<string, ServerConfig> {
   const path = file(dataDir);
   if (existsSync(path) && (realpathSync.native(path) + sep).startsWith(root + sep)) throw Error("MCP 配置不能放在工作区里");
-  const servers = Object.fromEntries(Object.entries(readServers(dataDir)).filter(([, config]) => !config.disabled));
+  return checkFolders(Object.fromEntries(Object.entries(readServers(dataDir)).filter(([, config]) => !config.disabled)));
+}
+
+/** Resolves the folders local servers may read. None may cover the home folder. */
+export function checkFolders(servers: Record<string, ServerConfig>) {
   const home = realpathSync.native(homedir());
   for (const config of Object.values(servers)) {
     if ("url" in config) continue;

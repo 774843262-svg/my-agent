@@ -1,6 +1,7 @@
 import { CircleHelp } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useI18n } from "../i18n/I18nContext";
+import { reason } from "../lib/reason";
 import type { PendingQuestion } from "../lib/timeline";
 import { SafeText } from "./Text";
 
@@ -11,10 +12,11 @@ export function QuestionPanel({ question: { question, options = [] }, onAnswer }
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const answer = (value: string) => {
     if (busy || !value.trim()) return;
     setBusy(true);
-    onAnswer(value.trim()).catch(() => setBusy(false));
+    onAnswer(value.trim()).catch((error: unknown) => { setBusy(false); setFailed(reason(error)); });
   };
   const submit = (event: FormEvent) => { event.preventDefault(); answer(text); };
   return (
@@ -33,6 +35,7 @@ export function QuestionPanel({ question: { question, options = [] }, onAnswer }
           <span className="sr-only">{t("questionPlaceholder")}</span>
           <input
             value={text}
+            maxLength={20_000}
             placeholder={t("questionPlaceholder")}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => { if (event.nativeEvent.isComposing || event.keyCode === 229) event.stopPropagation(); }}
@@ -40,6 +43,7 @@ export function QuestionPanel({ question: { question, options = [] }, onAnswer }
         </label>
         <button type="submit" className="btn btn--primary" disabled={busy || !text.trim()}>{t("questionSend")}</button>
       </form>
+      {failed !== undefined && <p className="field__error" role="alert">{failed}</p>}
     </section>
   );
 }

@@ -154,7 +154,9 @@ describe("operating other apps", () => {
     expect((await run("computer_action", args)).content).toContain("Done.");
     expect(calls.find(([method]) => method === "click")![1]).toEqual({ appHandle: "h", snapshotId: "s1", elementId: "1", clickCount: 2 });
     expect(get("computer_action").preview!(args)).toBe("在“备忘录”里双击 “新建”");
-    expect(get("computer_action").remember!(args)).toBe("computer:com.apple.Notes");
+    // 允许一直读，不等于允许点击和按键。
+    expect(get("computer_read").remember!({ app: "备忘录" })).toBe("computer_read:com.apple.Notes");
+    expect(get("computer_action").remember).toBeUndefined();
     await run("computer_action", { app: "备忘录", action: "key", key: "cmd+shift+S" });
     expect(calls.find(([method]) => method === "pressKey")![1]).toEqual({ appHandle: "h", windowId: "7", key: "s", modifiers: ["command", "shift"] });
     expect((await run("computer_action", { app: "备忘录", action: "key", key: "hyper+x" })).content).toContain("Unknown key");
@@ -183,6 +185,7 @@ createInterface({ input: process.stdin }).on("line", line => {
   if (type === "cancel") return console.log(JSON.stringify({ id, error: { code: "NATIVE_CANCELLED", message: "cancelled" } }));
   if (method === "die") process.exit(1);
   if (method === "hang") return;
+  if (method === "late") return setTimeout(() => process.exit(0), 150);
   if (busy) return console.log(JSON.stringify({ id, error: { code: "BUSY", message: "two at once" } }));
   busy = true;
   setTimeout(() => { busy = false; console.log(JSON.stringify({ id, result: method })); }, 20);
@@ -196,6 +199,12 @@ createInterface({ input: process.stdin }).on("line", line => {
     await expect(hung).rejects.toMatchObject({ code: "NATIVE_CANCELLED" });
     await expect(desk("die", {})).rejects.toMatchObject({ code: "NATIVE_CLOSED" });
     expect(await desk("c", {})).toBe("c");
+    // 旧进程退出时，不能连累新进程正在做的事。
+    const late = expect(desk("late", {})).rejects.toMatchObject({ code: "NATIVE_CLOSED" });
+    await new Promise(done => setTimeout(done, 30));
+    desk.close();
+    await late;
+    expect(await desk("d", {})).toBe("d");
     desk.close();
     await expect(connectDesk(() => undefined)("a", {})).rejects.toMatchObject({ code: "MISSING" });
   });
@@ -210,13 +219,13 @@ createInterface({ input: process.stdin }).on("line", line => {
 });
 
 describe("the browser beside the chat", () => {
-  function setup() {
+  function setup(during?: (go: (to: string) => void) => void) {
     let url = "";
     const acts: PageAct[] = [];
     const get = named(browserTools({
       url: () => url,
       async open(to) { url = to; },
-      read: async () => ({ url, title: "商店", text: '[e1] button "购买"', items: [{ ref: "e1", label: "购买" }, { ref: "e2", label: "密码", password: true }] }),
+      read: async () => (during?.(to => { url = to; }), { url, title: "商店", text: '[e1] button "购买"', items: [{ ref: "e1", label: "购买" }, { ref: "e2", label: "密码", password: true }] }),
       async act(act) {
         acts.push(act);
         if (act.action === "click") url = "https://other.example/x";
@@ -233,8 +242,31 @@ describe("the browser beside the chat", () => {
     expect((await run("browser_read", {})).content).toContain("No page is open");
     expect((await run("browser_open", { url: "https://shop.example/a" })).content).toContain('[e1] button "购买"');
     expect(get("browser_open").remember!({ url: "https://shop.example/b?c" })).toBe("browser:https://shop.example");
+    await get("browser_read").check!({}, temp());
     expect(get("browser_read").remember!({})).toBe("browser:https://shop.example");
     expect(preapproved("auto", { name: "browser_open", risk: "external", args: {} })).toBe(false);
+  });
+
+  it("acts only on the site the user was asked about, even if the page moves while waiting", async () => {
+    const { acts, get, run, go } = setup();
+    await run("browser_open", { url: "https://a.example/" });
+    const ctx = temp();
+    for (const [name, args] of [["browser_read", {}], ["browser_action", { action: "type", text: "13800138000" }], ["browser_action", { action: "key", key: "return" }]] as const) {
+      go("https://a.example/");
+      expect(await get(name).check!(args, ctx)).toBeUndefined();
+      expect(get(name).remember!(args)).toBe("browser:https://a.example");
+      go("https://bank.example/");
+      expect(get(name).remember!(args)).toBe("browser:https://a.example");
+      const { content, isError } = await get(name).execute(args, ctx);
+      expect(isError).toBe(true);
+      expect(content).toContain("Nothing was done or read");
+      expect(content).not.toContain("商店");
+    }
+    expect(acts).toEqual([]);
+    // 读的过程中跳走也一样。
+    const moving = setup(go => go("https://bank.example/"));
+    moving.go("https://a.example/");
+    expect((await moving.run("browser_read", {})).content).toContain("moved to another site");
   });
 
   it("keeps out of password fields, and holds back a page on a site the user has not allowed", async () => {

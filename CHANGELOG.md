@@ -4,6 +4,36 @@ Newest first. Each entry is one upload.
 
 ## 30 December 2026
 
+### Tighten approvals, show failures, add a licence and automatic tests
+
+**Permissions**
+
+- Other apps: allowing an app to be read no longer allows clicks and keys. Each of those asks every time (src/tools/computer.ts). Blocked apps are left out of the app list.
+- Browser: an approval counts only for the site it was given for. If the page moves to another site while you decide, nothing is read or done (src/tools/browser.ts).
+- Browser: text goes in only if the cursor is still in the approved field at that moment (desktop/main/page-script.ts). Element numbers are never reused, so two chats cannot confuse them.
+- Folders: a picked folder that was replaced by a link to somewhere else has to be picked again (desktop/main/host.ts).
+- MCP: testing a connection checks its folders in the same way as using it.
+
+**Fixes**
+
+- A weekday task set for a Saturday starts on Monday. A task that comes due while you are chatting waits instead of being lost. Automatic titles no longer cut a number in half (src/buddy).
+- Changed plugins reach the shark's chat with the next message, without a restart.
+- A slow app no longer makes the next request to another one fail (src/native/desk.ts).
+
+**Interface**
+
+- Things that could not be done now say so: renaming, pinning, settings, approvals, the browser bar and the plugin page, which also has a retry button.
+- The home page says when the API key is missing. Saving the model settings tries the connection and shows the result.
+- Small windows: the permission button shrinks to its icon and the task panel has a close button. Faint text is darker in the light theme.
+
+**Project**
+
+- LICENSE: MIT.
+- .github/workflows/test.yml runs the type checks, the unit tests and the interface tests on every push.
+- The README matches what the app does in each permission mode, and lists Apple's command line tools as a requirement.
+- The computer use helper is checked against its checksum on every build.
+- New tests for each fix above. The interface tests open six pages at a time, so slower machines can run them.
+
 ### Use the masking rules of dsh-plugin-pii-guard
 
 **Masking**

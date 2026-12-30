@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
@@ -264,6 +264,21 @@ describe("桌面版会话", () => {
     expect((await again.host.getContext(id)).parts).toBeUndefined();
     expect((await again.host.getContext(id, true)).parts!.messages).toBeGreaterThan(0);
     await expect(again.host.getContext("1700000000000-000000000000")).rejects.toThrow("找不到");
+  });
+
+  test("选过的文件夹被换成指向别处的链接后，要重新选", async () => {
+    const t = setup([]);
+    const project = join(t.root, "demo");
+    const other = join(t.root, "docs");
+    mkdirSync(project);
+    mkdirSync(other);
+    t.host.allow(project);
+    await t.host.createSession(project);
+    rmSync(project, { recursive: true });
+    symlinkSync(other, project);
+    await expect(t.host.createSession(project)).rejects.toThrow("请先用");
+    t.host.allow(other);
+    await t.host.createSession(project);
   });
 
   test("会话可以改名、置顶和删除，正在运行的不能删", async () => {

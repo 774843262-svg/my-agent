@@ -176,13 +176,23 @@ function start() {
       if (kind !== "done") app.dock?.bounce("informational");
     },
   });
+  // Whatever changes a plugin also reaches the friend's running chat.
+  const refreshing = { ...plugins };
+  for (const name of ["setPlugin", "addServer", "removeServer", "saveSkill", "importSkill", "removeSkill"] as const) {
+    const change = plugins[name] as (...values: unknown[]) => Promise<unknown>;
+    Object.assign(refreshing, { [name]: async (...values: unknown[]) => {
+      const result = await change(...values);
+      host.buddy.refresh();
+      return result;
+    } });
+  }
   const buddy = createBuddy({
     host, dataDir: () => settings.config().dataDir, hasKey: settings.hasKey,
     changed: () => window?.webContents.send("agent:app", { type: "buddy" } satisfies AppEvent),
     fail: message => notify(settings.get().buddyName, "定时任务出了问题：" + message, () => openAt("buddy")),
   });
   const bridge: Omit<Required<AgentBridge>, "subscribe" | "watch"> = {
-    ...host, ...plugins, ...buddy.bridge,
+    ...host, ...refreshing, ...buddy.bridge,
     async openFile(id, path, reveal) {
       const file = host.file(id, path);
       if (reveal) return shell.showItemInFolder(file);

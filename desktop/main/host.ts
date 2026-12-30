@@ -284,9 +284,11 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     return [...list.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   function permit(path: string) {
-    if (!allowed.has(path)) known();
-    if (!allowed.has(path)) throw Error("请先用“选择文件夹”选择这个文件夹");
-    return workspace(path);
+    // What counts is where the path leads now. It may have been replaced by a link since it was picked.
+    const root = workspace(path);
+    if (!allowed.has(root)) known();
+    if (!allowed.has(root)) throw Error("请先用“选择文件夹”选择这个文件夹");
+    return root;
   }
   function resume(id: string) {
     const found = live.get(id);
@@ -298,6 +300,18 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       opening.set(id, pending);
     }
     return pending;
+  }
+  let outdated = false;
+  /** The friend's chat never ends, so changed plugins are picked up between two messages. */
+  async function resumeBuddy(id: string) {
+    const session = live.get(id);
+    if (outdated && session && !session.controller && !opening.has(id)) {
+      outdated = false;
+      live.delete(id);
+      // Not looked up in the list, which leaves out chats without a message.
+      opening.set(id, session.close().then(() => open(session.root, id)).finally(() => opening.delete(id)));
+    }
+    return resume(id);
   }
   function memories(path: string | null) {
     // Without a project only the notes about the user matter.
@@ -346,10 +360,10 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       await session.compact();
     },
     async send(id, text) {
-      const session = await resume(id);
+      const buddy = id === buddyStore(config().dataDir).read().session;
+      const session = await (buddy ? resumeBuddy(id) : resume(id));
       if (session.controller) throw Error("上一轮还没有结束");
       if (!text.trim()) return;
-      const buddy = session.root === buddyRoot();
       if (buddy) buddyStore(config().dataDir).heard(Date.now());
       await session.send(buddy ? stamp(text, Date.now()) : text, new AbortController());
     },
@@ -404,10 +418,14 @@ export function createHost({ config, access, emit, attention, client, buddyName,
         return { id, workspace: buddyRoot(), title: "", updatedAt: new Date().toISOString() };
       },
       busy: () => !!live.get(buddyStore(config().dataDir).read().session ?? "")?.controller,
-      /** For messages the user did not type. */
+      /** Plugins, skills or connections changed. */
+      refresh() {
+        outdated = true;
+      },
+      /** For messages the user did not type. Returns undefined when it could not start. */
       async send(text: string) {
-        const session = await resume(await openBuddy());
-        if (session.controller) return false;
+        const session = await resumeBuddy(await openBuddy());
+        if (session.controller) return undefined;
         return session.send(text, new AbortController());
       },
     },

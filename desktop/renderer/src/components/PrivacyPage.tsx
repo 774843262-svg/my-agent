@@ -72,7 +72,7 @@ export function PrivacyPage({ events }: { events: StoredEvent[] | null }) {
                     return (
                       <div key={key} className={`stat stat--${key}`}>
                         <dt><Icon size={15} aria-hidden />{t(label)}</dt>
-                        <dd>{key === "masked" ? summary.total : summary[key]}</dd>
+                        <dd>{key === "masked" ? summary.total : summary[key]}<small>{t(key === "masked" ? "unitPlaces" : "unitCalls")}</small></dd>
                       </div>
                     );
                   })}

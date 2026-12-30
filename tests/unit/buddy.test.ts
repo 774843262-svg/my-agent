@@ -8,6 +8,7 @@ import { calls } from "../../desktop/main/ipc.ts";
 import { bubbles } from "../../desktop/renderer/src/lib/bubbles.ts";
 import type { AgentEvent } from "../../desktop/renderer/src/bridge/types.ts";
 import { stamp, unstamp } from "../../src/buddy/prompt.ts";
+import { pluginState } from "../../src/plugins/state.ts";
 import { buddyStore, MAX_TASKS } from "../../src/buddy/store.ts";
 import type { ChatRequest, ChatResponse } from "../../src/llm/types.ts";
 import { parseLocal } from "../../src/reminders/schedule.ts";
@@ -63,6 +64,18 @@ describe("任务存储", () => {
     expect(store.claim(now, daily.id)!.task.at).toBe(at("2026-12-05T08:00"));
     expect(store.tasks().map(task => task.id)).toEqual([paused.id, daily.id, once.id]);
   });
+  test("选周六的“工作日”任务从周一开始；没能开始的任务放回去", () => {
+    const store = buddyStore(data());
+    const saturday = at("2027-01-02T09:00");
+    const task = store.add({ title: "t", text: "x", at: saturday, repeat: "weekdays" });
+    expect(task.at).toBe(at("2027-01-04T09:00"));
+    expect(store.edit(task.id, { title: "t", text: "x", at: saturday, repeat: "daily" })!.at).toBe(saturday);
+    const once = store.add({ title: "一次", text: "y", at: at("2026-12-01T09:00") });
+    const { before } = store.claim(at("2026-12-01T10:00"))!;
+    expect(store.get(once.id)!.at).toBeUndefined();
+    store.release(before);
+    expect(store.get(once.id)).toEqual(once);
+  });
   test("满了先清掉已经结束的，坏文件不覆盖", () => {
     const dir = data();
     const store = buddyStore(dir);
@@ -109,6 +122,7 @@ function setup(steps: Step[], dataDir = data()) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "buddy-ws-")));
   let clock = at("2026-12-10T12:00");
   let key = true;
+  let custom: ((request: ChatRequest) => Promise<unknown>) | undefined;
   const host = createHost({
     config: () => ({ apiKey: "unused", baseURL: "http://127.0.0.1:1", model: "fake", contextTokens: 100_000, thinking: "disabled", dataDir }),
     attention,
@@ -119,6 +133,7 @@ function setup(steps: Step[], dataDir = data()) {
     client: {
       async chat(request) {
         requests.push(structuredClone({ ...request, signal: undefined, onDelta: undefined, onRestart: undefined }) as unknown as ChatRequest);
+        if (custom) return await custom(request) as ChatResponse;
         const message = steps.shift()!(request);
         return { message: { role: "assistant", content: null, ...message }, finishReason: message.tool_calls ? "tool_calls" : "stop" } as ChatResponse;
       },
@@ -128,7 +143,7 @@ function setup(steps: Step[], dataDir = data()) {
   const fail = vi.fn();
   const buddy = createBuddy({ host, dataDir: () => dataDir, hasKey: () => key, changed, fail, clock: () => clock });
   closing.push(() => { buddy.stop(); return host.close(); });
-  return { host, buddy, events, requests, attention, root, dataDir, fail, store: buddyStore(dataDir), set: (now: number, hasKey = true) => { clock = now; key = hasKey; } };
+  return { host, buddy, events, requests, attention, root, dataDir, fail, store: buddyStore(dataDir), chat: (use: typeof custom) => { custom = use; }, set: (now: number, hasKey = true) => { clock = now; key = hasKey; } };
 }
 
 describe("小鲨", () => {
@@ -200,6 +215,43 @@ describe("小鲨", () => {
     expect(task!.title).toBe("把这一周的笔记都整理成一页给我看…");
     await t.buddy.bridge.changeBuddyTask(task!.id, "run");
     expect((await t.buddy.bridge.getBuddy()).tasks[0]).toMatchObject({ at: at("2027-06-01T08:00"), last: { status: "failed" } });
+  });
+
+  test("到点时正在聊天，任务留着，聊完再做；自动标题不切断号码", async () => {
+    let answer = (_: string) => {};
+    const t = setup([]);
+    const { id } = await t.buddy.bridge.openBuddy();
+    const waiting = new Promise<string>(done => { answer = done; });
+    const chat = vi.fn(async () => ({ message: { role: "assistant", content: await waiting }, finishReason: "stop" }));
+    t.chat(chat);
+    const talking = t.host.send(id, "你好");
+    await vi.waitFor(() => expect(chat).toHaveBeenCalled());
+    expect(await t.host.buddy.send("到点了")).toBeUndefined();
+    await t.buddy.bridge.saveBuddyTask({ text: "Call me at 13800138000", at: at("2027-01-01T08:00") });
+    const [task] = (await t.buddy.bridge.getBuddy()).tasks;
+    expect(task!.title).toBe("Call me at…");
+    await expect(t.buddy.bridge.changeBuddyTask(task!.id, "run")).rejects.toThrow("正忙着");
+    expect(t.store.get(task!.id)).toMatchObject({ at: at("2027-01-01T08:00") });
+    expect(t.store.get(task!.id)!.last).toBeUndefined();
+    answer("好");
+    await talking;
+    await t.buddy.bridge.changeBuddyTask(task!.id, "run");
+    expect(t.store.get(task!.id)!.last!.status).toBe("done");
+  });
+
+  test("换了插件，下一句话就用上，聊天还在", async () => {
+    const t = setup([() => ({ content: "一" }), () => ({ content: "二" })]);
+    const { id } = await t.buddy.bridge.openBuddy();
+    // 一句话都没说过时也一样。
+    t.host.buddy.refresh();
+    await t.host.send(id, "你好");
+    pluginState(t.dataDir).set("documents", false);
+    t.host.buddy.refresh();
+    await t.host.send(id, "再来");
+    const names = t.requests.map(request => request.tools!.map(tool => tool.function.name));
+    expect(names[0]).toContain("create_document");
+    expect(names[1]).not.toContain("create_document");
+    expect(JSON.stringify(t.requests[1]!.messages)).toContain("你好");
   });
 
   test("过去的时间和奇怪的参数进不来", async () => {

@@ -20,6 +20,7 @@ interface SessionViewProps {
   model: ReactNode;
   settings: Settings;
   onSettings(settings: Settings): void;
+  onProblem(error: unknown): void;
   access: ReactNode;
   skills: SkillInfo[];
   view: "chat" | "privacy";
@@ -34,7 +35,7 @@ interface SessionViewProps {
   onNewSession(): void;
 }
 
-export function SessionView({ bridge, session, model, settings, onSettings, access, skills, view, draft, onDraft, files, onAttach, onDetach, takeFirst, onChange, onNewSession }: SessionViewProps) {
+export function SessionView({ bridge, session, model, settings, onSettings, onProblem, access, skills, view, draft, onDraft, files, onAttach, onDetach, takeFirst, onChange, onNewSession }: SessionViewProps) {
   const { t, lang } = useI18n();
   const { id } = session;
   const { events, status, reload } = useSession(bridge, id, lang, onChange);
@@ -162,7 +163,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, acce
             onStop={() => { void bridge.cancel(id); }}
             running={running}
             model={model}
-            context={<ContextMenu bridge={bridge} sessionId={id} settings={settings} running={running} version={version} onSettings={onSettings} onCompact={() => bridge.compactSession(id).catch((error: unknown) => setSendError(error instanceof Error ? error.message : String(error)))} />}
+            context={<ContextMenu bridge={bridge} sessionId={id} settings={settings} running={running} version={version} onSettings={onSettings} onProblem={onProblem} onCompact={() => bridge.compactSession(id).catch((error: unknown) => setSendError(error instanceof Error ? error.message : String(error)))} />}
             access={access}
             skills={skills}
             files={files}

@@ -29,6 +29,7 @@ export function createBrowser({ window, changed }: BrowserOptions) {
   let bounds: Rectangle | undefined;
   let open = false;
   let problem: string | undefined;
+  let nextRef = 1;
 
   function ready() {
     if (view) return view;
@@ -131,7 +132,11 @@ export function createBrowser({ window, changed }: BrowserOptions) {
         signal.removeEventListener("abort", stop);
       }
     },
-    read: () => inPage({ kind: "read" }) as Promise<PageView>,
+    async read() {
+      const page = await inPage({ kind: "read", first: nextRef }) as PageView;
+      nextRef += page.items.length;
+      return page;
+    },
     async act(act: PageAct, signal) {
       const { webContents } = ready();
       const press = (keyCode: string) => {
@@ -151,9 +156,7 @@ export function createBrowser({ window, changed }: BrowserOptions) {
           break;
         }
         case "type":
-          await inPage({ kind: "focus", ...(act.ref && { ref: act.ref }) });
-          if (act.text) await webContents.insertText(act.text);
-          else webContents.delete();
+          await inPage({ kind: "type", text: act.text, ...(act.ref && { ref: act.ref }) });
           break;
         case "select": await inPage({ kind: "select", ref: act.ref, text: act.text }); break;
         case "key": press(keys[act.key]!); break;

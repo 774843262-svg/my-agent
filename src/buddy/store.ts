@@ -20,6 +20,8 @@ const fileSchema = z.strictObject({
 });
 type State = z.infer<typeof fileSchema>;
 export type Task = z.infer<typeof taskSchema>;
+/** "Every weekday" starting on a Saturday means Monday. */
+const first = (at: number, repeat?: Repeat) => repeat === "weekdays" ? nextOccurrence(at, repeat, at - 1) : at;
 export interface NewTask { title: string; text: string; at: number; repeat?: Repeat | undefined }
 
 export const MAX_TASKS = 50;
@@ -79,12 +81,14 @@ export function buddyStore(dataDir: string, random = Math.random) {
         if (finished < 0) throw new Error("定时任务太多了，先删掉几个。");
         state.tasks.splice(finished, 1);
       }
-      const task: Task = { id: state.nextId++, title, text, at, anchor: at, ...(repeat && { repeat }) };
+      const start = first(at, repeat);
+      const task: Task = { id: state.nextId++, title, text, at: start, anchor: start, ...(repeat && { repeat }) };
       state.tasks.push(task);
       return task;
     }),
     edit: (id: number, { title, text, at, repeat }: NewTask) => change(id, task => {
-      Object.assign(task, { title, text, at, anchor: at });
+      const start = first(at, repeat);
+      Object.assign(task, { title, text, at: start, anchor: start });
       if (repeat) task.repeat = repeat;
       else delete task.repeat;
     }),
@@ -101,22 +105,30 @@ export function buddyStore(dataDir: string, random = Math.random) {
       }
     }),
     /** Takes one task to run, the longest overdue first, or the given one. Missed repeats collapse into one. */
-    claim(now: number, id?: number): { task: Task; due: number } | undefined {
+    claim(now: number, id?: number): { task: Task; due: number; before: Task } | undefined {
       const ready = (task: Task) => id === undefined ? !task.paused && task.at !== undefined && task.at <= now : task.id === id;
       if (!read().tasks.some(ready)) return undefined;
       return update(state => {
         const task = state.tasks.filter(ready).sort((a, b) => a.at! - b.at!)[0];
         if (!task) return undefined;
         const due = id === undefined ? task.at! : now;
+        const before = { ...task };
         // Running one early leaves its planned time alone.
         if (task.at !== undefined && task.at <= now) {
           if (task.repeat) task.at = nextOccurrence(task.anchor, task.repeat, now);
           else delete task.at;
         }
         task.last = { at: now, status: "running" };
-        return { task: { ...task }, due };
+        return { task: { ...task }, due, before };
       });
     },
+    /** Puts a task back as it was, because it never got to start. */
+    release: (before: Task) => change(before.id, task => {
+      const { at, last } = before;
+      if (at !== undefined) task.at = at;
+      if (last) task.last = last;
+      else delete task.last;
+    }),
     finish: (id: number, ok: boolean) => change(id, task => {
       if (task.last) task.last.status = ok ? "done" : "failed";
     }),

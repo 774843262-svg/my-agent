@@ -3,15 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import type { AgentBridge, BrowserState } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 
-interface BrowserPaneProps { bridge: AgentBridge; state: BrowserState; /** 有浮窗盖在上面，网页先让开。 */ covered: boolean }
+interface BrowserPaneProps { bridge: AgentBridge; state: BrowserState; /** 有浮窗盖在上面，网页先让开。 */ covered: boolean; onProblem(error: unknown): void }
 
 /** 右边的浏览器。网页由主进程画在留出的那块地方，这里只有工具栏。 */
-export function BrowserPane({ bridge, state, covered }: BrowserPaneProps) {
+export function BrowserPane({ bridge, state, covered, onProblem }: BrowserPaneProps) {
   const { t } = useI18n();
   const { url, loading, back, forward, problem } = state;
   const page = useRef<HTMLDivElement>(null);
   const [typed, setTyped] = useState<string>();
-  const go = (to: string) => { bridge.browse(to).catch(() => {}); };
+  const go = (to: string) => { bridge.browse(to).catch(onProblem); };
   const shown = !covered && !!url && (!problem || problem === "download");
 
   // 网页是盖在窗口上的一层，位置每帧核对，变了才告诉主进程。
@@ -47,12 +47,13 @@ export function BrowserPane({ bridge, state, covered }: BrowserPaneProps) {
           placeholder={t("browserAddress")}
           autoFocus={!url}
           spellCheck={false}
+          maxLength={4000}
           value={typed ?? url}
           onFocus={(event) => { setTyped(url); requestAnimationFrame(() => event.target.select()); }}
           onChange={(event) => setTyped(event.target.value)}
           onBlur={() => setTyped(undefined)}
         />
-        <button type="button" className="iconbtn" aria-label={t("browserClear")} title={t("browserClear")} onClick={() => { bridge.clearBrowser().catch(() => {}); }}><Eraser size={15} aria-hidden /></button>
+        <button type="button" className="iconbtn" aria-label={t("browserClear")} title={t("browserClear")} onClick={() => { bridge.clearBrowser().catch(onProblem); }}><Eraser size={15} aria-hidden /></button>
         <button type="button" className="iconbtn" aria-label={t("browserClose")} title={t("browserClose")} onClick={() => go(":close")}><X size={16} aria-hidden /></button>
         {loading && <span className="browser__loading" />}
       </form>

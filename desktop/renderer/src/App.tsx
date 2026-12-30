@@ -18,6 +18,8 @@ import { SessionView } from "./components/SessionView";
 import { SettingsDialog, type SettingsSection } from "./components/SettingsDialog";
 import { Sidebar, type View } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
+import { Toast } from "./components/Toast";
+import { reason } from "./lib/reason";
 import { withFiles } from "./lib/files";
 import { useTheme } from "./hooks/useTheme";
 import { I18nProvider, useI18n } from "./i18n/I18nContext";
@@ -69,11 +71,17 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   const refresh = useCallback(() => { void bridge.listSessions().then(setSessions); }, [bridge]);
   useEffect(refresh, [refresh, lang]);
 
+  // 没做成的事要说出来，不能像没点到一样。
+  const [problem, setProblem] = useState<string>();
+  const report = useCallback((error: unknown) => setProblem(reason(error)), []);
+  const closeProblem = useCallback(() => setProblem(undefined), []);
+
   const [plugins, setPlugins] = useState<Plugins>();
-  const loadPlugins = useCallback(() => bridge.getPlugins().then(setPlugins), [bridge]);
+  const [pluginsFailed, setPluginsFailed] = useState<string>();
+  const loadPlugins = useCallback(() => bridge.getPlugins().then((next) => { setPlugins(next); setPluginsFailed(undefined); }), [bridge]);
   useEffect(() => {
     // 去系统设置里给了权限再回来，也要更新。读不出来时只是没有技能菜单，插件页会显示原因。
-    const load = () => { loadPlugins().catch(() => {}); };
+    const load = () => { loadPlugins().catch((error: unknown) => setPluginsFailed(reason(error))); };
     load();
     window.addEventListener("focus", load);
     return () => window.removeEventListener("focus", load);
@@ -94,13 +102,13 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
     });
   }, []);
   const [buddy, setBuddy] = useState<BuddyState>();
-  const loadBuddy = useCallback(() => { bridge.getBuddy().then(setBuddy, () => {}); }, [bridge]);
+  const loadBuddy = useCallback(() => { bridge.getBuddy().then(setBuddy, report); }, [bridge, report]);
   const [browser, setBrowser] = useState<BrowserState>();
   const [searches, setSearches] = useState(0);
   // 应用菜单、菜单栏图标和通知都从这里进来。
   useEffect(() => {
     loadBuddy();
-    bridge.getBrowser().then(setBrowser, () => {});
+    bridge.getBrowser().then(setBrowser, report);
     return bridge.watch((event) => {
       if (event.type === "browser") { setBrowser(event.state); return; }
       if (event.type === "buddy") loadBuddy();
@@ -109,7 +117,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
       else if (event.view === "search") { setSidebarOpen(true); setSearches((count) => count + 1); }
       else setView("buddy");
     });
-  }, [bridge, loadBuddy, openNew]);
+  }, [bridge, loadBuddy, openNew, report]);
   const pick = async () => {
     const chosen = await bridge.pickWorkspace();
     if (chosen) setPicked(chosen);
@@ -157,9 +165,8 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   const inSession = view === "chat" || view === "privacy" ? current : undefined;
   const actions: SessionActions = {
     onOpen: (id) => { setCurrentId(id); setView("chat"); },
-    // 没存上时重新读一遍，界面显示的就是真实的样子。
-    onRename: (id, title) => { void bridge.renameSession(id, title).catch(() => {}).then(refresh); },
-    onPin: (id, pinned) => { void bridge.pinSession(id, pinned).catch(() => {}).then(refresh); },
+    onRename: (id, title) => { void bridge.renameSession(id, title).catch(report).then(refresh); },
+    onPin: (id, pinned) => { void bridge.pinSession(id, pinned).catch(report).then(refresh); },
     onDelete: (id) => {
       bridge.deleteSession(id).then((gone) => {
         if (gone && id === currentId) openNew();
@@ -173,7 +180,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   const browsing = browser?.open ?? false;
   // 窗口窄时，打开浏览器就先收起左栏，给聊天留地方。
   useEffect(() => { if (browsing && window.innerWidth < 1200) setSidebarOpen(false); }, [browsing]);
-  const globe = <button type="button" className="topbar__project" aria-pressed={browsing} onClick={() => { void bridge.browse(browsing ? ":close" : ":open").catch(() => {}); }}><Globe size={15} aria-hidden /><span>{t("browserTitle")}</span></button>;
+  const globe = <button type="button" className="topbar__project" aria-pressed={browsing} onClick={() => { void bridge.browse(browsing ? ":close" : ":open").catch(report); }}><Globe size={15} aria-hidden /><span>{t("browserTitle")}</span></button>;
 
   return (
     <div className={browsing ? "app app--browsing" : "app"}>
@@ -224,7 +231,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
             onChange={loadBuddy}
           />
         ) : view === "plugins" ? (
-          <PluginsPage bridge={bridge} plugins={plugins} onChange={loadPlugins} onUse={({ name }) => { setDraft("", `/${name} `); openNew(); }} />
+          <PluginsPage bridge={bridge} plugins={plugins} failed={pluginsFailed} onChange={loadPlugins} onUse={({ name }) => { setDraft("", `/${name} `); openNew(); }} />
         ) : view === "notebook" ? <NotebookPage bridge={bridge} workspace={current?.workspace ?? workspace} />
           : current ? (
             <SessionView
@@ -234,6 +241,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               model={model}
               settings={settings}
               onSettings={onSettings}
+              onProblem={report}
               access={access}
               skills={skills}
               view={view === "privacy" ? "privacy" : "chat"}
@@ -248,6 +256,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
             />
           ) : view === "privacy" ? <PrivacyPage events={null} /> : (
             <Home>
+              {!settings.hasApiKey && <Notice title={t("modelsNoKey")} hint={t("homeNoKey")}><button type="button" className="btn btn--sm" onClick={() => setSettingsAt("model")}>{t("homeAddKey")}</button></Notice>}
               {startError !== undefined && <Notice bad title={t("startFailed")} detail={startError} />}
               <Composer
                 ref={composer}
@@ -268,7 +277,8 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
             </Home>
           )}
       </div>
-      {browser?.open && <BrowserPane bridge={bridge} state={browser} covered={!!settingsAt} />}
+      {browser?.open && <BrowserPane bridge={bridge} state={browser} covered={!!settingsAt} onProblem={report} />}
+      {problem !== undefined && <Toast text={problem} onClose={closeProblem} />}
       {settingsAt && <SettingsDialog bridge={bridge} settings={settings} initial={settingsAt} onSaved={onSettings} onClose={() => setSettingsAt(undefined)} />}
     </div>
   );

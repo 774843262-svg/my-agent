@@ -96,7 +96,7 @@ const cases = {
     await page.getByText("4 项全部通过").waitFor();
     assert.equal(await approval(page).count(), 0);
     await button(page, "隐私记录").click();
-    await page.locator('.stat--auto dd', { hasText: /^3$/ }).waitFor();
+    await page.locator('.stat--auto dd', { hasText: /^3次$/ }).waitFor();
   },
 
   async "模型菜单就地打开，选中打勾，Esc 和点别处能收起"(page) {
@@ -254,21 +254,26 @@ const cases = {
     assert.equal(await page.getByRole("button", { name: "新建任务", exact: true }).count(), 2);
   },
 
-  async "首页的鲨鱼一直在游，不挡点击"(page) {
-    const frame = async () => (await page.screenshot({ clip: { x: 260, y: 50, width: 1010, height: 330 } })).toString("base64");
-    const first = await frame();
-    await page.waitForTimeout(600);
-    assert.notEqual(await frame(), first);
+  async "首页的鲨鱼一直在游，不挡点击；要求减少动态效果时停住"(page) {
+    // 数画了多少次，不比截图：同一幅画面两次渲染也会差一两级颜色。
+    await page.addInitScript(() => {
+      window.draws = 0;
+      for (const name of ["drawArrays", "drawElements"]) {
+        const draw = WebGL2RenderingContext.prototype[name];
+        WebGL2RenderingContext.prototype[name] = function (...args) { window.draws++; return draw.apply(this, args); };
+      }
+    });
+    const drawn = async () => { const before = await page.evaluate(() => window.draws); await page.waitForTimeout(600); return (await page.evaluate(() => window.draws)) - before; };
+    await page.reload();
+    await box(page).waitFor();
+    assert.ok(await drawn() > 0);
     assert.equal(await page.evaluate(() => document.elementFromPoint(700, 120).closest(".sea")), null);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.reload();
     await box(page).waitFor();
-    // 只看鲨鱼：背后的柔光每次渲染会差一两级颜色。
-    await page.evaluate(() => { document.querySelector(".sea").parentElement.classList.remove("home"); });
-    let still = "";
-    for (let i = 0; i < 20 && still !== (still = await frame()); i++) await page.waitForTimeout(300);
-    await page.waitForTimeout(400);
-    assert.equal(await frame(), still);
+    await page.waitForTimeout(500);
+    assert.ok(await page.evaluate(() => window.draws) > 0, "静止时也要画出来");
+    assert.equal(await drawn(), 0);
   },
 
   async "会话能改名、置顶、删除"(page) {
@@ -393,6 +398,14 @@ const cases = {
     await pane.waitFor({ state: "detached" });
   },
 
+  async "保存模型设置后真的连一次，说出结果"(page) {
+    await button(page, "设置").click();
+    await button(page, "模型").click();
+    await page.getByLabel("模型名").fill("deepseek-v4-pro");
+    await button(page, "保存").click();
+    await page.getByText("连上了，可用模型 3 个").waitFor();
+  },
+
   async "附件能拖进来、移除，发出后显示成标签"(page) {
     const drop = (type) => page.evaluate((name) => {
       const dataTransfer = new DataTransfer();
@@ -464,19 +477,28 @@ const cases = {
 };
 
 const failed = await withApp(async (open) => {
-  const results = await Promise.all(Object.entries(cases).map(async ([name, run]) => {
-    let error;
-    try {
-      const page = await open();
-      page.setDefaultTimeout(12000);
-      await run(page);
-      assert.deepEqual(page.problems, []);
-    } catch (caught) { error = caught; }
-    console.log(`${error ? "失败" : "通过"}  ${name}`);
-    if (error) console.log(String(error.message).split("\n").slice(0, 6).join("\n"));
-    return error;
+  // 每次开几个页面：首页有 3D 画面，全部一起开会把慢的机器拖死。
+  const waiting = Object.entries(cases);
+  let failures = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let next; (next = waiting.shift());) {
+      const [name, run] = next;
+      let page, error;
+      try {
+        page = await open();
+        page.setDefaultTimeout(12000);
+        await run(page);
+        assert.deepEqual(page.problems, []);
+      } catch (caught) { error = caught; }
+      await page?.context().close();
+      console.log(`${error ? "失败" : "通过"}  ${name}`);
+      if (error) {
+        failures++;
+        console.log(String(error.message).split("\n").slice(0, 6).join("\n"));
+      }
+    }
   }));
-  return results.filter(Boolean).length;
+  return failures;
 });
 console.log(failed ? `${failed} 项失败` : `${Object.keys(cases).length} 项全部通过`);
 process.exitCode = failed ? 1 : 0;

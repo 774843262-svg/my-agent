@@ -21,9 +21,10 @@ const site = async (page) => {
 const other = await site(() => "<title>别处</title><p>另一个网站的内容");
 const shop = await site(() => `<!doctype html><title>小店</title><h1>订单</h1><p>电话 13800138000<p hidden>看不见的字
 <form><label>收件人 <input id=who></label><label>密码 <input type=password id=pw value=hunter2></label>
+<label>陷阱 <input id=trap onfocus="who.focus()"></label><label>日期 <input type=date id=day></label>
 <select id=size aria-label=尺码><option>小<option>大</select><button type=button id=ok>提交</button></form><div id=out></div><shadow-box></shadow-box>
 <p style="margin-top:1500px"><a href="${other.url}" target=_blank>去别处</a> <a href="/file">下载</a>
-<script>ok.onclick = (event) => { out.textContent = "收到 " + who.value + " " + size.value + " 真实点击 " + event.isTrusted; };
+<script>ok.onclick = (event) => { out.textContent = "收到 " + who.value + " " + size.value + " " + day.value + " 真实点击 " + event.isTrusted; };
 customElements.define("shadow-box", class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = "<button>影子按钮</button>"; } });
 window.sawAgent = () => "agentRefs" in window || "myAgent" in window || typeof require;</script>`);
 
@@ -33,6 +34,8 @@ const steps = [
   () => call("browser_open", { url: shop.url }),
   () => call("browser_action", { action: "type", ref: ref('text box "收件人'), text: "小明" }),
   () => call("browser_action", { action: "type", ref: ref('text box "密码'), text: "x" }),
+  () => call("browser_action", { action: "type", ref: ref('text box "陷阱'), text: "不该出现" }),
+  () => call("browser_action", { action: "type", ref: ref('text box "日期'), text: "2027-01-02" }),
   () => call("browser_action", { action: "select", ref: ref('list "尺码'), text: "大" }),
   () => call("browser_action", { action: "click", ref: ref('button "提交') }),
   () => call("browser_action", { action: "click", ref: ref('link "去别处') }),
@@ -70,12 +73,15 @@ try {
   assert.match(before[0], /# 订单[\s\S]*\[\[phone:1:[\s\S]*影子按钮/);
   assert.ok(!/看不见的字|hunter2|13800138000/.test(bodies.join("")), "隐藏内容、密码和号码都不该给模型");
   assert.match(before[2], /Password fields are off limits/);
-  assert.match(before[4], /收到 小明 大 真实点击 true/);
-  assert.match(before[5], /another site/);
+  assert.match(before[3], /moved the cursor to another field/);
+  assert.match(before[6], /收到 小明 大 2027-01-02 真实点击 true/);
+  assert.match(before[7], /another site/);
+  const numbers = [...before.join("").matchAll(/\[e(\d+)\] text box "收件人/g)].map((match) => match[1]);
+  assert.equal(new Set(numbers).size, numbers.length, "每次读到的编号都要不同");
   assert.ok(!bodies.join("").includes("另一个网站的内容"));
   await button(page, "允许这一次").click();
   await page.getByText("网页办完了").waitFor();
-  assert.match(seen()[6], /另一个网站的内容/);
+  assert.match(seen()[8], /另一个网站的内容/);
 
   // 用户自己用：地址栏、后退、下载会被拦下，网页碰不到应用。
   const pane = page.getByRole("region", { name: "浏览器" });

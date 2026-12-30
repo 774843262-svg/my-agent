@@ -214,7 +214,7 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
             </div>
           </div>
         </main>
-        {panel && buddy && <BuddyTasks bridge={bridge} buddy={buddy} running={running} onChange={onChange} />}
+        {panel && buddy && <BuddyTasks bridge={bridge} buddy={buddy} running={running} onChange={onChange} onClose={() => setPanel(false)} />}
       </div>
     </>
   );

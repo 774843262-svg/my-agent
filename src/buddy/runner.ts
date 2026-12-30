@@ -2,13 +2,14 @@ import { checkIn, stamp } from "./prompt.ts";
 import type { BuddyStore } from "./store.ts";
 
 const POLL_MS = 15_000;
+const busy = "它正忙着，等它说完再试。";
 
 export interface RunnerOptions {
   store(): BuddyStore;
   /** False while the user is talking to it, or before a key is set. Waiting work stays due. */
   ready(): boolean;
-  /** Sends a message on the user's behalf and says whether the turn finished. */
-  send(text: string): Promise<boolean>;
+  /** Sends a message on the user's behalf and says whether the turn finished. Undefined, or an error, means it never started. */
+  send(text: string): Promise<boolean | undefined>;
   changed(): void;
   fail(message: string): void;
   clock?: () => number;
@@ -24,16 +25,20 @@ export function startRunner({ store, ready, send, changed, fail, clock = Date.no
   async function run(id?: number) {
     const claimed = store().claim(clock(), id);
     if (!claimed) return false;
-    const { task, due } = claimed;
+    const { task, due, before } = claimed;
     changed();
-    let ok = false;
+    let ok: boolean | undefined;
     try {
       ok = await send(stamp(task.text, clock(), { kind: "task", title: task.title }, due));
     } finally {
-      store().finish(task.id, ok);
-      store().setUnread(true);
+      if (ok === undefined) store().release(before);
+      else {
+        store().finish(task.id, ok);
+        store().setUnread(true);
+      }
       changed();
     }
+    if (ok === undefined && id !== undefined) throw new Error(busy);
     return true;
   }
   async function step() {
@@ -69,7 +74,7 @@ export function startRunner({ store, ready, send, changed, fail, clock = Date.no
     },
     /** Runs one task now, whatever its time. */
     async runNow(id: number) {
-      if (running || !ready()) throw new Error("它正忙着，等它说完再试。");
+      if (running || !ready()) throw new Error(busy);
       running = true;
       try {
         await run(id);

@@ -81,7 +81,7 @@
 }
 .modelmenu--access { width: 330px; }
 .modelmenu__label { padding: 6px 8px 4px; font-size: 13px; color: var(--text-faint); }
-.modelmenu__list { max-height: 260px; overflow-y: auto; }
+.modelmenu__list { max-height: min(260px, 34vh); overflow-y: auto; }
 .modelmenu__item { display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 8px; border-radius: var(--radius); font-size: 13.5px; text-align: left; }
 .modelmenu__item:hover, .accessitem:hover { background: var(--bg-hover); }
 .modelmenu__item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -226,4 +226,8 @@
 .composer__foot > .menubtn > span:not(.modelbtn__level) { min-width: 0; }
 .modelbtn__level { flex: none; }
 .composer__foot > .accessbtn--ask, .composer__foot > .accessbtn--auto, .composer__foot > .accessbtn--full { flex: none; }
-@container pane (max-width: 480px) { .composer__foot { gap: 2px; } }
+/* 权限用图标和颜色表示，模型名留给文字。 */
+@container pane (max-width: 480px) {
+  .composer__foot { gap: 2px; }
+  .composer__foot > .accessbtn--ask > span, .composer__foot > .accessbtn--auto > span, .composer__foot > .accessbtn--full > span { display: none; }
+}

@@ -2,6 +2,7 @@
   "name": "my-agent",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "bin": {
     "my-agent": "src/main.ts"
   },

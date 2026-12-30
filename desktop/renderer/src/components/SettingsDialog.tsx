@@ -4,6 +4,7 @@ import type { AgentBridge, Settings } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
 import { shortPath } from "../lib/format";
+import { reason } from "../lib/reason";
 import { Avatar } from "./Logo";
 
 export type SettingsSection = "general" | "model" | "data";
@@ -155,17 +156,26 @@ export function SettingsDialog({ bridge, settings, initial, onSaved, onClose }: 
   const [baseURL, setBaseURL] = useState(settings.baseURL);
   const [model, setModel] = useState(settings.model);
   const [saved, setSaved] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  /** 保存后真的连一次：能用几个模型，或者没连上的原因。 */
+  const [link, setLink] = useState<{ count: number } | { error: string }>();
   const dirty = baseURL.trim() !== settings.baseURL || model.trim() !== settings.model;
   const badUrl = !/^https?:\/\/\S+$/.test(baseURL.trim());
   const save = (patch: Parameters<AgentBridge["saveSettings"]>[0]) => bridge.saveSettings(patch).then((next) => {
     onSaved(next);
+    setFailed(undefined);
     if (patch.baseURL) { setBaseURL(next.baseURL); setModel(next.model); }
-  });
+    return next;
+  }, (error: unknown) => { setFailed(reason(error)); throw error; });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (badUrl || !model.trim()) return;
-    void save({ baseURL: baseURL.trim(), model: model.trim() }).then(() => setSaved(true), () => {});
+    setLink(undefined);
+    save({ baseURL: baseURL.trim(), model: model.trim() }).then((next) => {
+      setSaved(true);
+      if (next.hasApiKey) bridge.listModels().then((list) => setLink({ count: list.length }), (error: unknown) => setLink({ error: reason(error) }));
+    }, () => {});
   };
 
   const { dataDir } = settings;
@@ -185,11 +195,12 @@ export function SettingsDialog({ bridge, settings, initial, onSaved, onClose }: 
           ))}
         </nav>
         <div key={section} className="settings__body">
+          {failed !== undefined && <p className="field__error" role="alert">{t("notDone")}{failed}</p>}
           {section === "general" && (
             <div>
               <Profile bridge={bridge} settings={settings} onSaved={onSaved} />
-              <ThemePicker value={settings.appearance} onChange={(appearance) => { void save({ appearance }); }} />
-              <Segmented name="language" label={t("settingsLanguage")} options={LANGUAGES} value={settings.language} onChange={(language) => { void save({ language }); }} />
+              <ThemePicker value={settings.appearance} onChange={(appearance) => { save({ appearance }).catch(() => {}); }} />
+              <Segmented name="language" label={t("settingsLanguage")} options={LANGUAGES} value={settings.language} onChange={(language) => { save({ language }).catch(() => {}); }} />
             </div>
           )}
           {section === "model" && (
@@ -197,17 +208,18 @@ export function SettingsDialog({ bridge, settings, initial, onSaved, onClose }: 
               <form className="form" onSubmit={submit}>
                 <div className="field">
                   <label className="field__label" htmlFor="base-url">{t("settingsBaseUrl")}</label>
-                  <input id="base-url" className="field__input mono" value={baseURL} aria-invalid={badUrl} onChange={(event) => { setBaseURL(event.target.value); setSaved(false); }} />
+                  <input id="base-url" className="field__input mono" maxLength={500} value={baseURL} aria-invalid={badUrl} onChange={(event) => { setBaseURL(event.target.value); setSaved(false); }} />
                   {badUrl && <p className="field__error" role="alert">{t("settingsUrlInvalid")}</p>}
                 </div>
                 <div className="field">
                   <label className="field__label" htmlFor="model">{t("settingsModel")}</label>
-                  <input id="model" className="field__input mono" value={model} onChange={(event) => { setModel(event.target.value); setSaved(false); }} />
+                  <input id="model" className="field__input mono" maxLength={200} value={model} onChange={(event) => { setModel(event.target.value); setSaved(false); }} />
                 </div>
                 <div className="form__actions">
                   <button type="submit" className="btn btn--primary" disabled={!dirty || badUrl || !model.trim()}>{t("settingsSave")}</button>
                   <span className="form__status" role="status">{dirty ? t("settingsUnsaved") : saved ? t("settingsSaved") : ""}</span>
                 </div>
+                {link && ("count" in link ? <p className="field__hint" role="status">{t("settingsLinked", link.count)}</p> : <p className="field__error" role="alert">{t("settingsNotLinked", link.error)}</p>)}
               </form>
               <div className="form form--next">
                 <KeyField bridge={bridge} key={String(settings.hasApiKey)} saved={settings.hasApiKey} fromEnv={settings.keyFromEnv} onSaved={() => { void bridge.getSettings().then(onSaved); }} />

@@ -4,6 +4,7 @@ import type { ApprovalAction } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
 import { shortPath } from "../lib/format";
+import { reason as reasonOf } from "../lib/reason";
 import { countHidden } from "../lib/visibleText";
 import { DiffView } from "./DiffView";
 import { SafeText } from "./Text";
@@ -47,6 +48,7 @@ export function ApprovalPanel({ action, onDecide }: ApprovalPanelProps) {
   const [denying, setDenying] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const [more, setMore] = useState(false);
 
   // 焦点落在标题上，按下的回车不会变成“允许”。用户正在输入框里打字时不抢，不然会丢字。
@@ -77,7 +79,7 @@ export function ApprovalPanel({ action, onDecide }: ApprovalPanelProps) {
     if (busy) return;
     setBusy(true);
     const text = reason.trim();
-    onDecide(approved, approved || !text ? undefined : text, remember).catch(() => setBusy(false));
+    onDecide(approved, approved || !text ? undefined : text, remember).catch((error: unknown) => { setBusy(false); setFailed(reasonOf(error)); });
   };
   const confirmDeny = (event: FormEvent) => { event.preventDefault(); decide(false); };
   const back = () => { returning.current = true; setDenying(false); };
@@ -105,6 +107,7 @@ export function ApprovalPanel({ action, onDecide }: ApprovalPanelProps) {
       {action.kind === "shell" && action.network && <p className="approval__warn"><TriangleAlert size={14} aria-hidden />{t("approvalNetwork")}</p>}
       {action.kind === "tool" && action.sensitive && <p className="approval__warn"><TriangleAlert size={14} aria-hidden />{t("approvalSensitive")}</p>}
       {hidden > 0 && <p className="approval__warn"><TriangleAlert size={14} aria-hidden />{t("approvalHiddenChars", hidden)}</p>}
+      {failed !== undefined && <p className="field__error" role="alert">{failed}</p>}
       {denying ? (
         <form className="approval__actions approval__actions--deny" onSubmit={confirmDeny}>
           <label className="approval__reason">
@@ -112,6 +115,7 @@ export function ApprovalPanel({ action, onDecide }: ApprovalPanelProps) {
             <input
               autoFocus
               value={reason}
+              maxLength={2000}
               placeholder={t("approvalReasonPlaceholder")}
               onChange={(event) => setReason(event.target.value)}
               onKeyDown={(event) => {
