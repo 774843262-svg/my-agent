@@ -27,9 +27,11 @@ async function tour(open, theme, options = {}, english = false) {
   await page.getByRole("textbox").fill("/");
   await shot("slash");
   await page.getByRole("textbox").fill("");
-  if (!options.viewport) { await page.locator(".sessionrow").nth(1).hover(); await page.locator(".sessionrow__more").nth(1).click(); await shot("session-menu"); await page.keyboard.press("Escape"); }
+  if (!options.viewport) { await page.locator(".sessionrow").nth(1).hover(); await page.locator(".sessionrow__more").nth(1).click(); await shot("session-menu"); await page.keyboard.press("Escape"); await page.getByRole("textbox").focus(); }
   const allow = page.getByRole("button", { name: /允许这一次|Allow once/ });
 
+  // 等小鱼游进来。
+  if (english) await page.waitForTimeout(4200);
   await shot("empty");
   await page.locator(".menubtn--folder").click();
   await shot("folder");

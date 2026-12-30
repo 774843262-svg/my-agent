@@ -107,8 +107,31 @@ export function painter(size: number, detail = true) {
     face.fillStyle = "#FFFFFF"; face.beginPath(); face.arc(EYE.x + r * 0.34, EYE.y - r * 0.36, r * 0.36, 0, 7); face.fill();
   });
 
-  /** blink 是眼睛闭上的程度，0 到 1。 */
-  return function paint(time: number, blink = 0): HTMLCanvasElement {
+  const features = (ctx: Ctx, shut: boolean, open: number) => posed(ctx, size, () => {
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    if (shut) {
+      ctx.lineWidth = 8; ctx.strokeStyle = "#0A1F55";
+      ctx.stroke(new Path2D("M372 222C382 232 398 232 408 222"));
+    } else {
+      ctx.fillStyle = "#0A1F55"; ctx.beginPath(); ctx.arc(EYE.x, EYE.y, EYE.r, 0, 7); ctx.fill();
+      ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(EYE.x + EYE.r * 0.34, EYE.y - EYE.r * 0.36, EYE.r * 0.36, 0, 7); ctx.fill();
+    }
+    ctx.lineWidth = 7; ctx.strokeStyle = "rgb(255 255 255 / 0.72)";
+    for (const gill of GILLS) ctx.stroke(new Path2D(gill));
+    // 张嘴：从嘴角往鼻尖掰开，上下各一排小牙。
+    const drop = 52 * open;
+    ctx.fillStyle = "#8E1F45";
+    ctx.beginPath(); ctx.moveTo(372, 300); ctx.quadraticCurveTo(430, 296, 482, 268); ctx.quadraticCurveTo(476, 290 + drop, 432, 306 + drop); ctx.quadraticCurveTo(388, 312 + drop * 0.7, 372, 300); ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    for (let i = 0; i < 4; i++) {
+      const x = 398 + i * 20;
+      const y = 299 - i * 5.5;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 17, y - 5); ctx.lineTo(x + 9, y + 17 * open); ctx.fill();
+    }
+  });
+
+  /** blink 是眼睛闭上的程度，open 是嘴张开的程度，都是 0 到 1。 */
+  return function paint(time: number, blink = 0, open = 0): HTMLCanvasElement {
     flow(small, 64, time);
     coat.globalCompositeOperation = "source-over";
     coat.globalAlpha = 1;
@@ -131,7 +154,8 @@ export function painter(size: number, detail = true) {
 
     coat.globalCompositeOperation = "source-over";
     coat.drawImage(limb.canvas, 0, 0);
-    if (blink < 0.5) coat.drawImage(face.canvas, 0, 0);
+    if (open > 0.06) features(coat, blink >= 0.5, open);
+    else if (blink < 0.5) coat.drawImage(face.canvas, 0, 0);
     else posed(coat, size, () => {
       coat.lineCap = "round"; coat.lineWidth = 8; coat.strokeStyle = "#0A1F55";
       coat.stroke(new Path2D("M372 222C382 232 398 232 408 222"));
@@ -165,10 +189,10 @@ export function createShark(size: number, count = 90, random = Math.random) {
   // 越靠近尾巴摆动越大。
   const sway = (x: number, time: number) => 0.034 * size * Math.max(0, 0.86 - x / size) ** 1.6 * Math.sin(time * 2.3 + (x / size) * 3.4);
 
-  /** 画在 ctx 的 (0, 0) 到 (size, size)。pointer 是鼠标位置，光点会让开。 */
-  return function draw(ctx: Ctx, time: number, dt: number, pointer?: { x: number; y: number }): void {
+  /** 画在 ctx 的 (0, 0) 到 (size, size)。pointer 是鼠标位置，光点会让开；open 是嘴张开的程度。 */
+  return function draw(ctx: Ctx, time: number, dt: number, pointer?: { x: number; y: number }, open = 0): void {
     // 每隔几秒眨一下眼。
-    const body = paint(time, time % 4.6 > 4.45 ? 1 : 0);
+    const body = paint(time, time % 4.6 > 4.45 ? 1 : 0, open);
     const step = Math.max(1, Math.round(size / 92));
     for (let x = 0; x < size; x += step) ctx.drawImage(body, x, 0, step, size, x, sway(x, time), step, size);
 

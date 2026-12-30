@@ -245,6 +245,21 @@ const cases = {
     assert.equal(await page.getByRole("button", { name: "新建任务", exact: true }).count(), 2);
   },
 
+  async "首页的鲨鱼一直在游，不挡点击"(page) {
+    const frame = () => page.locator(".sea").evaluate((canvas) => canvas.toDataURL().length);
+    const first = await frame();
+    await page.waitForTimeout(600);
+    assert.notEqual(await frame(), first);
+    assert.equal(await page.evaluate(() => document.elementFromPoint(700, 120).classList.contains("sea")), false);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.reload();
+    await box(page).waitFor();
+    await page.waitForTimeout(900);
+    const still = await frame();
+    await page.waitForTimeout(400);
+    assert.equal(await frame(), still);
+  },
+
   async "会话能改名、置顶、删除"(page) {
     const row = page.locator(".sessionrow", { hasText: "拆分导出模块" });
     const act = async (name) => { await row.hover(); await row.getByRole("button", { name: "更多操作" }).click(); await row.getByRole("button", { name, exact: true }).click(); };

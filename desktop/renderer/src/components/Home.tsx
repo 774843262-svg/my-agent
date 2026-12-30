@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
-import { Shark } from "./Logo";
+import { Sea } from "./Logo";
 
 const GREETINGS: readonly MessageKey[] = ["homeGreeting1", "homeGreeting2", "homeGreeting3"];
 
@@ -10,7 +10,7 @@ export function Home({ children }: { children: ReactNode }) {
   const [greeting] = useState(() => GREETINGS[Math.floor(Math.random() * GREETINGS.length)] ?? "homeGreeting1");
   return (
     <main className="home">
-      <Shark />
+      <Sea />
       <h1 className="home__title">{t(greeting)}</h1>
       <div className="home__composer">{children}</div>
     </main>
