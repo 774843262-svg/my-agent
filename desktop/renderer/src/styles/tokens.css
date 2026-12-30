@@ -49,6 +49,10 @@
   --button: linear-gradient(180deg, #3A80FA, #1E60E8);
   --button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(20 60 160 / 0.3), 0 4px 12px rgb(31 102 240 / 0.22);
   --bg-picked: #FFFFFF;
+  --groove-top: #D9E1EE;
+  --groove-bottom: #EDF2F9;
+  --groove-shade: rgb(30 55 110 / 0.17);
+  --groove-edge: rgb(255 255 255 / 0.9);
   --pane-shadow: 0 0 0 1px rgb(30 50 90 / 0.06), 0 2px 12px rgb(30 50 90 / 0.05);
   --aurora: 0.55;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -101,6 +105,10 @@
   --shadow-card: 0 0 0 1px var(--border-strong), 0 8px 28px rgb(0 0 0 / 0.32);
   --shadow-focus: 0 0 0 1px rgb(76 147 255 / 0.5), 0 10px 36px rgb(20 70 200 / 0.24);
   --bg-picked: #2A303C;
+  --groove-top: #10131A;
+  --groove-bottom: #262C38;
+  --groove-shade: rgb(0 0 0 / 0.5);
+  --groove-edge: rgb(255 255 255 / 0.07);
   --pane-shadow: 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 16px rgb(0 0 0 / 0.35);
   --aurora: 0.34;
 }

@@ -6,11 +6,28 @@ import type { MessageKey } from "../i18n/messages";
 
 export const LEVEL_LABELS: Record<Thinking, MessageKey> = { off: "thinkingOff", low: "thinkingLow", high: "thinkingHigh", max: "thinkingMax" };
 const HINTS: Record<Thinking, MessageKey> = { off: "thinkingOffHint", low: "thinkingLowHint", high: "thinkingHighHint", max: "thinkingMaxHint" };
-/** 强度越高，粒子越多、流得越快。 */
-const FLOW: Record<Thinking, { count: number; speed: number }> = {
-  off: { count: 0, speed: 0 }, low: { count: 14, speed: 26 }, high: { count: 34, speed: 58 }, max: { count: 70, speed: 110 },
+/** 强度越高，颜色越浓、光流得越快、光点越多。 */
+const FLOW: Record<Thinking, { colors: readonly string[]; speed: number; count: number }> = {
+  off: { colors: [], speed: 0, count: 0 },
+  low: { colors: ["#4AA6FF", "#8BE4FF", "#3C8DFF"], speed: 0.45, count: 7 },
+  high: { colors: ["#2A62FF", "#1FC3FF", "#5B6BFF"], speed: 0.9, count: 13 },
+  max: { colors: ["#6C4BFF", "#E858FF", "#2E9BFF", "#FF6FB5"], speed: 1.7, count: 22 },
 };
-const SEEDS = Array.from({ length: FLOW.max.count }, () => ({ x: Math.random() * 260, y: Math.random(), pace: 0.5 + Math.random(), size: 0.6 + Math.random() * 1.1, phase: Math.random() * 7 }));
+const SEEDS = Array.from({ length: FLOW.max.count }, () => ({ x: Math.random() * 260, y: Math.random(), pace: 0.5 + Math.random(), size: 1.6 + Math.random() ** 2 * 3.4, phase: Math.random() * 7 }));
+
+/** 一团边缘柔和的光。 */
+function glow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, color: string, alpha: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(rx, ry);
+  const light = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  light.addColorStop(0, color);
+  light.addColorStop(1, color + "00");
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = light;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+}
 
 interface EffortSliderProps { levels: Thinking[]; level: Thinking; active: boolean; onChange(level: Thinking): void }
 
@@ -18,24 +35,33 @@ export function EffortSlider({ levels, level, active, onChange }: EffortSliderPr
   const { t } = useI18n();
   const canvas = useRef<HTMLCanvasElement>(null);
   const speed = useRef(0);
+  const tide = useRef(20);
   const index = Math.max(0, levels.indexOf(level));
 
-  useFrames(canvas, active && level !== "off", (ctx, time, dt) => {
+  useFrames(canvas, active && level !== "off", (ctx, _, dt) => {
     const { clientWidth: width, clientHeight: height } = ctx.canvas;
-    const { count, speed: target } = FLOW[level];
-    speed.current += (target - speed.current) * Math.min(1, dt * 5);
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#FFFFFF";
+    const { colors, speed: target, count } = FLOW[level];
+    speed.current += (target - speed.current) * Math.min(1, dt * 4);
+    const t = (tide.current += dt * speed.current);
+    ctx.fillStyle = colors[0]!;
+    ctx.fillRect(0, 0, width, height);
+    // 几团颜色慢慢流过，互相融在一起。
+    for (let i = 0; i < 6; i++) {
+      const x = ((i * 58 + t * (26 + (i % 3) * 9)) % (width + 140)) - 70;
+      glow(ctx, x, height * (0.5 + 0.38 * Math.sin(t * 0.9 + i * 2.1)), 62, height * 0.95, colors[(i + 1) % colors.length]!, 0.85);
+    }
+    // 液体里的光带。
+    ctx.globalCompositeOperation = "soft-light";
+    for (let i = 0; i < 3; i++) glow(ctx, ((i * 96 + t * 62) % (width + 120)) - 60, height * 0.4, 44, height * 0.8, "#FFFFFF", 0.9);
+    ctx.globalCompositeOperation = "source-over";
+    // 近大远小的光点，越大越柔。
     for (const dot of SEEDS.slice(0, count)) {
-      dot.x += speed.current * dot.pace * dt;
-      if (dot.x > width + 12) dot.x = -12;
-      const y = height * (0.14 + 0.72 * dot.y) + Math.sin(time * 2 + dot.phase) * 1.4;
-      ctx.globalAlpha = 0.3 + 0.6 * Math.abs(Math.sin(time * 1.7 + dot.phase));
-      ctx.lineWidth = dot.size * 1.5;
-      ctx.beginPath();
-      ctx.moveTo(dot.x, y);
-      ctx.lineTo(dot.x - speed.current * dot.pace * 0.11, y);
-      ctx.stroke();
+      dot.x += speed.current * dot.pace * 34 * dt;
+      if (dot.x > width + 10) dot.x = -10;
+      const y = height * (0.2 + 0.6 * dot.y) + Math.sin(t * 1.6 + dot.phase) * 2.4;
+      const twinkle = 0.45 + 0.4 * Math.sin(t * 2 + dot.phase);
+      glow(ctx, dot.x, y, dot.size * 1.9, dot.size * 1.9, "#FFFFFF", twinkle * 0.75);
+      glow(ctx, dot.x, y, dot.size * 0.7, dot.size * 0.7, "#FFFFFF", twinkle);
     }
   });
 

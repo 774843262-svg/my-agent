@@ -39,7 +39,7 @@ export function AccessMenu({ bridge, settings: { access }, onSettings }: AccessM
             {option === access && <Check size={15} aria-hidden />}
           </button>
         ))}
-        <p className="modelmenu__note" role={failed ? "alert" : undefined}>{t(failed ? "accessFailed" : "accessNote")}</p>
+        {failed && <p className="modelmenu__note" role="alert">{t("accessFailed")}</p>}
       </div>
     </>
   );

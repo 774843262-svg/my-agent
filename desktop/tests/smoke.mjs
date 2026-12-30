@@ -246,16 +246,16 @@ const cases = {
   },
 
   async "首页的鲨鱼一直在游，不挡点击"(page) {
-    const frame = () => page.locator(".sea").evaluate((canvas) => canvas.toDataURL().length);
+    const frame = async () => (await page.screenshot({ clip: { x: 260, y: 50, width: 1010, height: 330 } })).toString("base64");
     const first = await frame();
     await page.waitForTimeout(600);
     assert.notEqual(await frame(), first);
-    assert.equal(await page.evaluate(() => document.elementFromPoint(700, 120).classList.contains("sea")), false);
+    assert.equal(await page.evaluate(() => document.elementFromPoint(700, 120).closest(".sea")), null);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.reload();
     await box(page).waitFor();
-    await page.waitForTimeout(900);
-    const still = await frame();
+    let still = "";
+    for (let i = 0; i < 20 && still !== (still = await frame()); i++) await page.waitForTimeout(300);
     await page.waitForTimeout(400);
     assert.equal(await frame(), still);
   },

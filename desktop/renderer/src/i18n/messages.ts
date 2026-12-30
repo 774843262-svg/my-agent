@@ -162,7 +162,6 @@ const zh = {
   accessAutoHint: "改项目文件、离线运行代码不问，其他先问",
   accessFull: "全部自动",
   accessFullHint: "只有操作其他应用时问，退出后恢复逐项审批",
-  accessNote: "哪种都不能改项目外的文件，发给模型前也都会遮住隐私。",
   accessFailed: "没有保存成功，权限没有变。",
 
   folderButton: "文件夹：{0}",
@@ -491,7 +490,6 @@ const en: Record<MessageKey, string> = {
   accessAutoHint: "Edits project files and runs code offline freely, asks for the rest",
   accessFull: "Full auto",
   accessFullHint: "Asks only to operate other apps. Resets when the app quits",
-  accessNote: "In every mode, files outside the project cannot be changed and private data is masked before the model sees it.",
   accessFailed: "Not saved. Permissions are unchanged.",
 
   folderButton: "Folder: {0}",
