@@ -1,10 +1,10 @@
 # my-agent
 
-A security-first coding and personal assistant agent for macOS, written in TypeScript. It has a desktop app and a terminal interface, works with OpenAI-compatible models, asks before every change, and masks private data before the model sees it.
+A security-first coding and personal assistant agent for macOS, written in TypeScript. It has a desktop app and a terminal interface, works with OpenAI-compatible models, asks before every change by default, and masks private data before the model sees it.
 
 ![Home screen](docs/images/home.png)
 
-Every change waits for your approval. The phone number in the request is masked before the model sees it.
+By default, every change waits for your approval. The phone number in the request is masked before the model sees it.
 
 ![Approving a file edit](docs/images/approval.png)
 
