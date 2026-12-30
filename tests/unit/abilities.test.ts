@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
+import { systemPrompt } from "../../src/agent/system-prompt.ts";
 import { parse } from "../../src/documents/markdown.ts";
 import { docx, html, pptx, xlsx } from "../../src/documents/write.ts";
 import { undo } from "../../src/fs/undo.ts";
@@ -171,9 +172,12 @@ describe("skills", () => {
     expect(builtin.length).toBeGreaterThanOrEqual(13);
     expect(builtin.filter(s => s.workflow).map(s => s.name)).toContain("fix-bug");
     for (const s of builtin) expect(s.source?.title ?? s.title).not.toBe(s.name);
+    // Modes that change every answer wait until the user names them.
+    expect(builtin.filter(s => s.manual).map(s => s.name).sort()).toEqual(["i-have-adhd", "megacave", "teach"]);
+    expect(systemPrompt("/w", "m", builtin).content).toContain("- megacave: (Only when the user asks for this skill by name.)");
     // Skills by others keep their licence next to them, and say which commit they came from.
     const others = builtin.filter(s => s.source);
-    expect(others.map(s => s.source!.origin).sort()).toEqual([...Array(4).fill("official"), ...Array(6).fill("open")].sort());
+    expect(others.map(s => s.source!.origin).sort()).toEqual([...Array(4).fill("official"), ...Array(10).fill("open")].sort());
     for (const s of others) {
       expect(s.source!.url).toMatch(/\/tree\/[0-9a-f]{40}\//);
       expect(readFileSync(s.dir + "/LICENSE.txt", "utf8").length).toBeGreaterThan(500);

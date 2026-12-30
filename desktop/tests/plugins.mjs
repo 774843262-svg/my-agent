@@ -40,7 +40,7 @@ const steps = [
   () => call("update_plan", { steps: [{ title: "算数", status: "completed" }, { title: "写 PDF", status: "completed" }] }),
   () => call("computer_read", { app: "Terminal" }),
   () => call("mcp__echo__echo", { text: "你好" }),
-  () => ({ content: "全部做完了。" }),
+  () => ({ content: "全部做完了。看 `页面.html` 和 `报告.pdf`，配置在 `/etc/hosts.txt`。" }),
 ];
 const { model, bodies } = await fakeModel(steps);
 const env = {
@@ -69,7 +69,7 @@ try {
 
   await button(page, "插件").click();
   await page.getByRole("switch").first().waitFor();
-  assert.equal(await page.getByRole("switch").count(), 23);
+  assert.equal(await page.getByRole("switch").count(), 27);
   await shot(page, "plugins-skills");
   await page.getByRole("switch", { name: "写周报" }).click();
   await page.getByRole("radio", { name: "连接（MCP）" }).click();
@@ -121,6 +121,18 @@ try {
 
   await button(page, "打开").click();
   assert.deepEqual(await electron.evaluate(() => globalThis.opened), [join(project, "报告.pdf")]);
+  // 回复里的文件名能点开；网页先问一声，不同意就不开。项目外的路径不能点。
+  await electron.evaluate(() => { globalThis.opened.length = 0; });
+  assert.equal(await page.locator(".md__file").count(), 2);
+  writeFileSync(join(project, "页面.html"), "<p>x");
+  const choose = (response) => electron.evaluate(({ dialog }, answer) => { dialog.showMessageBox = async () => { globalThis.asked = (globalThis.asked ?? 0) + 1; return { response: answer, checkboxChecked: false }; }; }, response);
+  await choose(1);
+  await button(page, "页面.html").click();
+  await button(page, "报告.pdf").click();
+  assert.deepEqual(await electron.evaluate(() => [globalThis.opened, globalThis.asked]), [[join(project, "报告.pdf")], 1]);
+  await choose(0);
+  await button(page, "页面.html").click();
+  assert.deepEqual(await electron.evaluate(() => [globalThis.opened.at(-1), globalThis.asked]), [join(project, "页面.html"), 2]);
   const id = await page.evaluate(() => window.myAgent.listSessions().then((list) => list[0].id));
   for (const path of ["../data/mcp.json", "/etc/hosts"]) await assert.rejects(page.evaluate(([session, file]) => window.myAgent.openFile(session, file, false), [id, path]));
   // 附件：项目外的文件复制进来，密钥文件不行。

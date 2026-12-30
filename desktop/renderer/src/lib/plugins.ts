@@ -1,4 +1,4 @@
-import { AppWindow, BadgeCheck, BarChart3, Bug, Frame, MessagesSquare, Network, NotebookPen, Palette, PenLine, Scissors, ShieldHalf, Stethoscope, CalendarCheck, Code2, FileSpreadsheet, FileText, FlaskConical, FolderTree, Globe, Hammer, Presentation, ScanText, SearchCode, Sparkles, type LucideIcon } from "lucide-react";
+import { AppWindow, BadgeCheck, Feather, GraduationCap, ListChecks, Workflow, BarChart3, Bug, Frame, MessagesSquare, Network, NotebookPen, Palette, PenLine, Scissors, ShieldHalf, Stethoscope, CalendarCheck, Code2, FileSpreadsheet, FileText, FlaskConical, FolderTree, Globe, Hammer, Presentation, ScanText, SearchCode, Sparkles, type LucideIcon } from "lucide-react";
 import type { FeatureId, Origin, SkillInfo } from "../bridge/types";
 import type { Lang, MessageKey } from "../i18n/messages";
 
@@ -15,6 +15,7 @@ const LOOKS: Record<string, [LucideIcon, string]> = {
   "frontend-design": [Palette, "rose"], "security-threat-model": [ShieldHalf, "amber"], "obsidian-markdown": [NotebookPen, "violet"], "json-canvas": [Frame, "cyan"],
   "systematic-debugging": [Stethoscope, "rose"], "verification-before-completion": [BadgeCheck, "green"], "code-simplification": [Scissors, "cyan"], "api-and-interface-design": [Network, "blue"],
   "grilling": [MessagesSquare, "amber"], "humanizer": [PenLine, "violet"],
+  "svg-diagram": [Workflow, "blue"], "megacave": [Feather, "amber"], "i-have-adhd": [ListChecks, "cyan"], "teach": [GraduationCap, "rose"],
 };
 export const lookOf = (skill: SkillInfo): [LucideIcon, string] => (skill.builtin ? LOOKS[skill.name] : undefined) ?? [Sparkles, "violet"];
 
@@ -42,6 +43,10 @@ const ENGLISH: Record<string, [string, string]> = {
   "api-and-interface-design": ["Design an API", "Stable interfaces that are hard to misuse."],
   "grilling": ["Grill a plan", "Asks round after round until every decision is settled."],
   "humanizer": ["Remove the AI tone", "Rewrites text so that it reads like a person wrote it."],
+  "svg-diagram": ["Draw a diagram", "Clean SVG figures of flows, architectures and relations."],
+  "megacave": ["Classical Chinese mode", "Terse answers in Classical Chinese. Say normal mode to stop."],
+  "i-have-adhd": ["Next step first", "Starts with one thing to do now, then small steps. Say normal mode to stop."],
+  "teach": ["Learn by doing", "Short lessons, exercises and a record of progress in your project."],
   "data-to-deck": ["From data to deck", "Raw data to an Excel result and a PowerPoint presentation."],
 };
 export function skillText(skill: SkillInfo, lang: Lang) {

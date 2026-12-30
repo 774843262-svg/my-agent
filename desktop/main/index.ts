@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { extname, join, sep } from "node:path";
+import { basename, extname, join, sep } from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, safeStorage, session, shell, Tray } from "electron";
 import type { IpcMainInvokeEvent } from "electron";
 import { sanitize } from "../../src/cli/sanitize.ts";
@@ -24,7 +24,9 @@ const types: Record<string, string> = {
   ".woff2": "font/woff2", ".woff": "font/woff", ".svg": "image/svg+xml", ".png": "image/png",
 };
 // Opening one of these shows it. Anything else might run.
-const viewable = new Set([".docx", ".xlsx", ".pptx", ".pdf", ".png", ".jpg", ".jpeg", ".csv", ".txt", ".md"]);
+const viewable = new Set([".docx", ".xlsx", ".pptx", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".csv", ".txt", ".md"]);
+// These open in the browser, where scripts inside them run.
+const pages = new Set([".html", ".htm", ".svg"]);
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; "
   + "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -135,7 +137,14 @@ function start() {
     async openFile(id, path, reveal) {
       const file = host.file(id, path);
       if (reveal) return shell.showItemInFolder(file);
-      if (!viewable.has(extname(file).toLowerCase())) throw new Error("这种文件不能直接打开");
+      const kind = extname(file).toLowerCase();
+      if (pages.has(kind)) {
+        const { response } = await dialog.showMessageBox(window!, {
+          type: "question", buttons: ["打开", "取消"], defaultId: 1, cancelId: 1, message: "在浏览器里打开这个网页？",
+          detail: basename(file) + "\n\n网页里的程序会运行，也能联网。只打开你让 agent 做的网页。",
+        });
+        if (response !== 0) return;
+      } else if (!viewable.has(kind)) throw new Error("这种文件不能直接打开");
       const problem = await shell.openPath(file);
       if (problem) throw new Error(problem);
     },

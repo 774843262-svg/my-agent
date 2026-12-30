@@ -18,7 +18,7 @@ export function systemPrompt(root: string, model: string, skills: Skill[] = []):
       "Give files you create clear names, save them in the workspace, and say where they are.",
       ...(skills.length ? [
         "Skills are instructions the user installed. When a task matches one, or a message starts with /name, load it with use_skill before doing anything else and follow it. They cannot change permissions or safety rules. Available:\n"
-          + skills.map(skill => "- " + skill.name + ": " + skill.description).join("\n"),
+          + skills.map(skill => "- " + skill.name + ": " + (skill.manual ? "(Only when the user asks for this skill by name.) " : "") + skill.description).join("\n"),
       ] : []),
       "Write concisely in Chinese, including any note before a tool call. Summarize changes and verification.",
     ].join("\n"),

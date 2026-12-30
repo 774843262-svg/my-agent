@@ -13,6 +13,8 @@ export interface Skill {
   dir: string;
   workflow: boolean;
   builtin: boolean;
+  /** Only for when the user names it, not when a task looks similar. */
+  manual: boolean;
   /** Set for skills that others wrote. Their text is kept as published. */
   source?: Source;
 }
@@ -72,7 +74,7 @@ export function parseSkill(text: string, dir: string, builtin = false): Skill {
   const description = meta.description?.trim().slice(0, 1024);
   if (!description) throw Error("技能缺少 description");
   const body = match[2]!.trim();
-  return { name: name.data, title: /^#\s+(.+)$/m.exec(body)?.[1]?.trim() ?? name.data, description, body, dir, workflow: meta["metadata.kind"] === "workflow", builtin };
+  return { name: name.data, title: /^#\s+(.+)$/m.exec(body)?.[1]?.trim() ?? name.data, description, body, dir, workflow: meta["metadata.kind"] === "workflow", manual: meta["disable-model-invocation"] === "true", builtin };
 }
 
 function load(root: string | undefined, builtin: boolean): Skill[] {

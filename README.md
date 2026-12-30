@@ -35,7 +35,7 @@ pnpm desktop:pack   # build desktop/dist/my-agent-darwin-*/my-agent.app
 
 The desktop app and the terminal share the same kernel and data directory. `src/session/open-agent.ts` wires both. The Electron main process runs the agent. The window only draws events and sends back decisions through a small checked interface.
 
-- The page has no Node access, no network access and cannot navigate or open windows. Every call from it is validated in the main process. It can only open folders picked in the system dialog or used before.
+- The page has no Node access, no network access and cannot navigate or open windows. Every call from it is validated in the main process. File names in replies open on click. Web pages and SVG files ask first, because scripts inside them run in the browser. It can only open folders picked in the system dialog or used before.
 - Real values reach the page only inside a pending approval and are dropped after the decision.
 - An API key saved in settings is encrypted by the macOS keychain and cannot be read back by the page. Otherwise the app reads `MY_AGENT_*` and `PATH` from your login shell. Changing the service address needs confirmation in a system dialog.
 - The composer sets how much runs without asking. *Ask every time* is the default. *Auto in project* runs file edits and offline commands. *Full auto* runs everything except calls that pass restored private values to an external tool, needs confirmation in a system dialog and ends when the app quits. The kernel checks the mode before every call. Path checks, the sandbox, masking and the audit log apply in all three. Network commands in full auto can send project files as they are, without masking.
@@ -75,7 +75,7 @@ The agent can save lasting facts with your approval, either about you (all proje
 
 ## Skills and workflows
 
-A skill is a folder with a `SKILL.md` in the [Agent Skills](https://agentskills.io) format. Thirteen were written for this project, four of them step-by-step workflows. Ten more come from others and are included as published, each with its licence and a link to the exact source in its folder: four official ones from Anthropic, OpenAI and Obsidian, and six from open source authors. The plugin page labels where each skill and connection comes from. The model sees only names and descriptions until it loads one. Type `/` in the desktop composer to pick one, or create, edit, import and switch them off on the plugin page. Your own live in `skills` in the data directory. Project folders are never searched for skills.
+A skill is a folder with a `SKILL.md` in the [Agent Skills](https://agentskills.io) format. Thirteen were written for this project, four of them step-by-step workflows. Fourteen more come from others and are included as published, each with its licence and a link to the exact source in its folder: four official ones from Anthropic, OpenAI and Obsidian, and ten from open source authors. The plugin page labels where each skill and connection comes from. The model sees only names and descriptions until it loads one. Type `/` in the desktop composer to pick one, or create, edit, import and switch them off on the plugin page. Your own live in `skills` in the data directory. Project folders are never searched for skills.
 
 ## MCP servers
 

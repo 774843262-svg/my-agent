@@ -137,3 +137,7 @@
 .swim { display: inline-block; width: 30px; animation: swim 2.6s ease-in-out infinite; }
 .swim img { display: block; }
 @keyframes swim { 0%, 100% { transform: translate(0, 1px) rotate(-3deg); } 50% { transform: translate(5px, -2px) rotate(4deg); } }
+
+/* 能点开的文件名。 */
+.md__file { display: inline; color: var(--blue-text); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--blue) 35%, transparent); text-underline-offset: 3px; }
+.md__file:hover { background: color-mix(in oklab, var(--blue) 14%, var(--bg-surface)); }
