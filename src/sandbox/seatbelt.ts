@@ -67,6 +67,11 @@ export function sandbox(root: string, command: string, network: boolean, { works
   const temp = mkdtempSync(join(realpathSync.native(tmpdir()), "agent-"));
   // The global Git config is outside the sandbox and may name credential helpers.
   env.GIT_CONFIG_GLOBAL = "/dev/null";
+  // Git still looks for ~/.config/git/ignore and attributes, and warns when it cannot read them.
+  Object.assign(env, {
+    GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.excludesFile", GIT_CONFIG_VALUE_0: "/dev/null",
+    GIT_CONFIG_KEY_1: "core.attributesFile", GIT_CONFIG_VALUE_1: "/dev/null",
+  });
   env.TMPDIR = env.TMP = env.TEMP = temp;
   const params: string[] = [];
   function param(path: string) {
