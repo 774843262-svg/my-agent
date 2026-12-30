@@ -115,6 +115,8 @@ section + .sidebar__label { margin-top: 8px; }
 
 /* 内容区像一张浮在底色上的纸。标题栏和左边的红黄绿按钮对齐。 */
 .pane {
+  container: pane / inline-size;
+  grid-template-columns: minmax(0, 1fr);
   --bar-h: 46px;
   display: grid;
   grid-template-rows: var(--bar-h) minmax(0, 1fr);
@@ -127,6 +129,27 @@ section + .sidebar__label { margin-top: 8px; }
   box-shadow: var(--pane-shadow);
 }
 .app > div:first-child:empty + .pane { margin-left: 6px; }
+
+/* 聊天旁边的浏览器。 */
+.app--browsing { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.15fr); }
+.browser { --bar-h: 46px; display: grid; grid-template-rows: var(--bar-h) auto minmax(0, 1fr); min-width: 0; min-height: 0; margin: 6px 6px 6px 0; overflow: hidden; border-radius: 16px; background: var(--bg-surface); box-shadow: var(--pane-shadow); }
+.browser__bar { position: relative; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); }
+.browser__bar .iconbtn:disabled { opacity: 0.35; }
+.browser__address { flex: 1; min-width: 0; height: 30px; margin: 0 6px; padding: 0 12px; border: none; border-radius: 999px; background: var(--accent-soft); font-size: 13px; text-overflow: ellipsis; }
+.browser__address:focus { outline: 2px solid var(--blue); outline-offset: -2px; background: var(--bg-surface); }
+.browser__loading { position: absolute; inset: auto 0 -1px; height: 2px; overflow: hidden; }
+.browser__loading::after { content: ""; display: block; width: 40%; height: 100%; background: var(--flow); animation: browser-loading 1.1s ease-in-out infinite; }
+@keyframes browser-loading { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.browser__note { padding: 8px 14px; background: var(--bg-raised); font-size: 12.5px; color: var(--text-secondary); }
+.browser__page { grid-row: 3; min-height: 0; }
+.browser__empty { display: grid; justify-items: center; align-content: center; gap: 10px; height: 100%; padding: 24px; color: var(--text-secondary); font-size: 13px; text-align: center; }
+.browser__empty code { font-size: 12px; color: var(--text-faint); }
+/* 窄的时候标题栏的按钮只留图标。 */
+@container pane (max-width: 480px) {
+  .main__scroll { padding-inline: 16px; }
+  .dock { padding-inline: 12px; }
+}
+@container pane (max-width: 560px) { .topbar__project span { display: none; } .topbar__project { padding: 0 7px; } }
 
 .main {
   position: relative;
@@ -142,11 +165,11 @@ section + .sidebar__label { margin-top: 8px; }
 .dock { position: relative; padding: 0 32px 16px; }
 /* 内容滚到输入框附近时淡出。 */
 .dock::before { content: ""; position: absolute; inset: -28px 10px auto 0; height: 28px; background: linear-gradient(to top, var(--bg-surface), transparent); pointer-events: none; }
-.dock__inner { position: relative; display: grid; gap: 12px; max-width: var(--column); margin: 0 auto; }
+.dock__inner { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: var(--column); margin: 0 auto; }
 .dock__jump { position: absolute; z-index: 1; bottom: calc(100% + 10px); left: 50%; border-radius: 999px; transform: translateX(-50%); }
 
 /* 首页：整块内容在窗口里居中。 */
-.home { position: relative; isolation: isolate; display: grid; align-content: safe center; justify-items: center; overflow: hidden auto; padding: 0 32px calc(var(--bar-h) + 7vh); }
+.home { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); align-content: safe center; justify-items: center; overflow: hidden auto; padding: 0 32px calc(var(--bar-h) + 7vh); }
 /* 鲨鱼背后缓慢流动的柔光。 */
 .home::before {
   content: "";
@@ -176,7 +199,7 @@ section + .sidebar__label { margin-top: 8px; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .home__title, .home__composer { animation: rise 500ms 60ms ease-out backwards; }
 .home__title { margin: 150px 0 32px; font-size: 30px; font-weight: 650; line-height: 1.35; letter-spacing: -0.01em; text-align: center; text-wrap: balance; text-shadow: 0 0 3px var(--bg-surface), 0 0 10px var(--bg-surface), 0 0 20px var(--bg-surface); }
-.home__composer { display: grid; gap: 12px; width: 100%; max-width: var(--column); }
+.home__composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: var(--column); }
 
 /* 会话右边的“更多”，悬停或键盘聚焦时出现。 */
 .sessionrow { position: relative; }

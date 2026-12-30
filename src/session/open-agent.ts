@@ -21,6 +21,8 @@ import type { Access } from "../security/approval.ts";
 import { listSkills } from "../skills/store.ts";
 import { pluginState } from "../plugins/state.ts";
 import { toolCache } from "../mcp/tool-cache.ts";
+import { browserTools } from "../tools/browser.ts";
+import type { Browser } from "../tools/browser.ts";
 import { computerTools } from "../tools/computer.ts";
 import { documentTools } from "../tools/documents.ts";
 import type { RenderPdf } from "../tools/documents.ts";
@@ -61,6 +63,8 @@ export interface OpenOptions {
   /** Speaks as this character instead of the plain assistant. */
   persona?: (model: string) => { intro: string; style: string };
   extraTools?: Tool[];
+  /** The browser beside the chat, in the desktop app. */
+  browser?: Browser;
   /** Used for remote MCP servers. */
   fetch?: typeof globalThis.fetch;
   /** Sees every audit event after it has been written. */
@@ -78,7 +82,7 @@ export interface OpenedAgent {
 }
 
 /** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
-export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, persona, extraTools = [], fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
+export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, persona, extraTools = [], browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
   // Problems in the MCP file should not leave an empty session behind.
   const external = mcpConfig(config.dataDir, root);
   const store = openSession(config.dataDir, root, config.model, resume);
@@ -95,7 +99,7 @@ export async function openAgent({ config, root, resume, reminders, client, model
   const skills = listSkills(config.dataDir).filter(skill => on("skill:" + skill.name));
   const extras = [
     ...(on("documents") ? documentTools(renderPdf) : []), ...(on("code") ? [runCode(join(config.dataDir, "python"))] : []),
-    ...(on("computer") ? computerTools() : []), ...(skills.length ? [useSkill(skills)] : []),
+    ...(browser && on("browser") ? browserTools(browser) : []), ...(on("computer") ? computerTools() : []), ...(skills.length ? [useSkill(skills)] : []),
   ];
   let current: Message[] = [];
   function system() {

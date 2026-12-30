@@ -24,6 +24,7 @@ import { guardedPath } from "../../src/security/workspace-guard.ts";
 import { listSessions, readSession } from "../../src/session/jsonl-store.ts";
 import { sessionLabels } from "../../src/session/labels.ts";
 import { openAgent, workspace } from "../../src/session/open-agent.ts";
+import type { Browser } from "../../src/tools/browser.ts";
 import type { RenderPdf } from "../../src/tools/documents.ts";
 import type { AgentBridge, AgentEvent, ApprovalAction, ContextUsage, SessionSummary, StoredEvent } from "../renderer/src/bridge/types.ts";
 import { converter, fromMask, history } from "./convert.ts";
@@ -57,6 +58,7 @@ export interface HostOptions {
   client?: LLMClient;
   /** What the user calls the friend. */
   buddyName?(): string;
+  browser?: Browser;
   renderPdf?: RenderPdf;
   fetch?: typeof globalThis.fetch;
 }
@@ -87,7 +89,7 @@ function describe({ name, args, risk, preview, remember, restored = false, ...ac
   return { kind: "tool", name, detail: preview ?? JSON.stringify(args, null, 2), external, sensitive: restored, canRemember };
 }
 
-export function createHost({ config, access, emit, attention, client, buddyName, renderPdf, fetch }: HostOptions) {
+export function createHost({ config, access, emit, attention, client, buddyName, browser, renderPdf, fetch }: HostOptions) {
   const live = new Map<string, Live>();
   const opening = new Map<string, Promise<Live>>();
   // The window may only open folders the user picked or used before.
@@ -119,7 +121,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
       client: client ?? { chat: request => createOpenAICompatClient(settings).chat(request) },
-      model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(buddy && { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) }), ...(fetch && { fetch }),
+      model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(browser && { browser }), ...(buddy && { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) }), ...(fetch && { fetch }),
       onAudit(event) {
         if ("type" in event) push(fromMask({ ts: new Date().toISOString(), ...event }, turnId()));
       },

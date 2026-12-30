@@ -60,6 +60,14 @@ export function summarize(call: ToolCall): Summary {
       return { key: "toolCode", args: [call.args.language === "javascript" ? "JavaScript" : "Python"], code: [] };
     case "use_skill":
       return { key: "toolSkill", args: [text(call.args, "name", "")], code: [0] };
+    case "browser_open": {
+      const url = text(call.args, "url", "");
+      return { key: "toolBrowse", args: [URL.canParse(url) ? new URL(url).host : url], code: [] };
+    }
+    case "browser_read":
+      return { key: "toolPage", args: [], code: [] };
+    case "browser_action":
+      return { key: "toolPageAct", args: [text(call.args, "action", "")], code: [0] };
     case "list_apps":
       return { key: "toolApps", args: [], code: [] };
     case "computer_read":

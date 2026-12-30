@@ -69,15 +69,17 @@ export interface BuddyTask {
   last?: { at: number; status: "running" | "done" | "failed" } | undefined;
 }
 export interface BuddyState { tasks: BuddyTask[]; /** 可以主动来找用户说话。 */ checkIn: boolean; unread: boolean }
+/** 内置浏览器现在的样子。problem 是没打开的原因，download 表示拦下了一次下载。 */
+export interface BrowserState { open: boolean; url: string; title: string; loading: boolean; back: boolean; forward: boolean; problem?: string }
 /** 应用菜单、菜单栏图标和通知让窗口做的事。 */
-export type AppEvent = { type: "open"; view: "buddy" | "new" | "settings" | "search" } | { type: "buddy" };
+export type AppEvent = { type: "open"; view: "buddy" | "new" | "settings" | "search" } | { type: "buddy" } | { type: "browser"; state: BrowserState };
 
 export interface ReminderItem { id: number; text: string; at: number; repeat?: Repeat }
 export interface MemoryItem { id: string; scope: "user" | "project"; text: string }
 /** 用户自己存在本机的内容，显示真实文字。 */
 export interface Notebook { reminders: ReminderItem[]; memories: MemoryItem[] }
 
-export type FeatureId = "documents" | "code" | "computer";
+export type FeatureId = "documents" | "code" | "browser" | "computer";
 /** 从哪来：own 自制，official 厂商官方，open 开源社区，mine 用户自己加的。 */
 export type Origin = "own" | "official" | "open" | "mine";
 export interface SkillInfo {
@@ -127,6 +129,13 @@ export interface AgentBridge {
   setBuddyCheckIn(on: boolean): Promise<void>;
   /** 用户看到最新的消息了。 */
   seeBuddy(): Promise<void>;
+  getBrowser(): Promise<BrowserState>;
+  /** 网址或要搜的词，也可以是 :back :forward :reload :stop :open :close。 */
+  browse(to: string): Promise<void>;
+  /** 网页画在窗口的哪个位置，被别的东西挡住时给 null。 */
+  placeBrowser(bounds: { x: number; y: number; width: number; height: number } | null): Promise<void>;
+  /** 清除登录状态、缓存和历史。返回 false 表示用户没有同意。 */
+  clearBrowser(): Promise<boolean>;
   watch(listener: (event: AppEvent) => void): () => void;
   subscribe(sessionId: string, listener: (e: StoredEvent) => void): () => void;
   /** 向模型服务要可用的模型清单。 */

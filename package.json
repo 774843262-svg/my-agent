@@ -20,7 +20,7 @@
     "desktop": "node desktop/build.ts && electron desktop/build/app",
     "desktop:pack": "node desktop/build.ts && node desktop/pack.ts",
     "desktop:ui": "node desktop/build.ts --mock && node --test desktop/tests/unit.mjs && node desktop/tests/smoke.mjs",
-    "desktop:e2e": "node desktop/build.ts && node desktop/tests/electron.mjs && node desktop/tests/plugins.mjs",
+    "desktop:e2e": "node desktop/build.ts && node desktop/tests/electron.mjs && node desktop/tests/plugins.mjs && node desktop/tests/web.mjs",
     "desktop:icon": "node desktop/icon.ts",
     "desktop:screenshots": "node desktop/build.ts --mock && node desktop/tests/screenshots.mjs"
   },

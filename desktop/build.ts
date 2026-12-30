@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { rgPath } from "@vscode/ripgrep";
 import { build } from "vite";
 import { VERSION } from "../src/main.ts";
+import { installCua } from "./fetch-cua.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const mock = process.argv.includes("--mock");
@@ -23,6 +24,7 @@ if (!mock) {
   mkdirSync(out + "bin", { recursive: true });
   copyFileSync(rgPath, out + "bin/rg");
   execFileSync("/usr/bin/swiftc", ["-O", "-o", out + "bin/mac-helper", here("../src/native/helper.swift")], { stdio: "inherit" });
+  await installCua(out);
   cpSync(here("../src/skills/builtin/"), out + "skills", { recursive: true });
   cpSync(here("assets/"), out, { recursive: true, filter: path => !path.endsWith(".icns") && !path.endsWith(".svg") });
   writeFileSync(out + "package.json", JSON.stringify({ name: "my-agent", productName: "my-agent", version: VERSION, type: "module", main: "main.js" }, null, 2) + "\n");

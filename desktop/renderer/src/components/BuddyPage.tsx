@@ -27,6 +27,8 @@ interface BuddyPageProps {
   onRename(name: string): Promise<void>;
   /** 左栏收起时的展开按钮。 */
   lead: ReactNode;
+  /** 右边和聊天无关的按钮。 */
+  tail: ReactNode;
   model: ReactNode;
   access: ReactNode;
   skills: SkillInfo[];
@@ -54,7 +56,7 @@ export function BuddyPage(props: BuddyPageProps) {
   );
 }
 
-function Chat({ bridge, buddy, avatar, name, onRename, lead, model, access, skills, draft, onDraft, files, onAttach, onDetach, onChange, session, onRestart }: BuddyPageProps & { session: SessionSummary; onRestart(): void }) {
+function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access, skills, draft, onDraft, files, onAttach, onDetach, onChange, session, onRestart }: BuddyPageProps & { session: SessionSummary; onRestart(): void }) {
   const { t, lang } = useI18n();
   const { id } = session;
   const { events, status } = useSession(bridge, id, lang, onChange);
@@ -158,6 +160,7 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, model, access, skil
         ) : <h1 className="topbar__title" onDoubleClick={() => setRenaming(true)}>{name}</h1>}
         <span className="buddy__status" role="status">{t(running ? "buddyThinking" : mood === "sleep" ? "buddySleepy" : "buddyOnline")}</span>
         <span className="topbar__space" />
+        {tail}
         <button type="button" className="topbar__project" aria-pressed={panel} onClick={() => setPanel(!panel)}><ListChecks size={15} aria-hidden /><span>{t("buddyTasks")}</span></button>
         <button type="button" className="iconbtn" popoverTarget="buddy-menu" aria-label={t("titleMore")} title={t("titleMore")}><Ellipsis size={16} aria-hidden /></button>
         <div ref={menu} id="buddy-menu" popover="auto" className="modelmenu modelmenu--session modelmenu--end">

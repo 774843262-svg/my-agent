@@ -1,8 +1,9 @@
-import { PanelLeft } from "lucide-react";
+import { Globe, PanelLeft } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { AgentBridge, BuddyState, Plugins, SessionSummary, Settings } from "./bridge/types";
+import type { AgentBridge, BrowserState, BuddyState, Plugins, SessionSummary, Settings } from "./bridge/types";
 import { AccessMenu } from "./components/AccessMenu";
+import { BrowserPane } from "./components/BrowserPane";
 import { BuddyPage } from "./components/BuddyPage";
 import { Composer } from "./components/Composer";
 import { FolderMenu } from "./components/FolderMenu";
@@ -94,11 +95,14 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   }, []);
   const [buddy, setBuddy] = useState<BuddyState>();
   const loadBuddy = useCallback(() => { bridge.getBuddy().then(setBuddy, () => {}); }, [bridge]);
+  const [browser, setBrowser] = useState<BrowserState>();
   const [searches, setSearches] = useState(0);
   // 应用菜单、菜单栏图标和通知都从这里进来。
   useEffect(() => {
     loadBuddy();
+    bridge.getBrowser().then(setBrowser, () => {});
     return bridge.watch((event) => {
+      if (event.type === "browser") { setBrowser(event.state); return; }
       if (event.type === "buddy") loadBuddy();
       else if (event.view === "new") openNew();
       else if (event.view === "settings") setSettingsAt("general");
@@ -166,8 +170,13 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   const access = <AccessMenu bridge={bridge} settings={settings} onSettings={onSettings} />;
   const model = <ModelMenu bridge={bridge} settings={settings} onSettings={onSettings} onManage={() => setSettingsAt("model")} />;
 
+  const browsing = browser?.open ?? false;
+  // 窗口窄时，打开浏览器就先收起左栏，给聊天留地方。
+  useEffect(() => { if (browsing && window.innerWidth < 1200) setSidebarOpen(false); }, [browsing]);
+  const globe = <button type="button" className="topbar__project" aria-pressed={browsing} onClick={() => { void bridge.browse(browsing ? ":close" : ":open").catch(() => {}); }}><Globe size={15} aria-hidden /><span>{t("browserTitle")}</span></button>;
+
   return (
-    <div className="app">
+    <div className={browsing ? "app app--browsing" : "app"}>
       {sidebarOpen ? (
         <Sidebar
           sessions={sessions}
@@ -189,6 +198,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
       <div className="pane">
         {view !== "buddy" && <TitleBar
           session={inSession}
+          tail={globe}
           actions={actions}
           sidebarOpen={sidebarOpen}
           onSidebar={() => setSidebarOpen(true)}
@@ -201,6 +211,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
             avatar={settings.avatar}
             name={settings.buddyName}
             onRename={(buddyName) => bridge.saveSettings({ buddyName }).then(onSettings)}
+            tail={globe}
             lead={!sidebarOpen && <button type="button" className="iconbtn" aria-label={t("sidebarShow")} title={t("sidebarShow")} onClick={() => setSidebarOpen(true)}><PanelLeft size={16} aria-hidden /></button>}
             model={model}
             access={access}
@@ -257,6 +268,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
             </Home>
           )}
       </div>
+      {browser?.open && <BrowserPane bridge={bridge} state={browser} covered={!!settingsAt} />}
       {settingsAt && <SettingsDialog bridge={bridge} settings={settings} initial={settingsAt} onSaved={onSettings} onClose={() => setSettingsAt(undefined)} />}
     </div>
   );

@@ -105,6 +105,7 @@ export function redaction(root: string, audit: Audit) {
       if (name.startsWith("mcp__")) return nested(args, counts, "Secrets cannot be sent to external tools.");
       if (documents.has(name) && !String(args.path).match(anyToken)) return nested(args, counts, "Secrets cannot be written into documents.");
       if (name === "computer_action" && ![args.app, args.ref, args.key].some(value => String(value).match(anyToken))) return nested(args, counts, "Secrets cannot be typed into other apps.");
+      if (name === "browser_action") return nested(args, counts, "Secrets cannot be typed into web pages.");
       let file: string | undefined;
       for (const [field, text] of Object.entries(args)) {
         if (typeof text !== "string") continue;

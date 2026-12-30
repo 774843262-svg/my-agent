@@ -371,6 +371,28 @@ const cases = {
     assert.equal(await panel.getByRole("switch").isChecked(), false);
   },
 
+  async "浏览器在旁边打开关上，地址栏能输入，聊天不被挤坏"(page) {
+    await button(page, "浏览器").click();
+    const pane = page.getByRole("region", { name: "浏览器" });
+    await pane.getByText("在上面输入网址").waitFor();
+    assert.ok(await button(pane, "后退").isDisabled());
+    await pane.getByRole("textbox").fill("example.com");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.querySelector(".browser__address").value === "https://example.com");
+    for (const width of [1280, 960]) {
+      await page.setViewportSize({ width, height: 700 });
+      if (width === 960) { await button(pane, "关闭浏览器").click(); await pane.waitFor({ state: "detached" }); await button(page, "浏览器").click(); await pane.waitFor(); await button(page, "展开左栏").waitFor(); }
+      await page.waitForTimeout(400);
+      const over = await page.evaluate(() => { const edge = document.querySelector(".pane").getBoundingClientRect().right; return [...document.querySelectorAll(".pane .composer__card, .pane .composer__foot > *, .pane .topbar > *")].filter((item) => item.getBoundingClientRect().right > edge + 0.5 && item.getBoundingClientRect().width > 0).map((item) => item.className); });
+      assert.deepEqual(over, [], `宽 ${width} 时有东西超出聊天区`);
+    }
+    await button(page, "展开左栏").click();
+    await page.locator(".navitem--buddy").click();
+    await page.locator(".chat__due").waitFor();
+    await button(pane, "关闭浏览器").click();
+    await pane.waitFor({ state: "detached" });
+  },
+
   async "附件能拖进来、移除，发出后显示成标签"(page) {
     const drop = (type) => page.evaluate((name) => {
       const dataTransfer = new DataTransfer();

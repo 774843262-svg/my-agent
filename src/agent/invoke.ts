@@ -57,7 +57,7 @@ export async function invoke(agent: Agent, call: ToolCall, ctx: ToolContext, tru
     }
     if (policy === "ask") {
       const preview = tool.preview?.(args);
-      const remember = tool.risk === "external" ? name : tool.remember?.(args);
+      const remember = tool.remember ? tool.remember(args) : tool.risk === "external" ? name : undefined;
       const answer = await approver.approve({ ...action, ...(preview !== undefined && { preview }),
         // Restored private values are confirmed every time.
         ...(remember && !(leaves && argsRewritten) && { remember }) }, ctx.signal);

@@ -69,6 +69,13 @@ async function tour(open, theme, options = {}, english = false) {
   await page.locator(".navitem--buddy").click();
   await page.locator(".chat__due").waitFor();
   await shot("buddy");
+  await page.locator(".sessionrow").first().click();
+  await page.getByRole("button", { name: /^(浏览器|Browser)$/ }).click();
+  await page.locator(".browser").waitFor();
+  await shot("browser");
+  await page.getByRole("button", { name: /^(关闭浏览器|Close browser)$/ }).click();
+  if (options.viewport) await page.getByRole("button", { name: "展开左栏" }).click();
+  await page.locator(".navitem--buddy").click();
   if (options.viewport) { await page.getByRole("button", { name: "定时任务", exact: true }).click(); await shot("buddy-tasks"); }
   if (!english && !options.viewport) {
     for (const [title, name] of [["同步 dist", "state-error"], ["写接口说明", "state-length"], ["拆分导出", "state-aborted"], ["迁移到 TypeScript", "state-limit"]]) {

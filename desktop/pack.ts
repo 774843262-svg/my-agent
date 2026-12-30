@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { flipFuses, FuseV1Options, FuseVersion } from "@electron/fuses";
 import { packager } from "@electron/packager";
+import { checkCua } from "./fetch-cua.ts";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -31,4 +32,6 @@ if (!process.argv.includes("--inspectable")) {
 // Signed for this Mac only. Sharing the app would need an Apple developer certificate.
 execFileSync("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", app]);
 execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
+// Signing must leave the helper with its own signature, which its permission belongs to.
+checkCua(join(app, "Contents/Resources/app/cua"));
 console.log(app);

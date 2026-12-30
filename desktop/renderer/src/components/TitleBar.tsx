@@ -1,5 +1,5 @@
 import { Ellipsis, FolderOpen, PanelLeft, PencilLine, Pin, PinOff, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { SessionSummary } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import { shortPath } from "../lib/format";
@@ -9,13 +9,15 @@ import { RichText } from "./Text";
 interface TitleBarProps {
   session: SessionSummary | undefined;
   actions: SessionActions;
+  /** 右边和当前页面无关的按钮。 */
+  tail: ReactNode;
   sidebarOpen: boolean;
   onSidebar(): void;
   onShowProject(id: string): Promise<void>;
 }
 
 /** 会话上面的一条：标题和它的菜单在左，打开项目文件夹在右。 */
-export function TitleBar({ session, actions, sidebarOpen, onSidebar, onShowProject }: TitleBarProps) {
+export function TitleBar({ session, actions, tail, sidebarOpen, onSidebar, onShowProject }: TitleBarProps) {
   const { t } = useI18n();
   const menu = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string>();
@@ -64,6 +66,8 @@ export function TitleBar({ session, actions, sidebarOpen, onSidebar, onShowProje
           <button type="button" className="topbar__project" title={shortPath(session.workspace)} onClick={() => { setGone(undefined); onShowProject(session.id).catch(() => setGone(session.id)); }}><FolderOpen size={15} aria-hidden /><span>{t("showProject")}</span></button>
         </>
       )}
+      {!session && <span className="topbar__space" />}
+      {tail}
     </header>
   );
 }

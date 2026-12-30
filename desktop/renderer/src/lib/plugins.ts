@@ -5,6 +5,7 @@ import type { Lang, MessageKey } from "../i18n/messages";
 export const FEATURES: Record<FeatureId, { icon: LucideIcon; tone: string; title: MessageKey; hint: MessageKey; missing?: MessageKey }> = {
   documents: { icon: FileText, tone: "blue", title: "featureDocuments", hint: "featureDocumentsHint" },
   code: { icon: Code2, tone: "violet", title: "featureCode", hint: "featureCodeHint", missing: "featureCodeMissing" },
+  browser: { icon: Globe, tone: "blue", title: "featureBrowser", hint: "featureBrowserHint" },
   computer: { icon: AppWindow, tone: "cyan", title: "featureComputer", hint: "featureComputerHint", missing: "featureComputerMissing" },
 };
 

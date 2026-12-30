@@ -105,7 +105,7 @@
 .taskform__foot { display: flex; justify-content: flex-end; gap: 6px; }
 
 /* 窗口窄时，任务面板浮在聊天上面。 */
-@media (max-width: 1160px) {
+@container pane (max-width: 880px) {
   .buddy { position: relative; }
   .buddy--panel { grid-template-columns: minmax(0, 1fr); }
   .buddy .tasks { position: absolute; z-index: 2; inset: 0 0 0 auto; width: 288px; background: var(--bg-surface); box-shadow: -12px 0 32px rgb(20 40 80 / 0.12); }

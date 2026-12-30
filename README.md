@@ -44,6 +44,8 @@ The desktop app and the terminal share the same kernel and data directory. `src/
 - The little shark is someone to talk to, in one long chat of its own, under whatever name you give it. It gives its own view instead of repeating yours, and says it is an AI when asked. It can also do things later: ask for something every morning, or add it in the panel on the right. Due tasks run in that chat under the same permissions, so anything that needs approval waits for you. It may speak first, at most once a day and never at night, and you can turn that off.
 
   ![Chat with the little shark](docs/images/buddy.png)
+- The browser beside the chat is for you and the agent together. It asks once per site before the agent opens, reads or acts on a page, masks private details before they reach the model, and never types passwords or downloads files. Its sign-ins are kept apart from the app.
+- Operating other apps uses the macOS helper from [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (MIT), downloaded at build time against a fixed checksum. It works from the window's text rather than screenshots, because a screenshot cannot be masked. Terminals, code editors, password managers and system settings stay off limits.
 - Closing the window keeps the agent and reminders running in the menu bar. Quit from there or with Cmd+Q.
 - The packaged app is signed for the local Mac only. Set `electron_config_cache` to choose where the Electron download is kept. The output folder must be on a disk that supports symbolic links, so not exFAT.
 

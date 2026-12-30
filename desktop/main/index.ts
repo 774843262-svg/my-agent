@@ -10,6 +10,7 @@ import { listModels } from "../../src/llm/models.ts";
 import { reminderStore } from "../../src/reminders/store.ts";
 import { startReminders } from "../../src/reminders/scheduler.ts";
 import type { AgentBridge, AppEvent, SettingsPatch } from "../renderer/src/bridge/types.ts";
+import { createBrowser } from "./browser.ts";
 import { createBuddy } from "./buddy.ts";
 import { createHost } from "./host.ts";
 import { calls } from "./ipc.ts";
@@ -40,6 +41,10 @@ app.enableSandbox();
 let window: BrowserWindow | undefined;
 let tray: Tray | undefined;
 let quitting = false;
+const browser = createBrowser({
+  window: () => window,
+  changed: state => window?.webContents.send("agent:app", { type: "browser", state } satisfies AppEvent),
+});
 
 async function serve(request: Request) {
   const url = new URL(request.url);
@@ -118,6 +123,7 @@ function lockDown() {
   session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(permission === "clipboard-sanitized-write"));
   session.defaultSession.setPermissionCheckHandler((_, permission) => permission === "clipboard-sanitized-write");
   app.on("web-contents-created", (_, contents) => {
+    if (browser.owns(contents)) return;
     contents.on("will-navigate", event => event.preventDefault());
     contents.on("will-attach-webview", event => event.preventDefault());
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -156,7 +162,7 @@ function start() {
     },
   });
   const host = createHost({
-    config: settings.config, access: settings.access, buddyName: () => settings.get().buddyName, renderPdf, fetch,
+    config: settings.config, access: settings.access, browser: browser.agent, buddyName: () => settings.get().buddyName, renderPdf, fetch,
     emit: (id, event) => window?.webContents.send("agent:event", id, event),
     attention(kind, title, isBuddy) {
       if (window?.isFocused()) return;
@@ -224,6 +230,21 @@ function start() {
     async listModels() {
       if (!settings.hasKey()) throw new Error("还没有填写 API 密钥，请到“设置”里填写。");
       return listModels(settings.config());
+    },
+    async getBrowser() {
+      return browser.state();
+    },
+    browse: to => browser.navigate(to),
+    async placeBrowser(bounds) {
+      browser.setBounds(bounds);
+    },
+    async clearBrowser() {
+      const { response } = await dialog.showMessageBox(window!, {
+        type: "warning", buttons: ["清除", "取消"], defaultId: 1, cancelId: 1, message: "清除内置浏览器的数据？",
+        detail: "网站的登录状态、缓存和浏览历史都会清掉，要重新登录。不影响你平时用的浏览器。",
+      });
+      if (response === 0) await browser.clear();
+      return response === 0;
     },
     async getSettings() {
       return settings.get();

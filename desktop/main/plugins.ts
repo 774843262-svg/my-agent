@@ -7,7 +7,7 @@ import { connectServers } from "../../src/mcp/connect.ts";
 import { toolCache } from "../../src/mcp/tool-cache.ts";
 import { features, pluginState } from "../../src/plugins/state.ts";
 import { createSkill, importSkill, listSkills, skillFiles, updateSkill, userSkillDir } from "../../src/skills/store.ts";
-import { runHelper } from "../../src/tools/computer.ts";
+import { computerAllowed } from "../../src/tools/computer.ts";
 import type { AgentBridge } from "../renderer/src/bridge/types.ts";
 
 export interface PluginOptions {
@@ -24,13 +24,12 @@ type Methods = Pick<Required<AgentBridge>, "getPlugins" | "setPlugin" | "testSer
 
 /** Everything the plugin page does. Changes apply to tasks opened afterwards. */
 export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch }: PluginOptions): Methods {
-  const trusted = (...args: string[]) => runHelper(["trust", ...args]).then(() => true, () => false);
   return {
     async getPlugins() {
       const dir = dataDir();
       const { on } = pluginState(dir);
       const servers = readServers(dir);
-      const allowed = await trusted();
+      const allowed = !on("computer") || await computerAllowed();
       return {
         features: features.map(id => ({ id, on: on(id), ready: id === "computer" ? allowed : id === "code" ? existsSync(join(dir, "python/pandas")) : true })),
         skills: listSkills(dir).map(({ name, title, description, workflow, builtin, source }) => ({
@@ -95,6 +94,6 @@ export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch 
     async removeSkill(name) {
       await trash(userSkillDir(dataDir(), name));
     },
-    allowComputer: () => trusted("prompt"),
+    allowComputer: () => computerAllowed(true),
   };
 }

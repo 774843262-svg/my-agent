@@ -19,6 +19,9 @@ const TITLES: Record<string, MessageKey> = {
   create_spreadsheet: "approvalCreateTitle",
   create_slides: "approvalCreateTitle",
   run_code: "approvalCodeTitle",
+  browser_open: "approvalBrowseTitle",
+  browser_read: "approvalPageTitle",
+  browser_action: "approvalPageActTitle",
   computer_read: "approvalLookTitle",
   computer_action: "approvalOperateTitle",
 };
@@ -32,7 +35,7 @@ function describe(action: ApprovalAction): { heading: MessageKey; label: Message
   switch (action.kind) {
     case "shell": return { heading: "approvalShellTitle", label: "approvalCwd", value: shortPath(action.cwd), content: action.command };
     case "edit": return { heading: "approvalEditTitle", label: "approvalFile", value: action.path, content: action.oldText + action.newText };
-    case "tool": return { heading: action.external ? "approvalExternalTitle" : TITLES[action.name] ?? "approvalToolTitle", label: "approvalTool", value: action.name, content: action.detail };
+    case "tool": return { heading: TITLES[action.name] ?? (action.external ? "approvalExternalTitle" : "approvalToolTitle"), label: "approvalTool", value: action.name, content: action.detail };
   }
 }
 

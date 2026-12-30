@@ -1,4 +1,4 @@
-import { AppWindow, Ban, BellPlus, CalendarClock, Check, ChevronRight, CircleHelp, Code2, FileCheck2, FileText, FolderTree, LoaderCircle, NotebookPen, PencilLine, Plug, Presentation, Search, Sheet, Sparkles, SquareTerminal, Wrench, X, type LucideIcon } from "lucide-react";
+import { AppWindow, Ban, BellPlus, Globe, CalendarClock, Check, ChevronRight, CircleHelp, Code2, FileCheck2, FileText, FolderTree, LoaderCircle, NotebookPen, PencilLine, Plug, Presentation, Search, Sheet, Sparkles, SquareTerminal, Wrench, X, type LucideIcon } from "lucide-react";
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
@@ -25,6 +25,9 @@ const ICONS: Record<string, LucideIcon> = {
   run_code: Code2,
   use_skill: Sparkles,
   list_apps: AppWindow,
+  browser_open: Globe,
+  browser_read: Globe,
+  browser_action: Globe,
   computer_read: AppWindow,
   computer_action: AppWindow,
 };

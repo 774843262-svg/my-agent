@@ -10,6 +10,7 @@ type Method = Exclude<keyof AgentBridge, "subscribe" | "watch">;
 
 const id = z.string().regex(/^[0-9]{13}-[a-f0-9]{12}$/);
 const call = z.string().min(1).max(200);
+const pixels = z.int().nonnegative().max(20_000);
 const task = z.int().positive();
 const path = z.string().min(1).max(4096);
 
@@ -60,6 +61,10 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   changeBuddyTask: z.tuple([task, z.enum(["run", "pause", "resume", "remove"])]),
   setBuddyCheckIn: z.tuple([z.boolean()]),
   seeBuddy: z.tuple([]),
+  getBrowser: z.tuple([]),
+  browse: z.tuple([z.string().min(1).max(4000)]),
+  placeBrowser: z.tuple([z.strictObject({ x: pixels, y: pixels, width: pixels, height: pixels }).nullable()]),
+  clearBrowser: z.tuple([]),
 };
 
 export type Reply = { ok: true; value: unknown } | { ok: false; error: string };

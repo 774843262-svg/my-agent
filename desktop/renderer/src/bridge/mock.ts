@@ -5,7 +5,7 @@ import { createVault } from "./redact";
 import { BUDDY_ID, buddyHistory, buddyStory } from "./buddyStory";
 import { cartStory } from "./story";
 import type { ApprovalResult, StoryContext, StoryFn } from "./storyContext";
-import type { AgentBridge, AppEvent, BuddyState, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
+import type { AgentBridge, AppEvent, BrowserState, BuddyState, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
 
 const WORKSPACES = ["~/projects/demo-shop", "~/projects/notes-cli", "~/projects/ledger-tools"];
 
@@ -255,6 +255,15 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     this.watchers.add(listener);
     return () => { this.watchers.delete(listener); };
   }
+  private browser: BrowserState = { open: false, url: "", title: "", loading: false, back: false, forward: false };
+  async getBrowser(): Promise<BrowserState> { return { ...this.browser }; }
+  async browse(to: string): Promise<void> {
+    if (to === ":open" || to === ":close") this.browser = { ...this.browser, open: to === ":open" };
+    else if (!to.startsWith(":")) this.browser = { ...this.browser, open: true, url: to.startsWith("http") ? to : "https://" + to, title: to, back: !!this.browser.url };
+    for (const listener of this.watchers) listener({ type: "browser", state: { ...this.browser } });
+  }
+  async placeBrowser(): Promise<void> {}
+  async clearBrowser(): Promise<boolean> { return true; }
   async getBuddy(): Promise<BuddyState> {
     const titles: Record<number, string> = this.settings.language === "en" ? { 1: "Check for new to-dos", 2: "Tidy up this week's notes" } : {};
     return structuredClone({ ...this.buddy, tasks: this.buddy.tasks.map((task) => ({ ...task, title: titles[task.id] ?? task.title })) });

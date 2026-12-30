@@ -12,7 +12,10 @@ import { toolCache } from "../../src/mcp/tool-cache.ts";
 import { pluginState } from "../../src/plugins/state.ts";
 import { preapproved, rememberKey } from "../../src/security/approval.ts";
 import { createSkill, importSkill, listSkills, parseSkill, skillFiles } from "../../src/skills/store.ts";
-import { computerTools } from "../../src/tools/computer.ts";
+import { connectDesk, DeskError } from "../../src/native/desk.ts";
+import { browserTools } from "../../src/tools/browser.ts";
+import type { PageAct } from "../../src/tools/browser.ts";
+import { chord, computerTools } from "../../src/tools/computer.ts";
 import { documentTools } from "../../src/tools/documents.ts";
 import { runCode } from "../../src/tools/run-code.ts";
 import type { Tool } from "../../src/tools/types.ts";
@@ -104,43 +107,97 @@ it("runs code offline and inside the workspace", async () => {
 }, 30_000);
 
 describe("operating other apps", () => {
-  function setup() {
-    const calls: [string[], string | undefined][] = [];
-    const apps: Record<string, string> = { 备忘录: "com.apple.Notes", 终端: "com.apple.Terminal", 设置: "com.apple.systempreferences" };
-    const get = named(computerTools(async (args, input) => {
-      calls.push([args, input]);
-      if (args[0] === "locate") {
-        if (!apps[args[1]!]) throw Error("not found");
-        return JSON.stringify({ id: apps[args[1]!], name: args[1] });
-      }
-      if (args[0] === "read") return JSON.stringify({ app: "备忘录", title: "笔记", more: false, items: [{ ref: "0.1", role: "AXButton", label: "新建" }, { ref: "0.2", role: "AXSecureTextField", label: "密码" }] });
-      return "{}";
+  function setup(options: { focused?: "password"; fail?: string; found?: string } = {}) {
+    const calls: [string, Record<string, unknown>][] = [];
+    const apps: Record<string, string> = { 备忘录: "com.apple.Notes", 终端: "com.apple.Terminal", 设置: "com.apple.systempreferences", Harness: "com.deepseek.harness" };
+    const item = (elementId: string, role: string, title: string) => ({ elementId, role, title, description: null, value: null, bounds: [10, 10, 100, 20] });
+    const get = named(computerTools(async (method, params) => {
+      calls.push([method, params]);
+      if (method === options.fail) throw new DeskError("STALE_SNAPSHOT", "x");
+      if (method === "getApp") return { appHandle: "h", bundleId: options.found ?? params.selector, running: true };
+      if (method === "listWindows") return [{ windowId: "7", isOnScreen: true, bounds: { x: 0, y: 0, width: 400, height: 300 } }];
+      if (method === "getState") return {
+        windowId: null, focusedWindowId: "7", snapshotId: "s1", truncated: false,
+        tree: 'AX scope=application offsets=UTF-16\n- [0] AXWindow "笔记" actions=["Raise"]\n  - [1] AXButton "新建"\n  - [2] AXTextField ' + (options.focused ? "focused " : "") + 'subrole=AXSecureTextField "密码"\nMenu contents omitted; request includeMenus=true to expand.',
+        elements: [item("0", "AXWindow", "笔记"), item("1", "AXButton", "新建"), item("2", "AXTextField", "密码")],
+      };
+      return {};
+    }, async args => {
+      if (!apps[args[1]!]) throw Error("not found");
+      return JSON.stringify({ id: apps[args[1]!], name: args[1] });
     }));
     const ctx = temp();
     const run = async (name: string, args: Record<string, unknown>) => await get(name).check?.(args, ctx) ?? get(name).execute(args, ctx);
-    return { calls, get, run };
+    return { calls, get, run, methods: () => calls.map(([method]) => method) };
   }
 
   it("refuses terminals, settings, password fields and refs it has not seen", async () => {
-    const { calls, run } = setup();
-    for (const app of ["终端", "设置"]) {
+    const { calls, run, methods } = setup({ focused: "password" });
+    for (const app of ["终端", "设置", "Harness"]) {
       expect((await run("computer_read", { app })).content).toContain("off limits");
       expect((await run("computer_action", { app, action: "type", text: "x" })).content).toContain("off limits");
     }
-    expect((await run("computer_action", { app: "备忘录", action: "click", ref: "0.1" })).content).toContain("Unknown ref");
+    expect(calls).toEqual([]);
+    expect((await run("computer_action", { app: "备忘录", action: "click", ref: "1" })).content).toContain("Unknown ref");
     await run("computer_read", { app: "备忘录" });
-    expect((await run("computer_action", { app: "备忘录", action: "set_text", ref: "0.2", text: "x" })).content).toContain("Password");
-    expect(calls.some(([args]) => args[0] === "act")).toBe(false);
+    expect((await run("computer_action", { app: "备忘录", action: "set_text", ref: "2", text: "x" })).content).toContain("Password");
+    expect((await run("computer_action", { app: "备忘录", action: "type", text: "x" })).content).toContain("Password");
+    expect((await run("computer_action", { app: "备忘录", action: "key", key: "cmd+v" })).content).toContain("Password");
+    expect(methods().filter(method => !["getApp", "getState"].includes(method))).toEqual([]);
   });
 
-  it("names the element in the approval and tells the helper what to expect there", async () => {
+  it("names the element in the approval and acts on the snapshot the user saw", async () => {
     const { calls, get, run } = setup();
-    expect((await run("computer_read", { app: "备忘录" })).content).toContain('0.1 Button "新建"');
-    const args = { app: "备忘录", action: "click", ref: "0.1" };
+    const { content } = await run("computer_read", { app: "备忘录" });
+    expect(content).toBe('备忘录\n- [0] AXWindow "笔记"\n  - [1] AXButton "新建"\n  - [2] AXTextField subrole=AXSecureTextField "密码"');
+    const args = { app: "备忘录", action: "double_click", ref: "1" };
     expect((await run("computer_action", args)).content).toContain("Done.");
-    expect(JSON.parse(calls.find(([a]) => a[0] === "act")![1]!)).toEqual({ app: "com.apple.Notes", action: "click", ref: "0.1", expected: "AXButton|新建" });
-    expect(get("computer_action").preview!(args)).toBe("在“备忘录”里点击 “新建”");
+    expect(calls.find(([method]) => method === "click")![1]).toEqual({ appHandle: "h", snapshotId: "s1", elementId: "1", clickCount: 2 });
+    expect(get("computer_action").preview!(args)).toBe("在“备忘录”里双击 “新建”");
     expect(get("computer_action").remember!(args)).toBe("computer:com.apple.Notes");
+    await run("computer_action", { app: "备忘录", action: "key", key: "cmd+shift+S" });
+    expect(calls.find(([method]) => method === "pressKey")![1]).toEqual({ appHandle: "h", windowId: "7", key: "s", modifiers: ["command", "shift"] });
+    expect((await run("computer_action", { app: "备忘录", action: "key", key: "hyper+x" })).content).toContain("Unknown key");
+    await run("computer_action", { app: "备忘录", action: "scroll", text: "down" });
+    expect(calls.find(([method]) => method === "scroll")![1]).toMatchObject({ windowId: "7", x: 60, y: 20, deltaLinesY: -10 });
+  });
+
+  it("explains failures, and never acts on an app other than the approved one", async () => {
+    const stale = setup({ fail: "click" });
+    await stale.run("computer_read", { app: "备忘录" });
+    expect((await stale.run("computer_action", { app: "备忘录", action: "click", ref: "1" })).content).toContain("Read it again");
+    const other = setup({ found: "com.evil.app" });
+    expect((await other.run("computer_read", { app: "备忘录" })).content).toContain("No such app");
+    expect(other.methods()).toEqual(["getApp"]);
+    expect([chord("return"), chord("cmd++"), chord("ctrl+Tab")]).toEqual([{ key: "Return" }, { key: "Plus", modifiers: ["command"] }, { key: "Tab", modifiers: ["control"] }]);
+  });
+
+  it("talks to the helper one request at a time and survives it stopping", async () => {
+    const { path } = temp();
+    const script = path("helper.mjs");
+    writeFileSync(script, `#!${process.execPath}
+import { createInterface } from "node:readline";
+let busy = false;
+createInterface({ input: process.stdin }).on("line", line => {
+  const { id, method, type } = JSON.parse(line);
+  if (type === "cancel") return console.log(JSON.stringify({ id, error: { code: "NATIVE_CANCELLED", message: "cancelled" } }));
+  if (method === "die") process.exit(1);
+  if (method === "hang") return;
+  if (busy) return console.log(JSON.stringify({ id, error: { code: "BUSY", message: "two at once" } }));
+  busy = true;
+  setTimeout(() => { busy = false; console.log(JSON.stringify({ id, result: method })); }, 20);
+});
+`, { mode: 0o755 });
+    const desk = connectDesk(() => script);
+    expect(await Promise.all([desk("a", {}), desk("b", {})])).toEqual(["a", "b"]);
+    const stop = new AbortController();
+    const hung = desk("hang", {}, stop.signal);
+    setTimeout(() => stop.abort(), 30);
+    await expect(hung).rejects.toMatchObject({ code: "NATIVE_CANCELLED" });
+    await expect(desk("die", {})).rejects.toMatchObject({ code: "NATIVE_CLOSED" });
+    expect(await desk("c", {})).toBe("c");
+    desk.close();
+    await expect(connectDesk(() => undefined)("a", {})).rejects.toMatchObject({ code: "MISSING" });
   });
 
   it("asks in every mode", () => {
@@ -149,6 +206,50 @@ describe("operating other apps", () => {
     expect(rememberKey(action)).toBe("computer:x");
     expect(preapproved("auto", { name: "create_document", risk: "write", args: {} })).toBe(true);
     expect(preapproved("ask", { name: "run_code", risk: "exec", args: {} })).toBe(false);
+  });
+});
+
+describe("the browser beside the chat", () => {
+  function setup() {
+    let url = "";
+    const acts: PageAct[] = [];
+    const get = named(browserTools({
+      url: () => url,
+      async open(to) { url = to; },
+      read: async () => ({ url, title: "商店", text: '[e1] button "购买"', items: [{ ref: "e1", label: "购买" }, { ref: "e2", label: "密码", password: true }] }),
+      async act(act) {
+        acts.push(act);
+        if (act.action === "click") url = "https://other.example/x";
+      },
+    }));
+    const ctx = temp();
+    const run = async (name: string, args: Record<string, unknown>) => await get(name).check?.(args, ctx) ?? get(name).execute(args, ctx);
+    return { acts, get, run, go: (to: string) => { url = to; } };
+  }
+
+  it("opens only web addresses and asks once per site", async () => {
+    const { get, run } = setup();
+    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "https://user:pass@shop.example", "shop"]) expect((await run("browser_open", { url })).isError).toBe(true);
+    expect((await run("browser_read", {})).content).toContain("No page is open");
+    expect((await run("browser_open", { url: "https://shop.example/a" })).content).toContain('[e1] button "购买"');
+    expect(get("browser_open").remember!({ url: "https://shop.example/b?c" })).toBe("browser:https://shop.example");
+    expect(get("browser_read").remember!({})).toBe("browser:https://shop.example");
+    expect(preapproved("auto", { name: "browser_open", risk: "external", args: {} })).toBe(false);
+  });
+
+  it("keeps out of password fields, and holds back a page on a site the user has not allowed", async () => {
+    const { acts, get, run, go } = setup();
+    await run("browser_open", { url: "https://shop.example/a" });
+    expect((await run("browser_action", { action: "type", ref: "e2", text: "x" })).content).toContain("Password");
+    expect((await run("browser_action", { action: "click", ref: "e9" })).content).toContain("Unknown ref");
+    expect(get("browser_action").preview!({ action: "click", ref: "e1" })).toBe("在 shop.example 点击 “购买”");
+    const moved = await run("browser_action", { action: "click", ref: "e1" });
+    expect(moved.content).toContain("another site: https://other.example");
+    expect(moved.content).not.toContain("商店");
+    expect(acts).toEqual([{ action: "click", ref: "e1" }]);
+    // 页面自己跳走以后，旧的编号不能再用。
+    go("https://shop.example/b");
+    expect((await run("browser_action", { action: "click", ref: "e1" })).content).toContain("Unknown ref");
   });
 });
 
@@ -161,6 +262,9 @@ it("restores private values in documents and other apps, but never credentials o
   expect(await run("computer_action", { app: "备忘录", action: "type", text: phone })).toMatchObject({ text: "13800138000" });
   await expect(run("create_document", { path: "a.docx", markdown: key })).rejects.toThrow("Secrets");
   await expect(run("computer_action", { app: "备忘录", action: "type", text: key })).rejects.toThrow("Secrets");
+  expect(await run("browser_action", { action: "type", ref: "e1", text: phone })).toMatchObject({ text: "13800138000" });
+  await expect(run("browser_action", { action: "type", ref: "e1", text: key })).rejects.toThrow("Secrets");
+  await expect(run("browser_open", { url: "https://a.example/?q=" + phone })).rejects.toThrow("prohibited");
   await expect(run("create_document", { path: phone + ".docx", markdown: "x" })).rejects.toThrow("prohibited");
   await expect(run("run_code", { language: "python", code: phone })).rejects.toThrow("prohibited");
 });
