@@ -279,6 +279,26 @@ const cases = {
     await renamed.waitFor({ state: "detached" });
   },
 
+  async "标题能改名，上下文面板能调上限和压缩"(page) {
+    await page.getByRole("button", { name: "写接口说明文档" }).click();
+    await page.locator(".notice").waitFor();
+    await button(page, "标题菜单").click();
+    await page.locator("#title-menu").getByRole("button", { name: "改名" }).click();
+    await page.getByRole("textbox", { name: "改名" }).fill("接口文档");
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { name: "接口文档" }).waitFor();
+    assert.equal(await page.locator(".sessionrow", { hasText: "接口文档" }).count(), 1);
+    await button(page, "上下文已用 20%").click();
+    const panel = page.getByRole("dialog", { name: "上下文" });
+    await panel.getByText("18.6万").waitFor();
+    await panel.getByText("20.1万 / 100万").waitFor();
+    await panel.getByRole("radio", { name: "50万" }).click({ force: true });
+    await panel.getByText("已使用 40%").waitFor();
+    await panel.getByRole("button", { name: "压缩会话" }).click();
+    await panel.getByText("已使用 7%").waitFor();
+    await page.getByText("早先的对话已压缩成摘要：20.1万 → 3.7万").waitFor();
+  },
+
   async "附件能拖进来、移除，发出后显示成标签"(page) {
     const drop = (type) => page.evaluate((name) => {
       const dataTransfer = new DataTransfer();

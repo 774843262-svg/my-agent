@@ -58,7 +58,7 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --spring: cubic-bezier(0.3, 1.4, 0.5, 1);
   interpolate-size: allow-keywords;
-  --bar-h: 46px;
+  --bar-h: 58px;
   --sidebar-w: 256px;
   --column: 710px;
 }

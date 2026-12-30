@@ -27,6 +27,34 @@ export function contextSize({ history, registry }: Agent) {
   return last ? last.tokens + estimate(history.slice(last.count)) : estimate(history, registry.specs);
 }
 
+/** The share of the budget at which a turn compresses by itself. */
+export const COMPACT_AT = 0.8;
+
+export type ContextPart = "messages" | "tools" | "mcp" | "system" | "skills" | "memory";
+/** What fills the context. The parts are estimates, scaled to the total the service reported. */
+export function contextUsage(agent: Agent) {
+  const system = agent.system?.() ?? [];
+  const shown = new Set<Message>([...system, ...(agent.systemUsed ?? [])]);
+  const specs = agent.registry.specs;
+  const mcp = specs.filter(spec => spec.function.name.startsWith("mcp__"));
+  const [prompt = "", memory = "", ...notes] = system.map(m => m.content ?? "");
+  const at = prompt.indexOf("\nSkills are instructions");
+  const end = at < 0 ? -1 : prompt.lastIndexOf("\nWrite concisely");
+  const skills = at < 0 ? "" : prompt.slice(at, end);
+  const text = (content: string) => content ? estimate([{ role: "system", content }]) : 0;
+  const parts: Record<ContextPart, number> = {
+    messages: estimate(agent.history.filter(m => m.role !== "system" && !shown.has(m))),
+    tools: estimate([], specs.filter(spec => !mcp.includes(spec))), mcp: mcp.length ? estimate([], mcp) : 0,
+    system: text(prompt) - text(skills), skills: text(skills), memory: text(memory) + notes.reduce((sum, note) => sum + text(note), 0),
+  };
+  const sum = Object.values(parts).reduce((a, b) => a + b, 0);
+  const reported = calibration.has(agent.history);
+  const used = reported ? contextSize(agent) : sum;
+  // Fixed parts are small and well estimated, so a difference mostly comes from the messages.
+  parts.messages = Math.max(0, parts.messages + used - sum);
+  return { max: budget(agent), used, parts, compactAt: Math.floor(budget(agent) * COMPACT_AT) };
+}
+
 function tailStart(history: Message[], limit: number) {
   let i = history.length;
   while (i > 0) {
@@ -44,7 +72,7 @@ export async function compact(agent: Agent, signal: AbortSignal, force = false):
   const { history, registry, hooks, store } = agent;
   const before = contextSize(agent);
   const max = budget(agent);
-  if (!force && before < max * 0.8) return;
+  if (!force && before < max * COMPACT_AT) return;
   hooks.privacy.messages(history, "beforeModelRequest");
   const system = history.filter(m => m.role === "system");
   const past = history.slice(system.length);

@@ -55,6 +55,10 @@ async function tour(open, theme, options = {}, english = false) {
   await allow.click();
   await page.getByText(/4 项全部通过|all 4 tests/).waitFor();
   await shot("main");
+  await page.locator(".meter").click();
+  await page.locator(".contextmenu").getByText(/18\.6万|186K/).waitFor();
+  await shot("context");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^(隐私记录|Privacy log)$/ }).click();
   await shot("privacy");
   await page.getByRole("button", { name: /设置|Settings/ }).click();

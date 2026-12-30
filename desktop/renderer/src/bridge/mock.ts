@@ -4,7 +4,7 @@ import { mockPlugins } from "./mockPlugins";
 import { createVault } from "./redact";
 import { cartStory } from "./story";
 import type { ApprovalResult, StoryContext, StoryFn } from "./storyContext";
-import type { AgentBridge, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
+import type { AgentBridge, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
 
 const WORKSPACES = ["~/projects/demo-shop", "~/projects/notes-cli", "~/projects/ledger-tools"];
 
@@ -69,6 +69,7 @@ export function createMockBridge(): AgentBridge {
 
 class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugins>> {
   private settings: Settings = {
+    contextTokens: 1_000_000,
     baseURL: "https://api.example.com/v1",
     model: "deepseek-flash",
     thinking: "high",
@@ -222,6 +223,20 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
   async pinSession(id: string, pinned: boolean): Promise<void> { this.labels.set(id, { ...this.labels.get(id), pinned }); }
   async deleteSession(id: string): Promise<boolean> { return this.sessions.delete(id); }
   async attach(_workspace: string, files?: File[]): Promise<string[]> { return files?.map((file) => "附件/" + file.name) ?? ["资料/报价单.xlsx"]; }
+
+  private compacted = new Set<string>();
+  async getContext(id: string, detail?: boolean): Promise<ContextUsage> {
+    const max = this.settings.contextTokens;
+    const messages = this.compacted.has(id) ? 21_400 : 186_300;
+    const parts = { messages, tools: 6_900, mcp: 4_200, system: 1_150, skills: 2_300, memory: 640 };
+    return { max, used: Object.values(parts).reduce((a, b) => a + b, 0), compactAt: max * 0.8, ...(detail && { parts }) };
+  }
+  async compactSession(id: string): Promise<void> {
+    await delay(500);
+    this.compacted.add(id);
+    this.push(id, { type: "compacted", turnId: "turn-" + this.turnSeq, before: 201_490, after: 36_590 });
+  }
+  async showProject(): Promise<void> {}
 
   async pickWorkspace(): Promise<string | null> {
     await delay(220);

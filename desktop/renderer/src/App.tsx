@@ -10,6 +10,7 @@ import { Notice } from "./components/Notice";
 import { NotebookPage } from "./components/NotebookPage";
 import { PluginsPage } from "./components/PluginsPage";
 import { PrivacyPage } from "./components/PrivacyPage";
+import type { SessionActions } from "./components/SessionRow";
 import { SessionView } from "./components/SessionView";
 import { SettingsDialog, type SettingsSection } from "./components/SettingsDialog";
 import { Sidebar, type View } from "./components/Sidebar";
@@ -134,6 +135,17 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   }, []);
 
   const inSession = view === "chat" || view === "privacy" ? current : undefined;
+  const actions: SessionActions = {
+    onOpen: (id) => { setCurrentId(id); setView("chat"); },
+    onRename: (id, title) => { void bridge.renameSession(id, title).then(refresh); },
+    onPin: (id, pinned) => { void bridge.pinSession(id, pinned).then(refresh); },
+    onDelete: (id) => {
+      bridge.deleteSession(id).then((gone) => {
+        if (gone && id === currentId) openNew();
+        refresh();
+      }, (error: unknown) => { openNew(); setStartError(error instanceof Error ? error.message : String(error)); });
+    },
+  };
   const access = <AccessMenu bridge={bridge} settings={settings} onSettings={onSettings} />;
   const model = <ModelMenu bridge={bridge} settings={settings} onSettings={onSettings} onManage={() => setSettingsAt("model")} />;
 
@@ -147,26 +159,19 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
           onHide={() => setSidebarOpen(false)}
           onNew={openNew}
           onNewIn={(path) => { setPicked(path); openNew(); }}
-          actions={{
-            onOpen: (id) => { setCurrentId(id); setView("chat"); },
-            onRename: (id, title) => { void bridge.renameSession(id, title).then(refresh); },
-            onPin: (id, pinned) => { void bridge.pinSession(id, pinned).then(refresh); },
-            onDelete: (id) => {
-              bridge.deleteSession(id).then((gone) => {
-                if (gone && id === currentId) openNew();
-                refresh();
-              }, (error: unknown) => { openNew(); setStartError(error instanceof Error ? error.message : String(error)); });
-            },
-          }}
+          actions={actions}
           onView={setView}
           onSettings={() => setSettingsAt("general")}
         />
       ) : <div />}
       <div className="pane">
         <TitleBar
-          title={inSession && (inSession.title || t("untitled"))}
+          session={inSession}
+          actions={actions}
           sidebarOpen={sidebarOpen}
           onSidebar={() => setSidebarOpen(true)}
+          onNewHere={(path) => { setPicked(path); openNew(); }}
+          onShowProject={(id) => { void bridge.showProject(id).catch(() => {}); }}
         />
         {view === "plugins" ? (
           <PluginsPage bridge={bridge} plugins={plugins} onChange={loadPlugins} onUse={({ name }) => { setDraft("", `/${name} `); openNew(); }} />
@@ -177,6 +182,8 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               bridge={bridge}
               session={current}
               model={model}
+              settings={settings}
+              onSettings={onSettings}
               access={access}
               skills={skills}
               view={view}

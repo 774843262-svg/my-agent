@@ -1,12 +1,13 @@
 import { ArrowDown, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AgentBridge, SessionSummary, SkillInfo } from "../bridge/types";
+import type { AgentBridge, SessionSummary, Settings, SkillInfo } from "../bridge/types";
 import { useSession } from "../hooks/useSession";
 import { useI18n } from "../i18n/I18nContext";
 import { buildTimeline, isRunning, lastUserText, pendingApproval, pendingQuestion, undoable } from "../lib/timeline";
 import { withFiles } from "../lib/files";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { Composer } from "./Composer";
+import { ContextMenu } from "./ContextMenu";
 import { Conversation } from "./Conversation";
 import { FileOpener } from "./ToolCall";
 import { Notice } from "./Notice";
@@ -17,6 +18,8 @@ interface SessionViewProps {
   bridge: AgentBridge;
   session: SessionSummary;
   model: ReactNode;
+  settings: Settings;
+  onSettings(settings: Settings): void;
   access: ReactNode;
   skills: SkillInfo[];
   view: "chat" | "privacy";
@@ -31,7 +34,7 @@ interface SessionViewProps {
   onNewSession(): void;
 }
 
-export function SessionView({ bridge, session, model, access, skills, view, draft, onDraft, files, onAttach, onDetach, takeFirst, onChange, onNewSession }: SessionViewProps) {
+export function SessionView({ bridge, session, model, settings, onSettings, access, skills, view, draft, onDraft, files, onAttach, onDetach, takeFirst, onChange, onNewSession }: SessionViewProps) {
   const { t, lang } = useI18n();
   const { id } = session;
   const { events, status, reload } = useSession(bridge, id, lang, onChange);
@@ -46,7 +49,8 @@ export function SessionView({ bridge, session, model, access, skills, view, draf
   const running = useMemo(() => isRunning(events), [events]);
   const question = useMemo(() => pendingQuestion(events), [events]);
   const changed = useMemo(() => undoable(events), [events]);
-  const lastEvent = events.findLast(({ event }) => event.type !== "redacted" && event.type !== "warning")?.event;
+  const version = useMemo(() => events.filter(({ event }) => event.type === "turn_finished" || event.type === "compacted").length, [events]);
+  const lastEvent = events.findLast(({ event }) => event.type !== "redacted" && event.type !== "warning" && event.type !== "compacted")?.event;
   // 有工具在跑或在等批准时，那一行自己会说明状态。
   const busy = lastEvent?.type === "tool_started" || lastEvent?.type === "approval_requested"
     || lastEvent?.type === "question_requested" || lastEvent?.type === "reply_partial"
@@ -158,6 +162,7 @@ export function SessionView({ bridge, session, model, access, skills, view, draf
             onStop={() => { void bridge.cancel(id); }}
             running={running}
             model={model}
+            context={<ContextMenu bridge={bridge} sessionId={id} settings={settings} running={running} version={version} onSettings={onSettings} onCompact={() => bridge.compactSession(id).catch((error: unknown) => setSendError(error instanceof Error ? error.message : String(error)))} />}
             access={access}
             skills={skills}
             files={files}

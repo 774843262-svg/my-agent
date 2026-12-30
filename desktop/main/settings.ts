@@ -12,6 +12,7 @@ export const patchSchema = z.strictObject({
   baseURL: z.url({ protocol: /^https?$/ }).max(500), model: z.string().trim().min(1).max(200),
   thinking: z.enum(["off", ...efforts]),
   access: z.enum(accessModes),
+  contextTokens: z.int().min(8000).max(2_000_000),
   language: z.enum(["zh", "en"]), appearance: z.enum(["system", "light", "dark"]),
 }).partial();
 const fileSchema = patchSchema.extend({ dataDir: z.string().optional() });
@@ -48,6 +49,7 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
       ...(saved.baseURL && { MY_AGENT_BASE_URL: saved.baseURL }),
       ...(saved.model && { MY_AGENT_MODEL: saved.model }),
       ...(saved.dataDir && { MY_AGENT_DATA_DIR: saved.dataDir }),
+      ...(saved.contextTokens && { MY_AGENT_CONTEXT_TOKENS: String(saved.contextTokens) }),
     });
     if (!saved.thinking) return base;
     return saved.thinking === "off" ? { ...base, thinking: "disabled" } : { ...base, thinking: "enabled", effort: saved.thinking };
@@ -57,10 +59,10 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
     config, access,
     hasKey: () => !!currentKey(),
     get(): Settings {
-      const { baseURL, model, dataDir, thinking, effort = "high" } = config();
+      const { baseURL, model, dataDir, thinking, contextTokens, effort = "high" } = config();
       const fromEnv = !key && !!env.MY_AGENT_API_KEY?.trim();
       return {
-        baseURL, model, dataDir, thinking: thinking === "enabled" ? effort : "off", access: access(), hasApiKey: !!currentKey(), keyFromEnv: fromEnv,
+        baseURL, model, dataDir, contextTokens, thinking: thinking === "enabled" ? effort : "off", access: access(), hasApiKey: !!currentKey(), keyFromEnv: fromEnv,
         language: saved.language ?? "zh", appearance: saved.appearance ?? "system",
       };
     },

@@ -53,7 +53,7 @@ try {
   await shot("e2e-empty");
 
   // 页面拿不到 Node，也出不去。
-  assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.myAgent).length]), ["undefined", "undefined", 33]);
+  assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.myAgent).length]), ["undefined", "undefined", 36]);
   assert.equal(await page.evaluate(() => fetch("https://example.com").then(() => "通", () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => fetch("app://my-agent/..%2fmain.js").then((r) => r.status, () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => String(window.open("https://example.com"))), "null");

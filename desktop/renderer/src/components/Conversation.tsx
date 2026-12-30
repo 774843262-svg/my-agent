@@ -2,7 +2,7 @@ import { Check, ChevronRight, Circle, CircleCheck, LoaderCircle, Undo2 } from "l
 import { memo, useState } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import { splitFiles } from "../lib/files";
-import { formatDuration } from "../lib/format";
+import { formatDuration, formatTokens } from "../lib/format";
 import type { Item, PlanStep, ToolCall, Turn } from "../lib/timeline";
 import { CopyButton } from "./CodeBlock";
 import { Logo } from "./Logo";
@@ -90,7 +90,7 @@ function Steps({ items, settled }: { items: StepItem[]; settled: boolean }) {
 }
 
 function TimelineItem({ item, actions }: { item: Exclude<Block, { kind: "steps" }>; actions?: OutcomeActions }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   switch (item.kind) {
     case "user": {
       const { text, files } = splitFiles(item.content);
@@ -108,6 +108,7 @@ function TimelineItem({ item, actions }: { item: Exclude<Block, { kind: "steps" 
     case "plan": return <Plan steps={item.steps} />;
     case "call": return <div className="toolgroup"><ToolCallView call={item.call} /></div>;
     case "warning": return <Notice title={t("warningTitle")} detail={item.text} />;
+    case "compacted": return <div className="compacted"><span>{t("contextCompacted", formatTokens(item.before, lang), formatTokens(item.after, lang))}</span></div>;
     case "undone":
       return (
         <div className="toolgroup">

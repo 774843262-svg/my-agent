@@ -60,7 +60,7 @@ function show() {
   }
   window = new BrowserWindow({
     width: 1280, height: 820, minWidth: 960, minHeight: 640, show: false, title: "my-agent",
-    titleBarStyle: "hidden", trafficLightPosition: { x: 17, y: 16 },
+    titleBarStyle: "hidden", trafficLightPosition: { x: 17, y: 22 },
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#0E1014" : "#F0F3F9",
     webPreferences: { preload: join(import.meta.dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
@@ -146,6 +146,10 @@ function start() {
         if (response !== 0) return;
       } else if (!viewable.has(kind)) throw new Error("这种文件不能直接打开");
       const problem = await shell.openPath(file);
+      if (problem) throw new Error(problem);
+    },
+    async showProject(id) {
+      const problem = await shell.openPath(host.folder(id));
       if (problem) throw new Error(problem);
     },
     async deleteSession(id) {

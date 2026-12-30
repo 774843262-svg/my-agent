@@ -15,6 +15,8 @@ interface ComposerProps {
   running?: boolean;
   /** 模型按钮和它的菜单。 */
   model: ReactNode;
+  /** 上下文用量，只有会话里有。 */
+  context?: ReactNode;
   /** 权限按钮和它的菜单。 */
   access: ReactNode;
   /** 输入 / 时可以选的技能。 */
@@ -27,7 +29,7 @@ interface ComposerProps {
   folder?: ReactNode;
 }
 
-export function Composer({ ref, value, onChange, onSend, onStop, running, model, access, skills, files, onAttach, onDetach, folder }: ComposerProps) {
+export function Composer({ ref, value, onChange, onSend, onStop, running, model, context, access, skills, files, onAttach, onDetach, folder }: ComposerProps) {
   const { t, lang } = useI18n();
   const ready = value.trim().length > 0 || files.length > 0;
   const [dropping, setDropping] = useState(false);
@@ -115,6 +117,7 @@ export function Composer({ ref, value, onChange, onSend, onStop, running, model,
           {folder}
           {access}
           {model}
+          {context}
           {running
             ? <button type="button" className="composer__send composer__send--stop" aria-label={t("composerStop")} title={t("composerStop")} onClick={onStop}><Square size={11} fill="currentColor" aria-hidden /></button>
             : <button type="submit" className="composer__send" aria-label={t("composerSend")} title={t("composerHint")} disabled={!ready}><ArrowUp size={17} aria-hidden /></button>}

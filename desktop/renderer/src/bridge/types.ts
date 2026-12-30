@@ -24,6 +24,8 @@ export type AgentEvent =
   | { type: "tool_finished"; turnId: string; callId: string; content: string; isError: boolean; ms: number }
   | { type: "redacted"; turnId: string; at: HookPoint; action?: RedactionAction; items: { type: RedactionType; count: number }[] }
   | { type: "warning"; turnId: string; text: string }
+  /** 早先的对话压缩成了摘要，数字是压缩前后的词元数。 */
+  | { type: "compacted"; turnId: string; before: number; after: number }
   | { type: "undone"; turnId: string; files: { path: string; ok: boolean }[] }
   /** edits 是这一轮改过的文件数，大于 0 时可以撤销。 */
   | { type: "turn_finished"; turnId: string; status: OutcomeStatus; tokens: number; error?: string; edits?: number };
@@ -36,14 +38,22 @@ export type Thinking = "off" | "low" | "high" | "max";
 export interface ModelInfo { id: string; name: string; efforts: Exclude<Thinking, "off">[] }
 /** 哪些操作不用问：ask 都问，auto 只放行项目内的，full 都放行。 */
 export type Access = "ask" | "auto" | "full";
+/** 上下文占用。parts 是估算的明细；会话还没打开过时只有总数。 */
+export interface ContextUsage {
+  max: number; used: number; compactAt: number;
+  parts?: { messages: number; tools: number; mcp: number; system: number; skills: number; memory: number };
+}
+/** 上下文上限的几档，单位词元。 */
+export const CONTEXT_LIMITS = [200_000, 500_000, 1_000_000] as const;
 export interface Settings {
+  contextTokens: number;
   baseURL: string; model: string; thinking: Thinking; access: Access; hasApiKey: boolean;
   language: "zh" | "en"; appearance: "system" | "light" | "dark";
   /** 密钥来自启动环境，而不是在这里保存的。 */
   keyFromEnv?: boolean;
   dataDir?: string;
 }
-export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance">>;
+export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance" | "contextTokens">>;
 
 export interface ReminderItem { id: number; text: string; at: number; repeat?: "daily" | "weekdays" | "weekly" | "monthly" }
 export interface MemoryItem { id: string; scope: "user" | "project"; text: string }
@@ -77,6 +87,12 @@ export interface AgentBridge {
   pinSession(id: string, pinned: boolean): Promise<void>;
   /** 移到废纸篓。返回 false 表示用户没有同意。 */
   deleteSession(id: string): Promise<boolean>;
+  /** detail 为 true 时会把会话打开，算出明细。 */
+  getContext(id: string, detail?: boolean): Promise<ContextUsage>;
+  /** 现在就把早先的对话压缩成摘要。 */
+  compactSession(id: string): Promise<void>;
+  /** 在访达里打开会话的项目文件夹。 */
+  showProject(id: string): Promise<void>;
   /** 让 agent 能读到这些文件，返回项目里的路径。不给文件时打开系统窗口让用户选。 */
   attach(workspace: string, files?: File[]): Promise<string[]>;
   pickWorkspace(): Promise<string | null>;

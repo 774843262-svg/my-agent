@@ -141,3 +141,7 @@
 /* 能点开的文件名。 */
 .md__file { display: inline; color: var(--blue-text); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--blue) 35%, transparent); text-underline-offset: 3px; }
 .md__file:hover { background: color-mix(in oklab, var(--blue) 14%, var(--bg-surface)); }
+
+/* 压缩过的地方画一条分隔线。 */
+.compacted { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--text-faint); }
+.compacted::before, .compacted::after { content: ""; flex: 1; height: 1px; background: var(--border-strong); }

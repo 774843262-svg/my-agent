@@ -21,6 +21,7 @@ export type Item =
   | { kind: "plan"; key: string; steps: PlanStep[] }
   | { kind: "notice"; key: string; status: OutcomeStatus; error?: string }
   | { kind: "warning"; key: string; text: string }
+  | { kind: "compacted"; key: string; before: number; after: number }
   | { kind: "undone"; key: string; files: { path: string; ok: boolean }[] };
 
 export interface Turn { turnId: string; items: Item[] }
@@ -101,6 +102,9 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
       }
       case "warning":
         turn.items.push({ kind: "warning", key: itemKey(event.turnId, turn.items), text: event.text });
+        break;
+      case "compacted":
+        turn.items.push({ kind: "compacted", key: itemKey(event.turnId, turn.items), before: event.before, after: event.after });
         break;
       case "undone":
         turn.items.push({ kind: "undone", key: itemKey(event.turnId, turn.items), files: event.files });

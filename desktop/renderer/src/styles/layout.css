@@ -19,7 +19,15 @@
 }
 .topbar--lights { padding-left: 84px; }
 .topbar button, .topbar input { -webkit-app-region: no-drag; }
-.topbar__title { flex: 1; min-width: 0; padding-left: 8px; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar--titled { padding: 0 10px 0 20px; border-bottom: 1px solid var(--border); }
+.topbar--titled.topbar--lights { padding-left: 84px; }
+.topbar__title { min-width: 0; font-size: 14px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar__edit { width: min(420px, 46%); height: 28px; margin-left: -8px; padding: 0 8px; border: none; border-radius: 8px; outline: 2px solid var(--blue); outline-offset: -2px; background: var(--bg-surface); font-size: 14px; font-weight: 550; }
+.topbar__space { flex: 1; }
+.topbar__project { display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: 220px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text-secondary); }
+.topbar__project:hover { background: var(--bg-hover); color: var(--text-primary); }
+.topbar__project span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar__project svg { flex: none; }
 .iconbtn {
   display: inline-grid;
   flex: none;
@@ -101,9 +109,9 @@ section + .sidebar__label { margin-top: 8px; }
 .sidebar__foot { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px 0 16px; }
 .sidebar__name { flex: 1; font-size: 14px; }
 
-/* 内容区像一张浮在底色上的纸。标题栏矮一点，和左边的红黄绿按钮对齐。 */
+/* 内容区像一张浮在底色上的纸。标题栏和左边的红黄绿按钮对齐。 */
 .pane {
-  --bar-h: 34px;
+  --bar-h: 46px;
   display: grid;
   grid-template-rows: var(--bar-h) minmax(0, 1fr);
   min-width: 0;

@@ -240,6 +240,32 @@ describe("桌面版会话", () => {
     await expect(t.host.getNotebook(t.root)).rejects.toThrow("选择文件夹");
   });
 
+  test("能看上下文占用，手动压缩后变小并留下记录", async () => {
+    const t = setup([() => ({ content: "很长的回答。".repeat(3000) }), () => ({ content: "再答一次。".repeat(1500) }), () => ({ content: "摘要：聊过两件事" })]);
+    t.host.allow(t.root);
+    const { id } = await t.host.createSession(t.root);
+    await t.host.send(id, "第一句，电话 " + phone);
+    await t.host.send(id, "第二句");
+    const before = await t.host.getContext(id);
+    expect(before).toMatchObject({ max: 100_000, compactAt: 80_000 });
+    const total = Object.values(before.parts!).reduce((a, b) => a + b, 0);
+    expect(Math.abs(total - before.used)).toBeLessThan(10);
+    for (const part of ["messages", "tools", "system", "skills", "memory"] as const) expect(before.parts![part]).toBeGreaterThan(0);
+    expect(before.parts!.mcp).toBe(0);
+    await t.host.compactSession(id);
+    const after = await t.host.getContext(id);
+    expect(after.used).toBeLessThan(before.used / 2);
+    expect(t.of("compacted")).toHaveLength(1);
+    expect(t.of("compacted")[0]!.after).toBeLessThan(t.of("compacted")[0]!.before);
+    expect(JSON.stringify(t.requests)).not.toContain(phone);
+
+    // 没打开过的会话只给总数，要明细时才打开。
+    const again = setup([], t);
+    expect((await again.host.getContext(id)).parts).toBeUndefined();
+    expect((await again.host.getContext(id, true)).parts!.messages).toBeGreaterThan(0);
+    await expect(again.host.getContext("1700000000000-000000000000")).rejects.toThrow("找不到");
+  });
+
   test("会话可以改名、置顶和删除，正在运行的不能删", async () => {
     const t = setup([request => new Promise((_, fail) => { request.signal!.addEventListener("abort", () => fail(request.signal!.reason)); })]);
     t.host.allow(t.root);

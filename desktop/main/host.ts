@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { compact, contextUsage, COMPACT_AT } from "../../src/context/compact.ts";
 import { runTurn } from "../../src/agent/loop.ts";
 import type { Agent } from "../../src/agent/loop.ts";
 import { undoHistory } from "../../src/agent/undo.ts";
@@ -21,7 +22,7 @@ import { listSessions, readSession } from "../../src/session/jsonl-store.ts";
 import { sessionLabels } from "../../src/session/labels.ts";
 import { openAgent, workspace } from "../../src/session/open-agent.ts";
 import type { RenderPdf } from "../../src/tools/documents.ts";
-import type { AgentBridge, AgentEvent, ApprovalAction, SessionSummary, StoredEvent } from "../renderer/src/bridge/types.ts";
+import type { AgentBridge, AgentEvent, ApprovalAction, ContextUsage, SessionSummary, StoredEvent } from "../renderer/src/bridge/types.ts";
 import { converter, fromMask, history } from "./convert.ts";
 
 const PARTIAL_MS = 40;
@@ -39,6 +40,8 @@ interface Live {
   controller?: AbortController | undefined;
   send(text: string, controller: AbortController): Promise<void>;
   undo(): void;
+  context(): ContextUsage;
+  compact(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -53,7 +56,7 @@ export interface HostOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo"
+type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo"
   | "getNotebook" | "cancelReminder" | "forget">;
 
 export function titleFrom(text: string) {
@@ -172,6 +175,7 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
       },
       events: {
         reply() {}, length() {},
+        compacted: ({ before, after }) => push({ ts: now(), event: { type: "compacted", turnId: turnId(), before, after } }),
         reply_delta: text => setPartial(session.partial + text),
         restart: () => {
           setPartial("");
@@ -219,6 +223,20 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
       undo() {
         const files = agent.undo!.revert(agent, { workspaceRoot: root, fileState });
         push({ ts: now(), event: { type: "undone", turnId: convert.turnId(), files } });
+      },
+      context() {
+        agent.contextTokens = config().contextTokens;
+        return contextUsage(agent);
+      },
+      async compact() {
+        const controller = session.controller = new AbortController();
+        try {
+          settings = config();
+          agent.contextTokens = settings.contextTokens;
+          await compact(agent, controller.signal, true);
+        } finally {
+          session.controller = undefined;
+        }
       },
       async close() {
         session.controller?.abort();
@@ -297,6 +315,19 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
     async pinSession(id, pinned) {
       sessionLabels(config().dataDir).set(find(id).id, { pinned });
     },
+    async getContext(id, detail) {
+      const session = detail ? await resume(id) : live.get(id);
+      if (session) return session.context();
+      const { dataDir, contextTokens: max } = config();
+      const last = readSession(dataDir, find(id).id).findLast(event => event.type === "compaction" || event.type === "assistant" && event.usage);
+      const used = last?.type === "assistant" ? last.usage!.promptTokens + last.usage!.completionTokens : 0;
+      return { max, used, compactAt: Math.floor(max * COMPACT_AT) };
+    },
+    async compactSession(id) {
+      const session = await resume(id);
+      if (session.controller) throw Error("等这一轮结束再压缩");
+      await session.compact();
+    },
     async send(id, text) {
       const session = await resume(id);
       if (session.controller) throw Error("上一轮还没有结束");
@@ -341,6 +372,7 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
       allowed.add(root);
       return root;
     },
+    folder: (id: string) => permit(find(id).workspace),
     attach: (path: string, files: string[]) => attach(permit(path), files),
     /** Stops using a session and returns its files. */
     async release(id: string) {

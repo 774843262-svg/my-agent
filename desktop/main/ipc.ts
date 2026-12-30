@@ -19,6 +19,9 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   renameSession: z.tuple([id, z.string().trim().min(1).max(200)]),
   pinSession: z.tuple([id, z.boolean()]),
   deleteSession: z.tuple([id]),
+  getContext: z.tuple([id, z.boolean().optional()]),
+  compactSession: z.tuple([id]),
+  showProject: z.tuple([id]),
   // The preload script turns the dropped files into these paths. The page itself cannot name one.
   attach: z.tuple([path, z.array(path).min(1).max(20).optional()]),
   pickWorkspace: z.tuple([]),

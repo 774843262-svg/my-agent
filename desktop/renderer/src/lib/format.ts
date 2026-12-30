@@ -27,6 +27,13 @@ export function formatRelative(ts: string, t: (key: MessageKey, ...args: Arg[]) 
   return t("timeDays", Math.floor(hours / 24));
 }
 
+/** 词元数写成 8.9万、88.9K 这样的短数字。 */
+export function formatTokens(value: number, lang: Lang): string {
+  const short = (amount: number, unit: string) => `${amount >= 100 ? Math.round(amount) : Number(amount.toFixed(1))}${unit}`;
+  if (lang === "zh") return value >= 10_000 ? short(value / 10_000, "万") : Math.round(value).toLocaleString("en-US");
+  return value >= 1_000_000 ? short(value / 1_000_000, "M") : value >= 1000 ? short(value / 1000, "K") : String(Math.round(value));
+}
+
 /** 路径里的主目录写成 ~。 */
 export function shortPath(path: string): string {
   return path.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
