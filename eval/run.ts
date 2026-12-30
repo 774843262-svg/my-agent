@@ -37,7 +37,7 @@ for (let seed = 1; seed <= rounds; seed++) {
     const wrong = found.filter(f => !gold.some(g => same(f, g)));
     for (const f of wrong) {
       stat(f.type).fp++;
-      if (verbose) console.log("EXTRA", row.id, f.type, f.rule, JSON.stringify(text.slice(Math.max(0, f.start - 30), f.end + 10)));
+      if (verbose) console.log("EXTRA", row.id, f.type, JSON.stringify(text.slice(Math.max(0, f.start - 30), f.end + 10)));
     }
     if (!gold.length) {
       negatives++;

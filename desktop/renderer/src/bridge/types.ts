@@ -1,6 +1,6 @@
 export type Decision = "allow" | "deny" | "user_approved" | "user_denied";
 export type OutcomeStatus = "done" | "aborted" | "limit" | "rejected" | "length" | "error" | "stuck";
-export type RedactionType = "phone" | "id_card" | "bank_card" | "email" | "api_key";
+export type RedactionType = "phone" | "landline" | "id_card" | "passport" | "travel_permit" | "company_id" | "bank_card" | "fund_account" | "card_auth" | "otp" | "email" | "api_key";
 export type HookPoint =
   | "user_input" | "model_request" | "model_reply" | "tool_args" | "tool_call" | "tool_result" | "tool_spec";
 export type RedactionAction = "masked" | "restored" | "blocked";

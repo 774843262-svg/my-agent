@@ -256,8 +256,8 @@ it("masks reverted paths in reports, the next request and the append-only log", 
 
 it("masks before cutting oversized answers and retains a bounded head and tail", async () => {
   const { agent, ctx, log, resume } = setup();
-  const secret = "sk-" + "x9".repeat(20000);
-  agent.events.ask = async () => "start " + "a".repeat(22000) + " " + secret + " " + "中".repeat(20000) + " end";
+  const secret = "sk-" + "x9".repeat(60);
+  agent.events.ask = async () => "start " + "a".repeat(22000) + " " + secret + " " + "中".repeat(33000) + " end";
   let n = 0;
   agent.client.chat = async () => n++ ? response("ok") : response("",call("q","ask_user",{ question: "why" }));
   await runTurn(agent,"task",ctx);

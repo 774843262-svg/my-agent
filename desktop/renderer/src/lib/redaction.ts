@@ -5,7 +5,7 @@ export type Segment =
   | { kind: "redact"; type: RedactionType; index: number };
 
 const PLACEHOLDER = /\[\[([a-z_]+):(\d+)(?::[^\]\s]+)?\]\]/g;
-const KNOWN: readonly RedactionType[] = ["phone", "id_card", "bank_card", "email", "api_key"];
+const KNOWN: readonly RedactionType[] = ["phone", "landline", "id_card", "passport", "travel_permit", "company_id", "bank_card", "fund_account", "card_auth", "otp", "email", "api_key"];
 
 function isKnown(value: string): value is RedactionType {
   return (KNOWN as readonly string[]).includes(value);

@@ -54,7 +54,7 @@ export function buildPrivacyRecords(events: StoredEvent[]): PrivacyRecord[] {
 }
 
 export function summarizePrivacy(records: PrivacyRecord[]): PrivacySummary {
-  const byType: Record<RedactionType, number> = { phone: 0, id_card: 0, bank_card: 0, email: 0, api_key: 0 };
+  const byType: Record<RedactionType, number> = { phone: 0, landline: 0, id_card: 0, passport: 0, travel_permit: 0, company_id: 0, bank_card: 0, fund_account: 0, card_auth: 0, otp: 0, email: 0, api_key: 0 };
   let total = 0;
   let allowed = 0;
   let auto = 0;

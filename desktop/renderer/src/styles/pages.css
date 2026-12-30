@@ -31,6 +31,13 @@
 .mix--bank_card { --tone: #E07A1F; }
 .mix--email { --tone: #12B5D8; }
 .mix--api_key { --tone: #E0476B; }
+.mix--landline { --tone: #38A3FF; }
+.mix--passport { --tone: #9B6BFF; }
+.mix--travel_permit { --tone: #B07BFF; }
+.mix--company_id { --tone: #5E6AD2; }
+.mix--fund_account { --tone: #F0A03C; }
+.mix--card_auth { --tone: #D9542B; }
+.mix--otp { --tone: #E06AA0; }
 .mix--none { --tone: var(--border-strong); opacity: 0.7; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 4px; }

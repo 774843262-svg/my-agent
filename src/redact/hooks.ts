@@ -3,6 +3,7 @@ import { snapshot } from "../fs/file-state.ts";
 import type { CoreHooks } from "../hooks/pipeline.ts";
 import type { Message } from "../llm/types.ts";
 import { guardedPath } from "../security/workspace-guard.ts";
+import { secretKinds } from "./detect.ts";
 import type { Kind } from "./detect.ts";
 import { createVault, Refusal, token } from "./vault.ts";
 import type { Counts } from "./vault.ts";
@@ -35,7 +36,7 @@ export function redaction(root: string, audit: Audit) {
     }
   }
   function clean(text: string, point: string, numbered = false) {
-    const result = vault.mask(text, {}, false, numbered);
+    const result = vault.mask(text, {}, "", numbered);
     report(point, result.counts);
     return result.text;
   }
@@ -73,7 +74,7 @@ export function redaction(root: string, audit: Audit) {
         }
         return vault.restore(value, (original, type) => {
           counts[type] = (counts[type] ?? 0) + 1;
-          if (type === "api_key") throw new Refusal(secrets);
+          if (secretKinds.has(type)) throw new Refusal(secrets);
           return original;
         });
       }
@@ -126,8 +127,8 @@ export function redaction(root: string, audit: Audit) {
           }
           args[field] = vault.restore(text, (value, type) => {
             if (search) return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            if (type === "api_key" && local.has(name)) throw new Refusal("Secrets cannot be stored in reminders or memory.");
-            if (type === "api_key") {
+            if (secretKinds.has(type) && local.has(name)) throw new Refusal("Secrets cannot be stored in reminders or memory.");
+            if (secretKinds.has(type)) {
               try {
                 file ??= snapshot(guardedPath(root, String(args.path), true)).text;
               } catch {

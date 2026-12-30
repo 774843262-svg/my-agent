@@ -2,7 +2,10 @@ import { token } from "../redact/vault.ts";
 import type { Kind } from "../redact/detect.ts";
 import { sanitize } from "./sanitize.ts";
 
-export const labels = { phone: "手机号", id_card: "身份证号", bank_card: "银行卡", email: "邮箱", api_key: "密钥" };
+export const labels: Record<Kind, string> = {
+  phone: "手机号", landline: "固话", id_card: "身份证号", passport: "护照", travel_permit: "通行证", company_id: "信用代码",
+  bank_card: "银行卡", fund_account: "资金账号", card_auth: "卡验证码", otp: "验证码", email: "邮箱", api_key: "密钥",
+};
 
 export function display(text: string) {
   return sanitize(text.replace(token, (_, type: Kind, n: string) => "〔" + labels[type] + " " + n + "〕"));

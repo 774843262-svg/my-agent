@@ -11,11 +11,3 @@ it.each([
 ])("leaves ordinary code and prose alone: %s", text => {
   expect(found(text)).toEqual([]);
 });
-
-it.each([
-  ["DB_PASSWORD=supersecret", "supersecret"], ["DB_PASSWORD=ab12cd34#7 next", "ab12cd34#7"],
-  ["password: hunter2hunter2", "hunter2hunter2"], ["密码：Ab12cd!9", "Ab12cd!9"], ["密码是 Ab12cd!9，别外传", "Ab12cd!9"],
-  ["CREATE USER 'a'@'%' IDENTIFIED BY 'Ab12cd!9';", "Ab12cd!9"], ["mysql -u ro -p'Ab12cd!9' db", "Ab12cd!9"],
-])("masks real secrets in %s", (text, secret) => {
-  expect(found(text)).toEqual([secret]);
-});

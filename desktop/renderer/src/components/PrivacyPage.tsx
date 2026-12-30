@@ -13,6 +13,13 @@ const TYPES: readonly { type: RedactionType; label: MessageKey }[] = [
   { type: "bank_card", label: "typeBankCard" },
   { type: "email", label: "typeEmail" },
   { type: "api_key", label: "typeApiKey" },
+  { type: "landline", label: "typeLandline" },
+  { type: "passport", label: "typePassport" },
+  { type: "travel_permit", label: "typeTravelPermit" },
+  { type: "company_id", label: "typeCompanyId" },
+  { type: "fund_account", label: "typeFundAccount" },
+  { type: "card_auth", label: "typeCardAuth" },
+  { type: "otp", label: "typeOtp" },
 ];
 
 const STEPS: Record<HookPoint, MessageKey> = {

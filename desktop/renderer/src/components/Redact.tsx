@@ -10,6 +10,13 @@ const LABEL: Record<RedactionType, MessageKey> = {
   bank_card: "redactBankCard",
   email: "redactEmail",
   api_key: "redactApiKey",
+  landline: "redactLandline",
+  passport: "redactPassport",
+  travel_permit: "redactTravelPermit",
+  company_id: "redactCompanyId",
+  fund_account: "redactFundAccount",
+  card_auth: "redactCardAuth",
+  otp: "redactOtp",
 };
 
 interface RedactProps {

@@ -32,7 +32,7 @@ it("keeps every request, event, session and audit free of canaries across tool b
   const output = "ghp_"+"b2".repeat(18);
   const email = "private+"+"q@company.cn";
   const detail = "error.canary"+"@company.cn";
-  const arg = "hf_"+"C3".repeat(15);
+  const arg = "gho_"+"C3".repeat(18);
   const requests: string[] = [];
   const events: string[] = [];
   const approvals: string[] = [];

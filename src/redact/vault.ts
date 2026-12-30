@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { detect } from "./detect.ts";
+import { detect, kinds } from "./detect.ts";
 import type { Kind } from "./detect.ts";
-import { literal, secretName } from "./secrets.ts";
 
 const tag = randomBytes(2).toString("hex");
-export const token = /\[\[(phone|id_card|bank_card|email|api_key):(\d+):([a-fA-F0-9]{4})\]\]/g;
+export const token = new RegExp("\\[\\[(" + kinds.join("|") + "):(\\d+):([a-fA-F0-9]{4})\\]\\]", "g");
 export type Counts = Partial<Record<Kind, number>>;
 export class Refusal extends Error {}
 
@@ -41,11 +40,11 @@ export function createVault() {
     }
     return result + text.slice(start);
   }
-  function mask(text: string, counts: Counts = {}, force = false, numbered = false) {
-    const spans = force ? [{ start: 0, end: text.length, type: "api_key" as const, rule: "assignment" }] : detect(text);
+  function mask(text: string, counts: Counts = {}, field = "", numbered = false) {
+    const spans = detect(text, field);
     let offset = 0;
     let out = "";
-    for (const { start, end, type, rule } of spans) {
+    for (const { start, end, type } of spans) {
       const raw = text.slice(start, end);
       const value = numbered && type === "api_key" && raw.includes("\n")
         ? raw.replace(/^\d+\t/gm, "").replace(/\n$/, "") : raw;
@@ -57,7 +56,7 @@ export function createVault() {
         group.set(value, key);
         values.set(key, value);
       }
-      if (value.length >= 8 && ["assignment", "url", "bearer"].includes(rule)) {
+      if (value.length >= 8 && type === "api_key") {
         const prefix = value.slice(0, 8);
         const group = contextual.get(prefix) ?? new Set<string>();
         group.add(value);
@@ -72,7 +71,7 @@ export function createVault() {
   }
   function maskDeep(input: unknown, counts: Counts = {}) {
     function visit(value: unknown, name = ""): unknown {
-      if (typeof value === "string") return mask(value, counts, secretName.test(name) && literal(value)).text;
+      if (typeof value === "string") return mask(value, counts, name).text;
       if (Array.isArray(value)) return value.map(item => visit(item));
       if (!value || typeof value !== "object") return value;
       const entries = Object.entries(value).map(([k,v]) => [mask(k, counts).text, visit(v,k)]);
