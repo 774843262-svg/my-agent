@@ -41,6 +41,8 @@ const steps = [
   () => call("computer_read", { app: "Terminal" }),
   () => call("mcp__echo__echo", { text: "你好" }),
   () => ({ content: "全部做完了。看 `页面.html` 和 `报告.pdf`，配置在 `/etc/hosts.txt`。" }),
+  () => ({ content: "别急着答应。\n\n先问清楚条件。" }),
+  () => ({ content: "看过了，没有新的。" }),
 ];
 const { model, bodies } = await fakeModel(steps);
 const env = {
@@ -49,7 +51,7 @@ const env = {
 };
 const root = new URL("../..", import.meta.url).pathname;
 const electron = await _electron.launch({ ...(app ? { executablePath: app } : { args: [join(root, "desktop/build/app")] }), env });
-const limit = setTimeout(() => { console.log("超时"); electron.process().kill("SIGKILL"); process.exit(1); }, 60_000);
+const limit = setTimeout(() => { console.log("超时"); electron.process().kill("SIGKILL"); process.exit(1); }, 90_000);
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const shot = async (page, name) => { if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: join(process.env.SHOTS, name + ".png") }); } };
 try {
@@ -188,6 +190,30 @@ try {
   await button(page, "恢复默认头像").click();
   await page.locator(".sidebar__me .logo").waitFor();
   assert.equal(existsSync(join(profile, "avatar.png")), false);
+  // 小鲨：第一次打开是空的，聊天分气泡，任务到点自己做，不出现在普通任务里。
+  await page.keyboard.press("Escape");
+  await page.locator(".navitem--buddy").click();
+  await page.getByText("我是小鲨").waitFor();
+  await shot(page, "buddy-hello");
+  await page.evaluate(() => window.myAgent.saveSettings({ buddyName: "阿蓝" }));
+  await page.getByRole("textbox", { name: "输入消息" }).fill("他们催我今天就答应");
+  await page.keyboard.press("Enter");
+  await page.getByText("先问清楚条件").waitFor();
+  assert.equal(await page.locator(".chat__theirs .bubble").count(), 2);
+  assert.match(JSON.parse(seen()).messages[0].content, /^你叫阿蓝，/);
+  await page.evaluate(() => window.myAgent.saveBuddyTask({ text: "看看有没有新待办", at: Date.now() + 1500 }));
+  await page.locator(".task", { hasText: "看看有没有新待办" }).waitFor();
+  await page.getByText("看过了，没有新的").waitFor({ timeout: 25_000 });
+  await page.getByText("到点了：看看有没有新待办").waitFor();
+  await page.locator(".task", { hasText: "已结束" }).getByText("做完了").waitFor();
+  await shot(page, "buddy-task");
+  assert.ok((await page.evaluate(() => window.myAgent.listSessions())).every((session) => session.workspace === project), "小鲨的聊天不该混进任务列表");
+  // 菜单里的快捷键能带到对应的页面。
+  await electron.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find((item) => item.label === "前往").submenu.items[0].click());
+  await page.locator(".home").waitFor();
+  assert.equal(await electron.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find((item) => item.label === "前往").submenu.items[1].label), "阿蓝");
+  await electron.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find((item) => item.label === "前往").submenu.items[1].click());
+  await page.getByText("到点了：看看有没有新待办").waitFor();
   assert.deepEqual(problems, []);
   console.log("插件和新工具端到端检查全部通过");
 } catch (error) {

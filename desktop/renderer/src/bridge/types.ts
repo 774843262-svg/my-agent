@@ -13,7 +13,8 @@ export type ApprovalAction =
 
 // 文本中被遮住的位置用 [[phone:1]]、[[api_key:1]] 这样的占位符表示，界面渲染成遮盖条
 export type AgentEvent =
-  | { type: "user"; turnId: string; content: string }
+  /** trigger 表示不是用户说的：定时任务到点，或者小鲨鱼自己开口。 */
+  | { type: "user"; turnId: string; content: string; trigger?: { kind: "task"; title: string } | { kind: "checkin" } }
   | { type: "reply"; turnId: string; content: string }
   /** 正在生成的回复，每次都带完整内容，后面的 reply 会取代它。 */
   | { type: "reply_partial"; turnId: string; content: string }
@@ -49,6 +50,8 @@ export interface Settings {
   contextTokens: number;
   /** 左下角显示的名字，没填就用应用名。 */
   name?: string;
+  /** 小鲨鱼叫什么，用户自己起。 */
+  buddyName: string;
   /** 头像，data: 开头的图片。只存在本机。 */
   avatar?: string;
   baseURL: string; model: string; thinking: Thinking; access: Access; hasApiKey: boolean;
@@ -57,9 +60,19 @@ export interface Settings {
   keyFromEnv?: boolean;
   dataDir?: string;
 }
-export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance" | "contextTokens" | "name">>;
+export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance" | "contextTokens" | "name" | "buddyName">>;
 
-export interface ReminderItem { id: number; text: string; at: number; repeat?: "daily" | "weekdays" | "weekly" | "monthly" }
+export type Repeat = "daily" | "weekdays" | "weekly" | "monthly";
+/** 没有 at 表示一次性的任务已经跑过。 */
+export interface BuddyTask {
+  id: number; title: string; text: string; at?: number | undefined; repeat?: Repeat | undefined; paused?: true | undefined;
+  last?: { at: number; status: "running" | "done" | "failed" } | undefined;
+}
+export interface BuddyState { tasks: BuddyTask[]; /** 可以主动来找用户说话。 */ checkIn: boolean; unread: boolean }
+/** 应用菜单、菜单栏图标和通知让窗口做的事。 */
+export type AppEvent = { type: "open"; view: "buddy" | "new" | "settings" | "search" } | { type: "buddy" };
+
+export interface ReminderItem { id: number; text: string; at: number; repeat?: Repeat }
 export interface MemoryItem { id: string; scope: "user" | "project"; text: string }
 /** 用户自己存在本机的内容，显示真实文字。 */
 export interface Notebook { reminders: ReminderItem[]; memories: MemoryItem[] }
@@ -105,6 +118,16 @@ export interface AgentBridge {
   resolveApproval(sessionId: string, callId: string, approved: boolean, reason?: string, remember?: boolean): Promise<void>;
   answerQuestion(sessionId: string, callId: string, answer: string): Promise<void>;
   undo(sessionId: string): Promise<void>;
+  getBuddy(): Promise<BuddyState>;
+  /** 打开和小鲨鱼的聊天，第一次会新建。 */
+  openBuddy(): Promise<SessionSummary>;
+  /** 带 id 时改已有的。 */
+  saveBuddyTask(task: { id?: number | undefined; title?: string | undefined; text: string; at: number; repeat?: Repeat | undefined }): Promise<void>;
+  changeBuddyTask(id: number, change: "run" | "pause" | "resume" | "remove"): Promise<void>;
+  setBuddyCheckIn(on: boolean): Promise<void>;
+  /** 用户看到最新的消息了。 */
+  seeBuddy(): Promise<void>;
+  watch(listener: (event: AppEvent) => void): () => void;
   subscribe(sessionId: string, listener: (e: StoredEvent) => void): () => void;
   /** 向模型服务要可用的模型清单。 */
   listModels(): Promise<ModelInfo[]>;

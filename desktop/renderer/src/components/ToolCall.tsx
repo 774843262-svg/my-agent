@@ -1,4 +1,4 @@
-import { AppWindow, Ban, BellPlus, Check, ChevronRight, CircleHelp, Code2, FileCheck2, FileText, FolderTree, LoaderCircle, NotebookPen, PencilLine, Plug, Presentation, Search, Sheet, Sparkles, SquareTerminal, Wrench, X, type LucideIcon } from "lucide-react";
+import { AppWindow, Ban, BellPlus, CalendarClock, Check, ChevronRight, CircleHelp, Code2, FileCheck2, FileText, FolderTree, LoaderCircle, NotebookPen, PencilLine, Plug, Presentation, Search, Sheet, Sparkles, SquareTerminal, Wrench, X, type LucideIcon } from "lucide-react";
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
@@ -16,6 +16,7 @@ const ICONS: Record<string, LucideIcon> = {
   list_files: FolderTree,
   ask_user: CircleHelp,
   set_reminder: BellPlus,
+  schedule_task: CalendarClock,
   remember: NotebookPen,
   read_document: FileText,
   create_document: FileCheck2,

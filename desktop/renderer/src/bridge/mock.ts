@@ -2,9 +2,10 @@ import type { Lang } from "../i18n/messages";
 import { HISTORIES, buildHistorySession, type HistoryDef } from "./histories";
 import { mockPlugins } from "./mockPlugins";
 import { createVault } from "./redact";
+import { BUDDY_ID, buddyHistory, buddyStory } from "./buddyStory";
 import { cartStory } from "./story";
 import type { ApprovalResult, StoryContext, StoryFn } from "./storyContext";
-import type { AgentBridge, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
+import type { AgentBridge, AppEvent, BuddyState, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
 
 const WORKSPACES = ["~/projects/demo-shop", "~/projects/notes-cli", "~/projects/ledger-tools"];
 
@@ -70,6 +71,7 @@ export function createMockBridge(): AgentBridge {
 class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugins>> {
   private settings: Settings = {
     contextTokens: 1_000_000,
+    buddyName: "小鲨",
     baseURL: "https://api.example.com/v1",
     model: "deepseek-flash",
     thinking: "high",
@@ -191,6 +193,7 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     const lang = this.settings.language;
     const summaries: SessionSummary[] = [];
     for (const record of this.sessions.values()) {
+      if (record.id === BUDDY_ID) continue;
       summaries.push({
         id: record.id,
         title: record.history ? record.history.title[lang] : record.title,
@@ -237,6 +240,55 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     this.push(id, { type: "compacted", turnId: "turn-" + this.turnSeq, before: 201_490, after: 36_590 });
   }
   async showProject(): Promise<void> {}
+
+  private buddy: BuddyState = {
+    checkIn: true, unread: true,
+    tasks: [
+      { id: 1, title: "看看有没有新待办", text: "看看项目文件夹里有没有新的待办文件，列给我", at: new Date().setHours(32, 0, 0, 0), repeat: "weekdays", last: { at: Date.now() - 3_600_000, status: "done" } },
+      { id: 2, title: "整理本周的笔记", text: "把这周的笔记整理成一页", at: new Date().setHours(66, 0, 0, 0), paused: true, repeat: "weekly" },
+    ],
+  };
+  private watchers = new Set<(event: AppEvent) => void>();
+  private nextTask = 3;
+  private buddyChanged() { for (const listener of this.watchers) listener({ type: "buddy" }); }
+  watch(listener: (event: AppEvent) => void): () => void {
+    this.watchers.add(listener);
+    return () => { this.watchers.delete(listener); };
+  }
+  async getBuddy(): Promise<BuddyState> {
+    const titles: Record<number, string> = this.settings.language === "en" ? { 1: "Check for new to-dos", 2: "Tidy up this week's notes" } : {};
+    return structuredClone({ ...this.buddy, tasks: this.buddy.tasks.map((task) => ({ ...task, title: titles[task.id] ?? task.title })) });
+  }
+  async openBuddy(): Promise<SessionSummary> {
+    const updatedAt = new Date().toISOString();
+    if (!this.sessions.has(BUDDY_ID)) this.sessions.set(BUDDY_ID, { id: BUDDY_ID, workspace: "~/.my-agent/buddy", story: buddyStory, title: "", updatedAt, appended: buddyHistory(this.settings.language), mask: createVault() });
+    return { id: BUDDY_ID, title: "", workspace: "~/.my-agent/buddy", updatedAt };
+  }
+  async saveBuddyTask({ id, text, at, repeat, title = text.slice(0, 16) }: Parameters<AgentBridge["saveBuddyTask"]>[0]): Promise<void> {
+    if (at <= Date.now()) throw new Error("这个时间已经过了，换一个晚一点的。");
+    const task = { id: id ?? this.nextTask++, title, text, at, ...(repeat && { repeat }) };
+    this.buddy.tasks = [...this.buddy.tasks.filter((item) => item.id !== id), task].sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
+    this.buddyChanged();
+  }
+  async changeBuddyTask(id: number, change: "run" | "pause" | "resume" | "remove"): Promise<void> {
+    const task = this.buddy.tasks.find((item) => item.id === id);
+    if (!task) return;
+    if (change === "remove") this.buddy.tasks = this.buddy.tasks.filter((item) => item !== task);
+    else if (change === "pause") task.paused = true;
+    else if (change === "resume") delete task.paused;
+    else {
+      await this.openBuddy();
+      const turnId = `turn-${++this.turnSeq}`;
+      this.push(BUDDY_ID, { type: "user", turnId, content: task.text, trigger: { kind: "task", title: task.title } });
+      await delay(400);
+      this.push(BUDDY_ID, { type: "reply", turnId, content: "看过了，没有新的待办文件。" });
+      this.push(BUDDY_ID, { type: "turn_finished", turnId, status: "done", tokens: 900 });
+      task.last = { at: Date.now(), status: "done" };
+    }
+    this.buddyChanged();
+  }
+  async setBuddyCheckIn(on: boolean): Promise<void> { this.buddy.checkIn = on; }
+  async seeBuddy(): Promise<void> { this.buddy.unread = false; }
   async pickAvatar(remove?: boolean): Promise<Settings> {
     const { avatar: _, ...rest } = this.settings;
     // 一张纯色小图，只用于检查。
@@ -341,7 +393,9 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
 
   async saveSettings(patch: SettingsPatch): Promise<Settings> {
     await delay(140);
-    this.settings = { ...this.settings, ...patch };
+    // 没起过名字时，默认名跟着界面语言走。
+    const unnamed = ["小鲨", "Sharky"].includes(this.settings.buddyName);
+    this.settings = { ...this.settings, ...(patch.language && unnamed && { buddyName: patch.language === "en" ? "Sharky" : "小鲨" }), ...patch };
     return { ...this.settings };
   }
 

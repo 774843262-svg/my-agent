@@ -16,7 +16,7 @@ const setSchema = z.strictObject({
   repeat: z.enum(repeats).optional(),
 });
 
-function resolve({ at, in_minutes, repeat }: z.infer<typeof setSchema>, now: number): number | ToolResult {
+export function resolveTime({ at, in_minutes, repeat }: { at?: string | undefined; in_minutes?: number | undefined; repeat?: Repeat | undefined }, now: number): number | ToolResult {
   if ((at === undefined) === (in_minutes === undefined)) return failure("Give exactly one of at or in_minutes.");
   const time = at === undefined ? now + in_minutes! * 60_000 : parseLocal(at);
   if (time === undefined) return failure("at must be an existing local time like 2026-12-31T09:30.");
@@ -37,18 +37,18 @@ export function reminderTools(store: ReminderStore, clock = Date.now): Tool[] {
     risk: "write",
     schema: setSchema,
     check(args) {
-      const time = resolve(args, clock());
+      const time = resolveTime(args, clock());
       if (typeof time !== "number") return time;
       if (store.list().length >= MAX_REMINDERS) return failure("Too many reminders. Cancel some first.");
       return undefined;
     },
     preview(args) {
-      const time = resolve(args, clock());
+      const time = resolveTime(args, clock());
       return ["设置提醒：" + args.text,
         "时间：" + (typeof time === "number" ? formatLocal(time, "zh-CN") : "无效") + (args.repeat ? "，重复：" + repeatNames[args.repeat] : "")].join("\n");
     },
     async execute(args) {
-      const time = resolve(args, clock());
+      const time = resolveTime(args, clock());
       if (typeof time !== "number") return time;
       return { content: "Set " + line(store.add(args.text, time, args.repeat)) };
     },

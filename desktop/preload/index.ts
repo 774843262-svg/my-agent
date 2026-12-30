@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
-import type { AgentBridge, StoredEvent } from "../renderer/src/bridge/types.ts";
+import type { AgentBridge, AppEvent, StoredEvent } from "../renderer/src/bridge/types.ts";
 import type { Reply } from "../main/ipc.ts";
 
 // Kept as a plain list: the preload script must not pull in the validation code.
@@ -7,6 +7,7 @@ const methods = [
   "listSessions", "loadSession", "createSession", "renameSession", "pinSession", "deleteSession", "getContext", "compactSession", "showProject", "pickWorkspace", "send", "cancel", "resolveApproval", "answerQuestion",
   "undo", "listModels", "getSettings", "saveSettings", "pickAvatar", "saveApiKey", "changeDataDir", "getNotebook", "cancelReminder", "forget",
   "openFile", "getPlugins", "setPlugin", "testServer", "addServer", "removeServer", "readSkill", "saveSkill", "importSkill", "removeSkill", "allowComputer",
+  "getBuddy", "openBuddy", "saveBuddyTask", "changeBuddyTask", "setBuddyCheckIn", "seeBuddy",
 ] as const satisfies (keyof AgentBridge)[];
 
 const bridge: Record<string, unknown> = {
@@ -16,6 +17,11 @@ const bridge: Record<string, unknown> = {
     };
     ipcRenderer.on("agent:event", handle);
     return () => { ipcRenderer.off("agent:event", handle); };
+  },
+  watch(listener: (event: AppEvent) => void) {
+    const handle = (_: unknown, event: AppEvent) => listener(event);
+    ipcRenderer.on("agent:app", handle);
+    return () => { ipcRenderer.off("agent:app", handle); };
   },
 };
 async function call(method: string, args: unknown[]) {

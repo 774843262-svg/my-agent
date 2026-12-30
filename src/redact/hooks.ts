@@ -8,7 +8,7 @@ import { createVault, Refusal, token } from "./vault.ts";
 import type { Counts } from "./vault.ts";
 
 // Tools whose text stays in the user's own data directory and so keeps real values.
-const local = new Set(["set_reminder", "remember"]);
+const local = new Set(["set_reminder", "remember", "schedule_task"]);
 
 // Files the agent builds from structured content. Real values belong in them, credentials do not.
 const documents = new Set(["create_document", "create_spreadsheet", "create_slides"]);
@@ -120,7 +120,7 @@ export function redaction(root: string, audit: Audit) {
         try {
           const search = name === "search" && field === "pattern";
           if (!search && !(name === "edit_file" && ["old_string","new_string"].includes(field))
-            && !(local.has(name) && field === "text")) {
+            && !(local.has(name) && (field === "text" || field === "title"))) {
             throw new Refusal("Placeholders are prohibited in shell commands, paths and globs.");
           }
           args[field] = vault.restore(text, (value, type) => {

@@ -11,6 +11,8 @@ import { SafeText } from "./Text";
 const TITLES: Record<string, MessageKey> = {
   set_reminder: "approvalRemindTitle",
   cancel_reminder: "approvalCancelRemindTitle",
+  schedule_task: "approvalTaskTitle",
+  cancel_task: "approvalCancelTaskTitle",
   remember: "approvalRememberTitle",
   forget: "approvalForgetTitle",
   create_document: "approvalCreateTitle",
@@ -44,8 +46,11 @@ export function ApprovalPanel({ action, onDecide }: ApprovalPanelProps) {
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
 
-  // 焦点落在标题上：用户正在打字时按下的回车不会变成“允许”。
-  useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
+  // 焦点落在标题上，按下的回车不会变成“允许”。用户正在输入框里打字时不抢，不然会丢字。
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLTextAreaElement && active.value)) title.current?.focus({ preventScroll: true });
+  }, []);
 
   // 从填写理由退回来时，焦点回到“拒绝”按钮。
   const returning = useRef(false);

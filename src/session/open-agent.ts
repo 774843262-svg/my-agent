@@ -25,6 +25,7 @@ import { computerTools } from "../tools/computer.ts";
 import { documentTools } from "../tools/documents.ts";
 import type { RenderPdf } from "../tools/documents.ts";
 import { runCode } from "../tools/run-code.ts";
+import type { Tool } from "../tools/types.ts";
 import { useSkill } from "../tools/use-skill.ts";
 import { memoryTools } from "../tools/memory.ts";
 import { coreTools, registry } from "../tools/registry.ts";
@@ -32,7 +33,12 @@ import { reminderTools } from "../tools/reminders.ts";
 import { openSession } from "./jsonl-store.ts";
 
 export function workspace(path: string) {
-  const root = realpathSync.native(path);
+  let root: string;
+  try {
+    root = realpathSync.native(path);
+  } catch {
+    throw new Error("项目文件夹打不开，可能已删除、移动，或者所在的硬盘没有连上：" + path);
+  }
   const home = realpathSync.native(homedir());
   if (!statSync(root).isDirectory() || root === sep || home === root || home.startsWith(root + sep)) {
     throw new Error("请指定独立的项目目录，不能使用主目录或其上级目录");
@@ -52,6 +58,9 @@ export interface OpenOptions {
   access?: () => Access;
   /** Lets documents be saved as PDF. */
   renderPdf?: RenderPdf;
+  /** Speaks as this character instead of the plain assistant. */
+  persona?: (model: string) => { intro: string; style: string };
+  extraTools?: Tool[];
   /** Used for remote MCP servers. */
   fetch?: typeof globalThis.fetch;
   /** Sees every audit event after it has been written. */
@@ -69,7 +78,7 @@ export interface OpenedAgent {
 }
 
 /** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
-export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
+export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, persona, extraTools = [], fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
   // Problems in the MCP file should not leave an empty session behind.
   const external = mcpConfig(config.dataDir, root);
   const store = openSession(config.dataDir, root, config.model, resume);
@@ -92,7 +101,7 @@ export async function openAgent({ config, root, resume, reminders, client, model
   function system() {
     let next: Message[];
     try {
-      next = [systemPrompt(root, model(), skills), memoryMessage(memory), ...notes];
+      next = [systemPrompt(root, model(), skills, persona?.(model())), memoryMessage(memory), ...notes];
     } catch (error) {
       // Keep the session going with what was loaded, for example when the data drive is unplugged.
       if (current.length) return current;
@@ -105,7 +114,7 @@ export async function openAgent({ config, root, resume, reminders, client, model
     id: store.id, memory, servers, skills: skills.map(s => s.name), hasNotes: notes.length > 0,
     base: {
       client: client ?? createOpenAICompatClient(config),
-      registry: registry([...coreTools, ...extras, ...reminderTools(reminders), ...memoryTools(memory), ...servers.flatMap(s => s.tools)]),
+      registry: registry([...coreTools, ...extras, ...reminderTools(reminders), ...memoryTools(memory), ...extraTools, ...servers.flatMap(s => s.tools)]),
       hooks, contextTokens: config.contextTokens, thinking: config.thinking,
       store, system, history: store.history,
     },

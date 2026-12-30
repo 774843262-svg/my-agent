@@ -1,14 +1,16 @@
 import { z } from "zod";
 import type { AgentBridge } from "../renderer/src/bridge/types.ts";
 import { serverName } from "../../src/mcp/config.ts";
+import { repeats } from "../../src/reminders/schedule.ts";
 import { features } from "../../src/plugins/state.ts";
 import { skillName } from "../../src/skills/store.ts";
 import { patchSchema } from "./settings.ts";
 
-type Method = Exclude<keyof AgentBridge, "subscribe">;
+type Method = Exclude<keyof AgentBridge, "subscribe" | "watch">;
 
 const id = z.string().regex(/^[0-9]{13}-[a-f0-9]{12}$/);
 const call = z.string().min(1).max(200);
+const task = z.int().positive();
 const path = z.string().min(1).max(4096);
 
 /** Everything the window can ask for. Arguments are checked here because the window is not trusted. */
@@ -52,6 +54,12 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   importSkill: z.tuple([]),
   removeSkill: z.tuple([skillName]),
   allowComputer: z.tuple([]),
+  getBuddy: z.tuple([]),
+  openBuddy: z.tuple([]),
+  saveBuddyTask: z.tuple([z.strictObject({ id: task.optional(), title: z.string().trim().max(40).optional(), text: z.string().trim().min(1).max(4000), at: z.number().positive().max(8.64e15), repeat: z.enum(repeats).optional() })]),
+  changeBuddyTask: z.tuple([task, z.enum(["run", "pause", "resume", "remove"])]),
+  setBuddyCheckIn: z.tuple([z.boolean()]),
+  seeBuddy: z.tuple([]),
 };
 
 export type Reply = { ok: true; value: unknown } | { ok: false; error: string };

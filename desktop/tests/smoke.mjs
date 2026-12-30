@@ -121,16 +121,25 @@ const cases = {
     assert.equal(await page.getByRole("heading", { name: "设置" }).count(), 0);
   },
 
-  async "审批前停下，焦点在标题上，回车不会误批"(page) {
+  async "审批前停下：正在打字不抢焦点，没在打字就到标题上，回车都不会误批"(page) {
     await send(page, TASK);
     await box(page).pressSequentially("正在打的字");
+    await approval(page).waitFor();
+    await page.keyboard.type("，接着打");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1200);
+    assert.equal(await approval(page).count(), 1);
+    assert.equal(await box(page).inputValue(), "正在打的字，接着打");
+    await button(page, "停止").click();
+    await button(page, "发送").waitFor();
+    await box(page).fill("");
+    await send(page, TASK);
     await approval(page).waitFor();
     assert.equal(await page.evaluate(() => document.activeElement?.tagName), "H2");
     await page.keyboard.press("Enter");
     await page.keyboard.press("Space");
     await page.waitForTimeout(1200);
     assert.equal(await approval(page).count(), 1);
-    assert.equal(await box(page).inputValue(), "正在打的字");
   },
 
   async "发出第一句后接着打字，顺序不乱"(page) {
@@ -309,6 +318,57 @@ const cases = {
     await me.getByText("小明").waitFor();
     await button(page, "恢复默认头像").click();
     await me.locator(".logo").waitFor();
+  },
+
+  async "小鲨：未读、气泡、戳一下、聊天，普通任务里看不到它"(page) {
+    await page.locator(".navitem--buddy .dot").waitFor();
+    await page.locator(".navitem--buddy").click();
+    await page.getByText("到点了：看看有没有新待办").waitFor();
+    assert.equal(await page.locator(".chat__theirs .bubble").count(), 4);
+    assert.equal(await page.locator(".navitem--buddy .dot").count(), 0);
+    await button(page, "标题菜单").click();
+    await button(page, "给它改名").click();
+    await page.getByRole("textbox", { name: "给它改名" }).fill("阿蓝");
+    await page.keyboard.press("Enter");
+    await page.locator(".navitem--buddy", { hasText: "阿蓝" }).waitFor();
+    await button(page, "戳一下阿蓝").click();
+    await page.locator(".buddy__poke").waitFor();
+    await box(page).fill("他们催我今天就答应");
+    await page.keyboard.press("Enter");
+    await page.locator(".bubble--typing").waitFor();
+    await page.getByText("你最坏会损失什么").waitFor();
+    assert.equal(await page.locator(".chat__turn").last().locator(".bubble:not(.bubble--mine)").count(), 2);
+    assert.equal(await page.locator(".sessionrow", { hasText: "催我" }).count(), 0);
+  },
+
+  async "小鲨的定时任务能新建、改、暂停、马上做、删除"(page) {
+    await page.locator(".navitem--buddy").click();
+    const panel = page.getByRole("complementary", { name: "定时任务" });
+    await panel.waitFor();
+    await button(panel, "新建定时任务").click();
+    await panel.getByLabel("要它做什么").fill("查一下明天的安排");
+    await panel.getByLabel("时间").fill("2020-01-01T08:00");
+    await button(panel, "保存").click();
+    await panel.getByText("这个时间已经过了").waitFor();
+    await panel.getByLabel("时间").fill("2099-01-01T08:00");
+    await panel.getByLabel("重复").selectOption("daily");
+    await button(panel, "保存").click();
+    const task = panel.locator(".task", { hasText: "查一下明天的安排" });
+    await task.getByText("每天").waitFor();
+    await button(task, "暂停 查一下明天的安排").click();
+    await task.getByText("已暂停").waitFor();
+    await button(task, "继续 查一下明天的安排").click();
+    await button(task, "现在就做 查一下明天的安排").click();
+    await page.getByText("到点了：查一下明天的安排").waitFor();
+    await task.getByText("做完了").waitFor();
+    await button(task, "修改 查一下明天的安排").click();
+    await panel.getByLabel("要它做什么").fill("查一下后天的安排");
+    await button(panel, "保存").click();
+    await panel.locator(".task", { hasText: "后天" }).waitFor();
+    await button(panel, "删除 查一下后天的安排").click();
+    await panel.locator(".task", { hasText: "后天" }).waitFor({ state: "detached" });
+    await panel.getByRole("switch").click({ force: true });
+    assert.equal(await panel.getByRole("switch").isChecked(), false);
   },
 
   async "附件能拖进来、移除，发出后显示成标签"(page) {

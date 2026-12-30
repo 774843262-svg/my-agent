@@ -1,4 +1,4 @@
-import type { ApprovalAction, Decision, OutcomeStatus, StoredEvent } from "../bridge/types";
+import type { AgentEvent, ApprovalAction, Decision, OutcomeStatus, StoredEvent } from "../bridge/types";
 
 export interface ToolCall {
   callId: string;
@@ -14,7 +14,7 @@ export interface ToolCall {
 export interface PlanStep { title: string; status: "todo" | "doing" | "done" }
 
 export type Item =
-  | { kind: "user"; key: string; content: string }
+  | { kind: "user"; key: string; content: string; trigger?: Extract<AgentEvent, { type: "user" }>["trigger"] }
   | { kind: "reply"; key: string; content: string }
   | { kind: "reads"; key: string; calls: ToolCall[] }
   | { kind: "call"; key: string; call: ToolCall }
@@ -24,7 +24,7 @@ export type Item =
   | { kind: "compacted"; key: string; before: number; after: number }
   | { kind: "undone"; key: string; files: { path: string; ok: boolean }[] };
 
-export interface Turn { turnId: string; items: Item[] }
+export interface Turn { turnId: string; /** 开始的时间。 */ at: string; items: Item[] }
 
 export interface PendingQuestion { callId: string; question: string; options?: string[] }
 export interface PendingApproval { turnId: string; callId: string; action: ApprovalAction }
@@ -54,16 +54,16 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
   const calls = new Map<string, ToolCall>();
   const finishedTurns = new Set<string>();
 
-  for (const { event } of events) {
+  for (const { ts, event } of events) {
     let turn = turns.get(event.turnId);
     if (!turn) {
-      turn = { turnId: event.turnId, items: [] };
+      turn = { turnId: event.turnId, at: ts, items: [] };
       turns.set(event.turnId, turn);
     }
 
     switch (event.type) {
       case "user":
-        turn.items.push({ kind: "user", key: itemKey(event.turnId, turn.items), content: event.content });
+        turn.items.push({ kind: "user", key: itemKey(event.turnId, turn.items), content: event.content, ...(event.trigger && { trigger: event.trigger }) });
         break;
       case "reply":
       case "reply_partial":

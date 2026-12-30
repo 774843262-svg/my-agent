@@ -21,7 +21,7 @@ export function Notice({ title, detail, hint, bad, icon: Icon = CircleAlert, chi
   );
 }
 
-export interface OutcomeActions { onRetry(): void; onContinue(): void; onNewSession(): void }
+export interface OutcomeActions { onRetry(): void; onContinue(): void; onNewSession?(): void }
 
 const TEXT: Record<Exclude<OutcomeStatus, "done">, { title: MessageKey; hint: MessageKey }> = {
   aborted: { title: "noticeAborted", hint: "noticeAbortedHint" },
@@ -48,7 +48,7 @@ export function OutcomeNotice({ status, error, actions }: OutcomeProps) {
     >
       {actions && status === "error" && <button type="button" className="btn btn--sm" onClick={actions.onRetry}>{t("noticeRetry")}</button>}
       {actions && status === "length" && <button type="button" className="btn btn--sm" onClick={actions.onContinue}>{t("noticeContinue")}</button>}
-      {actions && status === "limit" && <button type="button" className="btn btn--sm" onClick={actions.onNewSession}>{t("noticeNewSession")}</button>}
+      {actions?.onNewSession && status === "limit" && <button type="button" className="btn btn--sm" onClick={actions.onNewSession}>{t("noticeNewSession")}</button>}
     </Notice>
   );
 }

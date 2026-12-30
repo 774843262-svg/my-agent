@@ -1,3 +1,4 @@
+import { unstamp } from "../../src/buddy/prompt.ts";
 import type { AuditedMask } from "../../src/audit/log.ts";
 import type { StoredSessionEvent } from "../../src/session/jsonl-store.ts";
 import type { ToolCall } from "../../src/llm/types.ts";
@@ -65,7 +66,8 @@ export function converter(emit: (stored: StoredEvent) => void) {
         answered = false;
         tokens = 0;
         waiting.clear();
-        put(ts, { type: "user", turnId: turnId(), content: stored.content.replace(/^\[User undid edits to [^\n]*\. Read again\.\]\n/, "") });
+        const { text, trigger } = unstamp(stored.content.replace(/^\[User undid edits to [^\n]*\. Read again\.\]\n/, ""));
+        put(ts, { type: "user", turnId: turnId(), content: text, ...(trigger && { trigger }) });
       } else if (stored.type === "assistant") {
         const { content, tool_calls = [] } = stored.message;
         tokens += stored.usage?.totalTokens ?? 0;

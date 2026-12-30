@@ -1,7 +1,9 @@
+import { PanelLeft } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { AgentBridge, Plugins, SessionSummary, Settings } from "./bridge/types";
+import type { AgentBridge, BuddyState, Plugins, SessionSummary, Settings } from "./bridge/types";
 import { AccessMenu } from "./components/AccessMenu";
+import { BuddyPage } from "./components/BuddyPage";
 import { Composer } from "./components/Composer";
 import { FolderMenu } from "./components/FolderMenu";
 import { Home } from "./components/Home";
@@ -90,6 +92,20 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
       input?.setSelectionRange(input.value.length, input.value.length);
     });
   }, []);
+  const [buddy, setBuddy] = useState<BuddyState>();
+  const loadBuddy = useCallback(() => { bridge.getBuddy().then(setBuddy, () => {}); }, [bridge]);
+  const [searches, setSearches] = useState(0);
+  // 应用菜单、菜单栏图标和通知都从这里进来。
+  useEffect(() => {
+    loadBuddy();
+    return bridge.watch((event) => {
+      if (event.type === "buddy") loadBuddy();
+      else if (event.view === "new") openNew();
+      else if (event.view === "settings") setSettingsAt("general");
+      else if (event.view === "search") { setSidebarOpen(true); setSearches((count) => count + 1); }
+      else setView("buddy");
+    });
+  }, [bridge, loadBuddy, openNew]);
   const pick = async () => {
     const chosen = await bridge.pickWorkspace();
     if (chosen) setPicked(chosen);
@@ -137,8 +153,9 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   const inSession = view === "chat" || view === "privacy" ? current : undefined;
   const actions: SessionActions = {
     onOpen: (id) => { setCurrentId(id); setView("chat"); },
-    onRename: (id, title) => { void bridge.renameSession(id, title).then(refresh); },
-    onPin: (id, pinned) => { void bridge.pinSession(id, pinned).then(refresh); },
+    // 没存上时重新读一遍，界面显示的就是真实的样子。
+    onRename: (id, title) => { void bridge.renameSession(id, title).catch(() => {}).then(refresh); },
+    onPin: (id, pinned) => { void bridge.pinSession(id, pinned).catch(() => {}).then(refresh); },
     onDelete: (id) => {
       bridge.deleteSession(id).then((gone) => {
         if (gone && id === currentId) openNew();
@@ -156,6 +173,9 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
           sessions={sessions}
           name={settings.name}
           avatar={settings.avatar}
+          buddyName={settings.buddyName}
+          unread={(buddy?.unread ?? false) && view !== "buddy"}
+          searches={searches}
           currentId={currentId}
           view={view}
           onHide={() => setSidebarOpen(false)}
@@ -167,14 +187,32 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
         />
       ) : <div />}
       <div className="pane">
-        <TitleBar
+        {view !== "buddy" && <TitleBar
           session={inSession}
           actions={actions}
           sidebarOpen={sidebarOpen}
           onSidebar={() => setSidebarOpen(true)}
           onShowProject={(id) => bridge.showProject(id)}
-        />
-        {view === "plugins" ? (
+        />}
+        {view === "buddy" ? (
+          <BuddyPage
+            bridge={bridge}
+            buddy={buddy}
+            avatar={settings.avatar}
+            name={settings.buddyName}
+            onRename={(buddyName) => bridge.saveSettings({ buddyName }).then(onSettings)}
+            lead={!sidebarOpen && <button type="button" className="iconbtn" aria-label={t("sidebarShow")} title={t("sidebarShow")} onClick={() => setSidebarOpen(true)}><PanelLeft size={16} aria-hidden /></button>}
+            model={model}
+            access={access}
+            skills={skills}
+            draft={drafts.buddy ?? ""}
+            onDraft={(text) => setDraft("buddy", text)}
+            files={attached.buddy ?? NO_FILES}
+            onAttach={(folder, files) => attach("buddy", folder, files)}
+            onDetach={(path) => detach("buddy", path)}
+            onChange={loadBuddy}
+          />
+        ) : view === "plugins" ? (
           <PluginsPage bridge={bridge} plugins={plugins} onChange={loadPlugins} onUse={({ name }) => { setDraft("", `/${name} `); openNew(); }} />
         ) : view === "notebook" ? <NotebookPage bridge={bridge} workspace={current?.workspace ?? workspace} />
           : current ? (
@@ -187,7 +225,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               onSettings={onSettings}
               access={access}
               skills={skills}
-              view={view}
+              view={view === "privacy" ? "privacy" : "chat"}
               draft={drafts[current.id] ?? ""}
               onDraft={(text) => setDraft(current.id, text)}
               files={attached[current.id] ?? NO_FILES}

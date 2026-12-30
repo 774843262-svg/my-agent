@@ -39,7 +39,8 @@ export function contextUsage(agent: Agent) {
   const mcp = specs.filter(spec => spec.function.name.startsWith("mcp__"));
   const [prompt = "", memory = "", ...notes] = system.map(m => m.content ?? "");
   const at = prompt.indexOf("\nSkills are instructions");
-  const end = at < 0 ? -1 : prompt.lastIndexOf("\nWrite concisely");
+  // The last line sets the language, whoever is speaking.
+  const end = at < 0 ? -1 : prompt.lastIndexOf("\n");
   const skills = at < 0 ? "" : prompt.slice(at, end);
   const text = (content: string) => content ? estimate([{ role: "system", content }]) : 0;
   const parts: Record<ContextPart, number> = {

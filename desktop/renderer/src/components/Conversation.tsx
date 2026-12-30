@@ -1,5 +1,5 @@
 import { Check, ChevronRight, Circle, CircleCheck, LoaderCircle, Undo2 } from "lucide-react";
-import { memo, useState } from "react";
+import { Fragment, memo, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import { splitFiles } from "../lib/files";
 import { formatDuration, formatTokens } from "../lib/format";
@@ -128,6 +128,23 @@ function CopyReply({ item }: { item?: Item }) {
   return item?.kind === "reply" && <div className="msg__actions"><CopyButton text={item.content} /></div>;
 }
 
+interface BlocksProps {
+  items: Item[];
+  /** 这一轮已经结束，步骤可以收起。 */
+  settled: boolean;
+  actions?: OutcomeActions | undefined;
+  /** 换一种方式显示回复。 */
+  reply?(content: string): ReactNode;
+}
+
+export function Blocks({ items, settled, actions, reply }: BlocksProps) {
+  // 中途停下或出错的那一轮不收起，方便看停在哪。
+  const folded = settled && items.every((item) => item.kind !== "notice");
+  return blocks(items).map((block) => block.kind === "steps" ? <Steps key={block.key} items={block.items} settled={folded} />
+    : reply && block.kind === "reply" ? <Fragment key={block.key}>{reply(block.content)}</Fragment>
+      : <TimelineItem key={block.key} item={block} actions={actions} />);
+}
+
 interface ConversationProps { turns: Turn[]; thinking: boolean; running: boolean; actions?: OutcomeActions }
 
 export function Conversation({ turns, thinking, running, actions }: ConversationProps) {
@@ -136,11 +153,8 @@ export function Conversation({ turns, thinking, running, actions }: Conversation
     <div role="log" aria-label={t("ariaConversation")}>
       {turns.map((turn, index) => (
         <div key={turn.turnId} className="turn">
-          {blocks(turn.items).map((block) => block.kind === "steps"
-            // 中途停下或出错的那一轮不收起，方便看停在哪。
-            ? <Steps key={block.key} items={block.items} settled={!(running && index === turns.length - 1) && turn.items.every((item) => item.kind !== "notice")} />
-            // 只有最后一轮的提示带按钮，旧的只留记录。
-            : <TimelineItem key={block.key} item={block} actions={index === turns.length - 1 ? actions : undefined} />)}
+          {/* 只有最后一轮的提示带按钮，旧的只留记录。 */}
+          <Blocks items={turn.items} settled={!(running && index === turns.length - 1)} actions={index === turns.length - 1 ? actions : undefined} />
           {(index < turns.length - 1 || actions) && <CopyReply item={turn.items.at(-1)} />}
           {thinking && index === turns.length - 1 && (
             <div className="thinking"><span className="swim"><Logo size={26} /></span><span className="shimmer">{t("thinking")}</span></div>

@@ -1,14 +1,16 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, extname, join, sep } from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, safeStorage, session, shell, Tray } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import type { IpcMainInvokeEvent } from "electron";
 import { sanitize } from "../../src/cli/sanitize.ts";
 import { token } from "../../src/redact/vault.ts";
 import { listModels } from "../../src/llm/models.ts";
 import { reminderStore } from "../../src/reminders/store.ts";
 import { startReminders } from "../../src/reminders/scheduler.ts";
-import type { AgentBridge, SettingsPatch } from "../renderer/src/bridge/types.ts";
+import type { AgentBridge, AppEvent, SettingsPatch } from "../renderer/src/bridge/types.ts";
+import { createBuddy } from "./buddy.ts";
 import { createHost } from "./host.ts";
 import { calls } from "./ipc.ts";
 import { renderPdf } from "./pdf.ts";
@@ -52,6 +54,27 @@ async function serve(request: Request) {
   }
 }
 
+const boundsFile = () => join(app.getPath("userData"), "window.json");
+/** Where the window was last time, unless that screen is gone. */
+function lastBounds() {
+  try {
+    const { x, y, width, height } = JSON.parse(readFileSync(boundsFile(), "utf8")) as Electron.Rectangle;
+    if (![x, y, width, height].every(Number.isInteger)) return {};
+    const { workArea } = screen.getDisplayMatching({ x, y, width, height });
+    const visible = x < workArea.x + workArea.width - 100 && x + width > workArea.x + 100 && y >= workArea.y && y < workArea.y + workArea.height - 60;
+    return visible ? { x, y, width, height } : {};
+  } catch {
+    return {};
+  }
+}
+function saveBounds() {
+  try {
+    if (window && !window.isDestroyed()) writeFileSync(boundsFile(), JSON.stringify(window.getNormalBounds()), { mode: 0o600 });
+  } catch {
+    // Only a convenience.
+  }
+}
+
 function show() {
   if (window) {
     window.show();
@@ -59,7 +82,7 @@ function show() {
     return;
   }
   window = new BrowserWindow({
-    width: 1280, height: 820, minWidth: 960, minHeight: 640, show: false, title: "my-agent",
+    width: 1280, height: 820, minWidth: 960, minHeight: 640, ...lastBounds(), show: false, title: "my-agent",
     titleBarStyle: "hidden", trafficLightPosition: { x: 17, y: 22 },
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#0E1014" : "#F0F3F9",
     webPreferences: { preload: join(import.meta.dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
@@ -67,6 +90,7 @@ function show() {
   window.once("ready-to-show", () => window?.show());
   // Closing keeps the agent and reminders running in the menu bar.
   window.on("close", event => {
+    saveBounds();
     if (quitting) return;
     event.preventDefault();
     window?.hide();
@@ -75,9 +99,18 @@ function show() {
   void window.loadURL(origin + "/");
 }
 
-function notify(title: string, body: string) {
+/** Opens the window at one of its pages. */
+function openAt(view: Extract<AppEvent, { type: "open" }>["view"]) {
+  show();
+  const { webContents } = window!;
+  const go = () => webContents.send("agent:app", { type: "open", view } satisfies AppEvent);
+  if (webContents.isLoading()) webContents.once("did-finish-load", go);
+  else go();
+}
+
+function notify(title: string, body: string, click = show) {
   const notice = new Notification({ title, body: sanitize(body) });
-  notice.on("click", show);
+  notice.on("click", click);
   notice.show();
 }
 
@@ -123,17 +156,27 @@ function start() {
     },
   });
   const host = createHost({
-    config: settings.config, access: settings.access, renderPdf, fetch,
+    config: settings.config, access: settings.access, buddyName: () => settings.get().buddyName, renderPdf, fetch,
     emit: (id, event) => window?.webContents.send("agent:event", id, event),
-    attention(kind, title) {
+    attention(kind, title, isBuddy) {
       if (window?.isFocused()) return;
+      if (isBuddy) {
+        const text = { approval: "有件事等你点头", question: "有个问题想问你", done: title.replace(token, "〔已遮住〕").replace(/\s+/g, " ").slice(0, 120) }[kind];
+        if (text) notify(settings.get().buddyName, text, () => openAt("buddy"));
+        return;
+      }
       const text = { approval: "等你批准", question: "有个问题要问你", done: "这一轮结束了" }[kind];
       notify(text, title.replace(token, "〔已遮住〕"));
       if (kind !== "done") app.dock?.bounce("informational");
     },
   });
-  const bridge: Omit<Required<AgentBridge>, "subscribe"> = {
-    ...host, ...plugins,
+  const buddy = createBuddy({
+    host, dataDir: () => settings.config().dataDir, hasKey: settings.hasKey,
+    changed: () => window?.webContents.send("agent:app", { type: "buddy" } satisfies AppEvent),
+    fail: message => notify(settings.get().buddyName, "定时任务出了问题：" + message, () => openAt("buddy")),
+  });
+  const bridge: Omit<Required<AgentBridge>, "subscribe" | "watch"> = {
+    ...host, ...plugins, ...buddy.bridge,
     async openFile(id, path, reveal) {
       const file = host.file(id, path);
       if (reveal) return shell.showItemInFolder(file);
@@ -204,6 +247,7 @@ function start() {
       }
       settings.save(patch);
       applyTheme();
+      if (patch.buddyName !== undefined) setMenus();
       return settings.get();
     },
     async pickAvatar(remove) {
@@ -247,26 +291,33 @@ function start() {
     }
   });
 
+  buddy.start();
   const stopReminders = startReminders(reminderStore(settings.config().dataDir), ({ title, text }) => notify(title, text), message => notify("提醒", message));
 
   const quit = { label: "退出 my-agent", accelerator: "Cmd+Q", click: () => app.quit() };
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: "my-agent", submenu: [{ role: "about", label: "关于 my-agent" }, { type: "separator" }, { role: "hide", label: "隐藏" }, { role: "hideOthers", label: "隐藏其他" }, { type: "separator" }, quit] },
-    { label: "编辑", submenu: [{ role: "undo", label: "撤销" }, { role: "redo", label: "重做" }, { type: "separator" }, { role: "cut", label: "剪切" }, { role: "copy", label: "复制" }, { role: "paste", label: "粘贴" }, { role: "selectAll", label: "全选" }] },
-    { label: "窗口", submenu: [{ role: "minimize", label: "最小化" }, { role: "close", label: "关闭窗口" }, { role: "togglefullscreen", label: "全屏" }] },
-  ]));
+  /** Built again when the friend gets a new name. */
+  function setMenus() {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { label: "my-agent", submenu: [{ role: "about", label: "关于 my-agent" }, { type: "separator" }, { label: "设置…", accelerator: "Cmd+,", click: () => openAt("settings") }, { type: "separator" }, { role: "hide", label: "隐藏" }, { role: "hideOthers", label: "隐藏其他" }, { type: "separator" }, quit] },
+      { label: "前往", submenu: [{ label: "新建任务", accelerator: "Cmd+N", click: () => openAt("new") }, { label: settings.get().buddyName, accelerator: "Cmd+J", click: () => openAt("buddy") }, { label: "搜索任务", accelerator: "Cmd+K", click: () => openAt("search") }] },
+      { label: "编辑", submenu: [{ role: "undo", label: "撤销" }, { role: "redo", label: "重做" }, { type: "separator" }, { role: "cut", label: "剪切" }, { role: "copy", label: "复制" }, { role: "paste", label: "粘贴" }, { role: "selectAll", label: "全选" }] },
+      { label: "窗口", submenu: [{ role: "minimize", label: "最小化" }, { role: "close", label: "关闭窗口" }, { role: "togglefullscreen", label: "全屏" }] },
+    ]));
+    tray?.setContextMenu(Menu.buildFromTemplate([{ label: "打开窗口", click: show }, { label: `找${settings.get().buddyName}聊聊`, click: () => openAt("buddy") }, { type: "separator" }, quit]));
+  }
   const icon = nativeImage.createFromPath(join(import.meta.dirname, "trayTemplate.png"));
   tray = new Tray(icon);
   tray.setToolTip("my-agent");
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: "打开窗口", click: show }, { type: "separator" }, quit]));
+  setMenus();
 
   app.on("activate", show);
   app.on("second-instance", show);
-  app.on("before-quit", () => { quitting = true; });
+  app.on("before-quit", () => { quitting = true; saveBounds(); });
   app.on("will-quit", event => {
     // MCP servers are separate programs, so give them a moment to stop.
     event.preventDefault();
     stopReminders();
+    buddy.stop();
     const limit = new Promise(resolve => setTimeout(resolve, 5000));
     void Promise.race([host.close(), limit]).finally(() => app.exit(0));
   });

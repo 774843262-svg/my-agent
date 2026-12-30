@@ -1,17 +1,23 @@
 import { Blocks, ChevronDown, Clock, EyeOff, Folder, FolderOpen, PanelLeft, Search, Settings, SquarePen } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SessionSummary } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import { baseName, shortPath } from "../lib/format";
+import { BuddyFace } from "./Buddy";
 import { Avatar } from "./Logo";
 import { SessionRow, type SessionActions } from "./SessionRow";
 
-export type View = "chat" | "privacy" | "notebook" | "plugins";
+export type View = "chat" | "privacy" | "notebook" | "plugins" | "buddy";
 
 interface SidebarProps {
   sessions: SessionSummary[];
   name: string | undefined;
   avatar: string | undefined;
+  /** 小鲨鱼有没看过的消息。 */
+  buddyName: string;
+  unread: boolean;
+  /** 每按一次快捷键加一，打开搜索框。 */
+  searches: number;
   currentId: string | null;
   view: View;
   onHide(): void;
@@ -22,9 +28,10 @@ interface SidebarProps {
   onSettings(): void;
 }
 
-export function Sidebar({ sessions, name, avatar, currentId, view, onHide, onNew, onNewIn, actions, onView, onSettings }: SidebarProps) {
+export function Sidebar({ sessions, name, avatar, buddyName, unread, searches, currentId, view, onHide, onNew, onNewIn, actions, onView, onSettings }: SidebarProps) {
   const { t } = useI18n();
-  const [query, setQuery] = useState<string>();
+  const [query, setQuery] = useState<string | undefined>(searches ? "" : undefined);
+  useEffect(() => { if (searches) setQuery((old) => old ?? ""); }, [searches]);
   // 用户点过的文件夹按用户的来；没点过时只展开最近用的那个。
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const folders = useMemo(() => {
@@ -64,6 +71,7 @@ export function Sidebar({ sessions, name, avatar, currentId, view, onHide, onNew
       )}
       <div className="sidebar__nav">
         <button type="button" className="navitem" onClick={onNew}><SquarePen size={16} aria-hidden />{t("newSession")}</button>
+        <button type="button" className="navitem navitem--buddy" aria-current={view === "buddy" ? "page" : undefined} onClick={() => onView("buddy")}><BuddyFace size={20} still /><span className="navitem__name">{buddyName}</span>{unread && <span className="dot"><span className="sr-only">{t("buddyUnread")}</span></span>}</button>
         <button type="button" className="navitem" aria-current={view === "plugins" ? "page" : undefined} onClick={() => onView("plugins")}><Blocks size={16} aria-hidden />{t("pluginsTitle")}</button>
         <button type="button" className="navitem" aria-current={view === "notebook" ? "page" : undefined} onClick={() => onView("notebook")}><Clock size={16} aria-hidden />{t("notebookEntry")}</button>
         <button type="button" className="navitem" aria-current={view === "privacy" ? "page" : undefined} onClick={() => onView("privacy")}><EyeOff size={16} aria-hidden />{t("privacyEntry")}</button>
@@ -95,8 +103,8 @@ export function Sidebar({ sessions, name, avatar, currentId, view, onHide, onNew
         )}
       </div>
       <div className="sidebar__foot">
-        <button type="button" className="sidebar__me" title={t("profileEdit")} onClick={onSettings}><Avatar src={avatar} size={30} /><span className="sidebar__name">{name || t("appName")}</span></button>
-        <button type="button" className="iconbtn iconbtn--gear" aria-label={t("settingsEntry")} title={t("settingsEntry")} onClick={onSettings}><Settings size={17} aria-hidden /></button>
+        <button type="button" className="sidebar__me" title={t("profileEdit")} onClick={onSettings}><Avatar src={avatar} size={22} /><span className="sidebar__name">{name || t("appName")}</span></button>
+        <button type="button" className="iconbtn iconbtn--gear" aria-label={t("settingsEntry")} title={t("settingsEntry")} onClick={onSettings}><Settings size={16} aria-hidden /></button>
       </div>
     </nav>
   );

@@ -107,11 +107,11 @@ section + .sidebar__label { margin-top: 8px; }
 @starting-style { .folder__items { height: 0; opacity: 0; } }
 .folder__items .session { padding-left: 33px; }
 
-.sidebar__foot { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px 0 16px; }
-.sidebar__me { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 40px; margin-left: -8px; padding: 0 8px; border-radius: 12px; text-align: left; }
+.sidebar__foot { display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 12px 4px 8px; }
+.sidebar__me { display: flex; flex: 1; align-items: center; gap: 9px; min-width: 0; height: 32px; padding: 0 8px; border-radius: var(--radius); text-align: left; }
 .sidebar__me:hover { background: rgb(60 90 150 / 0.08); }
-.sidebar__name { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.avatar { flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1.5px var(--bg-surface), 0 0 0 2.5px var(--border-strong); user-select: none; }
+.sidebar__name { min-width: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px var(--border-strong); user-select: none; }
 
 /* 内容区像一张浮在底色上的纸。标题栏和左边的红黄绿按钮对齐。 */
 .pane {

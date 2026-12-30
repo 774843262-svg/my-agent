@@ -41,6 +41,9 @@ The desktop app and the terminal share the same kernel and data directory. `src/
 - The composer sets how much runs without asking. *Ask every time* is the default. *Auto in project* runs file edits and offline commands. *Full auto* runs everything except calls that pass restored private values to an external tool, needs confirmation in a system dialog and ends when the app quits. The kernel checks the mode before every call. Path checks, the sandbox, masking and the audit log apply in all three. Network commands in full auto can send project files as they are, without masking.
 - Sessions can be renamed, pinned and moved to the Trash from the sidebar. Finished steps fold into one line that opens again on click.
 - The ring next to the model shows how full the context is. Click it to see what fills it, set the limit or compress now. The total comes from the service, and the split is estimated.
+- The little shark is someone to talk to, in one long chat of its own, under whatever name you give it. It gives its own view instead of repeating yours, and says it is an AI when asked. It can also do things later: ask for something every morning, or add it in the panel on the right. Due tasks run in that chat under the same permissions, so anything that needs approval waits for you. It may speak first, at most once a day and never at night, and you can turn that off.
+
+  ![Chat with the little shark](docs/images/buddy.png)
 - Closing the window keeps the agent and reminders running in the menu bar. Quit from there or with Cmd+Q.
 - The packaged app is signed for the local Mac only. Set `electron_config_cache` to choose where the Electron download is kept. The output folder must be on a disk that supports symbolic links, so not exFAT.
 

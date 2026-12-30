@@ -8,6 +8,7 @@ import { SlashMenu } from "./SlashMenu";
 
 interface ComposerProps {
   ref?: Ref<HTMLTextAreaElement>;
+  placeholder?: string;
   value: string;
   onChange(value: string): void;
   onSend(): void;
@@ -29,7 +30,7 @@ interface ComposerProps {
   folder?: ReactNode;
 }
 
-export function Composer({ ref, value, onChange, onSend, onStop, running, model, context, access, skills, files, onAttach, onDetach, folder }: ComposerProps) {
+export function Composer({ ref, placeholder, value, onChange, onSend, onStop, running, model, context, access, skills, files, onAttach, onDetach, folder }: ComposerProps) {
   const { t, lang } = useI18n();
   const ready = value.trim().length > 0 || files.length > 0;
   const [dropping, setDropping] = useState(false);
@@ -104,7 +105,7 @@ export function Composer({ ref, value, onChange, onSend, onStop, running, model,
           rows={1}
           className="composer__input"
           aria-label={t("ariaComposer")}
-          placeholder={t("composerPlaceholder")}
+          placeholder={placeholder ?? t("composerPlaceholder")}
           value={value}
           aria-controls={matches.length ? "slash-list" : undefined}
           aria-activedescendant={matches.length ? `slash-${index}` : undefined}
@@ -118,9 +119,10 @@ export function Composer({ ref, value, onChange, onSend, onStop, running, model,
           {access}
           {model}
           {context}
+          {/* 两个按钮分开：共用一个时，点“停止”会顺带把没发的字发出去。 */}
           {running
-            ? <button type="button" className="composer__send composer__send--stop" aria-label={t("composerStop")} title={t("composerStop")} onClick={onStop}><Square size={11} fill="currentColor" aria-hidden /></button>
-            : <button type="submit" className="composer__send" aria-label={t("composerSend")} title={t("composerHint")} disabled={!ready}><ArrowUp size={17} aria-hidden /></button>}
+            ? <button key="stop" type="button" className="composer__send composer__send--stop" aria-label={t("composerStop")} title={t("composerStop")} onClick={onStop}><Square size={11} fill="currentColor" aria-hidden /></button>
+            : <button key="send" type="submit" className="composer__send" aria-label={t("composerSend")} title={t("composerHint")} disabled={!ready}><ArrowUp size={17} aria-hidden /></button>}
         </div>
       </div>
     </form>

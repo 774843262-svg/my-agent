@@ -66,6 +66,10 @@ async function tour(open, theme, options = {}, english = false) {
   await page.getByRole("button", { name: /^(模型|Model)$/ }).click();
   await shot("settings-model");
   await page.keyboard.press("Escape");
+  await page.locator(".navitem--buddy").click();
+  await page.locator(".chat__due").waitFor();
+  await shot("buddy");
+  if (options.viewport) { await page.getByRole("button", { name: "定时任务", exact: true }).click(); await shot("buddy-tasks"); }
   if (!english && !options.viewport) {
     for (const [title, name] of [["同步 dist", "state-error"], ["写接口说明", "state-length"], ["拆分导出", "state-aborted"], ["迁移到 TypeScript", "state-limit"]]) {
       await page.getByRole("button", { name: title }).click();

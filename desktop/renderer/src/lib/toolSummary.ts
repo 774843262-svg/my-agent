@@ -68,6 +68,8 @@ export function summarize(call: ToolCall): Summary {
       return { key: "toolOperate", args: [text(call.args, "app", ""), text(call.args, "action", "")], code: [1] };
     case "set_reminder":
       return { key: "toolRemind", args: [text(call.args, "text", "")], code: [] };
+    case "schedule_task":
+      return { key: "toolSchedule", args: [text(call.args, "title", "")], code: [] };
     case "remember":
       return { key: "toolRemember", args: [text(call.args, "text", "")], code: [] };
     default: {

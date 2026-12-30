@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { BUDDY_NAME } from "../../src/buddy/prompt.ts";
 import { loadConfig } from "../../src/config.ts";
 import type { AgentConfig } from "../../src/config.ts";
 import { atomicWrite } from "../../src/fs/atomic-write.ts";
@@ -13,6 +14,7 @@ export const patchSchema = z.strictObject({
   thinking: z.enum(["off", ...efforts]),
   access: z.enum(accessModes),
   name: z.string().trim().max(40),
+  buddyName: z.string().trim().max(20),
   contextTokens: z.int().min(8000).max(2_000_000),
   language: z.enum(["zh", "en"]), appearance: z.enum(["system", "light", "dark"]),
 }).partial();
@@ -73,7 +75,7 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
       return {
         baseURL, model, dataDir, contextTokens, thinking: thinking === "enabled" ? effort : "off", access: access(), hasApiKey: !!currentKey(), keyFromEnv: fromEnv,
         language: saved.language ?? "zh", appearance: saved.appearance ?? "system",
-        ...(saved.name && { name: saved.name }), ...(avatar && { avatar }),
+        ...(saved.name && { name: saved.name }), buddyName: saved.buddyName || (saved.language === "en" ? "Sharky" : BUDDY_NAME), ...(avatar && { avatar }),
       };
     },
     save(patch: SettingsPatch & { dataDir?: string }) {

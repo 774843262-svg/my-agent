@@ -1,6 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { compact, contextUsage, COMPACT_AT } from "../../src/context/compact.ts";
+import { persona, stamp, unstamp } from "../../src/buddy/prompt.ts";
+import { buddyStore } from "../../src/buddy/store.ts";
+import { taskTools } from "../../src/tools/tasks.ts";
 import { runTurn } from "../../src/agent/loop.ts";
 import type { Agent } from "../../src/agent/loop.ts";
 import { undoHistory } from "../../src/agent/undo.ts";
@@ -38,7 +41,7 @@ interface Live {
   partial: string;
   request?: Request | undefined;
   controller?: AbortController | undefined;
-  send(text: string, controller: AbortController): Promise<void>;
+  send(text: string, controller: AbortController): Promise<boolean>;
   undo(): void;
   context(): ContextUsage;
   compact(): Promise<void>;
@@ -50,8 +53,10 @@ export interface HostOptions {
   access?(): Access;
   emit(sessionId: string, event: StoredEvent): void;
   /** Called when the agent starts waiting for the user, or finishes. */
-  attention?(kind: "approval" | "question" | "done", title: string): void;
+  attention?(kind: "approval" | "question" | "done", title: string, buddy: boolean): void;
   client?: LLMClient;
+  /** What the user calls the friend. */
+  buddyName?(): string;
   renderPdf?: RenderPdf;
   fetch?: typeof globalThis.fetch;
 }
@@ -82,14 +87,21 @@ function describe({ name, args, risk, preview, remember, restored = false, ...ac
   return { kind: "tool", name, detail: preview ?? JSON.stringify(args, null, 2), external, sensitive: restored, canRemember };
 }
 
-export function createHost({ config, access, emit, attention, client, renderPdf, fetch }: HostOptions) {
+export function createHost({ config, access, emit, attention, client, buddyName, renderPdf, fetch }: HostOptions) {
   const live = new Map<string, Live>();
   const opening = new Map<string, Promise<Live>>();
   // The window may only open folders the user picked or used before.
   const allowed = new Set<string>();
+  /** The friend's own folder, where it keeps the files it makes. */
+  function buddyRoot() {
+    const path = join(config().dataDir, "buddy");
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    return workspace(path);
+  }
 
   async function open(root: string, resume?: string): Promise<Live> {
     // Read again for every turn, so a new model or key applies from the next message on.
+    const buddy = root === buddyRoot();
     let settings = config();
     const past = resume ? history(readSession(settings.dataDir, resume), readMasks(settings.dataDir, resume)) : undefined;
     const events = past?.events ?? [];
@@ -107,7 +119,7 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
       client: client ?? { chat: request => createOpenAICompatClient(settings).chat(request) },
-      model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(fetch && { fetch }),
+      model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(buddy && { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) }), ...(fetch && { fetch }),
       onAudit(event) {
         if ("type" in event) push(fromMask({ ts: new Date().toISOString(), ...event }, turnId()));
       },
@@ -146,7 +158,7 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
         signal.addEventListener("abort", cancel, { once: true });
         session.request = { callId, event, answer: done };
         emit(id, { ts: now(), event });
-        attention?.(event.type === "question_requested" ? "question" : "approval", session.title);
+        attention?.(event.type === "question_requested" ? "question" : "approval", session.title, buddy);
       });
     }
     const agent: Agent = {
@@ -156,7 +168,7 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
           base.store.append(event);
           if (event.type === "user") {
             begun = true;
-            session.title ||= titleFrom(event.content);
+            session.title ||= titleFrom(unstamp(event.content).text);
           }
           if (event.type === "assistant") setPartial("");
           const stored = { v: 1 as const, ts: now(), ...event };
@@ -205,8 +217,10 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
           const outcome = await runTurn(agent, text, { workspaceRoot: root, fileState, signal: controller.signal, edits });
           const error = outcome.error ? [outcome.error, outcome.detail].filter(Boolean).join("：") : undefined;
           finish(outcome.status, outcome.tokens, error);
+          return outcome.status === "done";
         } catch (error) {
           finish("error", 0, "内部错误：" + (error instanceof Error ? base.hooks.privacy.text(error.message) : "未知"));
+          return false;
         } finally {
           setPartial("");
           session.controller = undefined;
@@ -217,7 +231,7 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
           // A message the hooks refused was never stored, so there is no turn to close.
           if (!begun) push({ ts: now(), event: { type: "warning", turnId: convert.nextTurnId(), text: "这条消息没有发出：隐私检查或审计写入失败。" } });
           else convert.finish(now(), { status, tokens, ...(error && { error }), ...(files && { edits: files }) });
-          if (status !== "aborted") attention?.("done", session.title);
+          if (status !== "aborted") attention?.("done", buddy ? events.flatMap(({ event }) => event.type === "reply" ? [event.content] : []).at(-1) ?? "" : session.title, buddy);
         }
       },
       undo() {
@@ -291,7 +305,8 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
 
   const host: Host = {
     async listSessions() {
-      return known();
+      const home = buddyRoot();
+      return known().filter(session => session.workspace !== home);
     },
     async loadSession(id) {
       const session = live.get(id) ?? await opening.get(id);
@@ -332,7 +347,9 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
       const session = await resume(id);
       if (session.controller) throw Error("上一轮还没有结束");
       if (!text.trim()) return;
-      await session.send(text, new AbortController());
+      const buddy = session.root === buddyRoot();
+      if (buddy) buddyStore(config().dataDir).heard(Date.now());
+      await session.send(buddy ? stamp(text, Date.now()) : text, new AbortController());
     },
     async cancel(id) {
       live.get(id)?.controller?.abort();
@@ -365,8 +382,33 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
       memories(path).store.remove(id);
     },
   };
+  async function openBuddy() {
+    const root = buddyRoot();
+    const store = buddyStore(config().dataDir);
+    const id = store.read().session;
+    allowed.add(root);
+    if (id && (live.get(id) || known().some(session => session.id === id))) return id;
+    // Two callers at once must not start two chats.
+    const { id: created } = await (starting ??= open(root).finally(() => { starting = undefined; }));
+    store.setSession(created);
+    return created;
+  }
+  let starting: Promise<Live> | undefined;
   return {
     ...host,
+    buddy: {
+      async open(): Promise<SessionSummary> {
+        const id = await openBuddy();
+        return { id, workspace: buddyRoot(), title: "", updatedAt: new Date().toISOString() };
+      },
+      busy: () => !!live.get(buddyStore(config().dataDir).read().session ?? "")?.controller,
+      /** For messages the user did not type. */
+      async send(text: string) {
+        const session = await resume(await openBuddy());
+        if (session.controller) return false;
+        return session.send(text, new AbortController());
+      },
+    },
     allow: (path: string) => {
       const root = workspace(path);
       allowed.add(root);
