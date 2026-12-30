@@ -8,7 +8,7 @@ export interface Thing {
   x: number; y: number; size: number;
   /** 0 朝右，-π/2 正对着看的人，-π 朝左。 */
   yaw: number; pitch?: number; roll?: number;
-  /** 摆尾的相位和幅度，身体往一侧弯的程度，嘴张开的程度。 */
+  /** 摆尾的相位和幅度，身体往一侧弯的程度（虾是尾巴往下卷的程度），嘴张开的程度。 */
   phase?: number; swim?: number; bend?: number; open?: number;
   alpha?: number; depth?: number; colors?: readonly [string, string];
 }
@@ -31,7 +31,21 @@ void main() {
     p.xy = jaw * (p.xy - hinge) + hinge; n.xy = jaw * n.xy;
   }
   if (uKind == 0 && vMaterial == 2) p.y += aExtra.z * 0.075 * (1.0 - uPose.w);
-  if (uKind == 2) p.y += sin(uPose.x + p.x * 3.0) * 0.03 * uPose.y;
+  if (uKind == 2) {
+    // 泳足从后往前依次划水，去得快回得慢；触须慢慢飘。
+    float beat = uPose.x + p.x * 11.0;
+    p.x += aExtra.y * (0.075 * sin(beat) + 0.03 * sin(2.0 * beat)) * uPose.y;
+    p.y += aExtra.y * 0.03 * max(cos(beat), 0.0) * uPose.y;
+    p.y += aExtra.z * 0.13 * sin(uPose.x * 0.23 + p.x * 2.6 + sign(p.z));
+    p.z += aExtra.z * 0.09 * sin(uPose.x * 0.17 + p.x * 2.0) * sign(p.z);
+    // 腹部一节一节往下卷，卷多少看 uPose.z。
+    float back = 0.1 - p.x;
+    if (back > 0.0) {
+      float k = max(uPose.z, 0.01), a = k * back, up = p.y - 0.04;
+      p.xy = vec2(0.1 - sin(a) / k - up * sin(a), 0.04 - (1.0 - cos(a)) / k + up * cos(a));
+      n.xy = vec2(n.x * cos(a) - n.y * sin(a), n.x * sin(a) + n.y * cos(a));
+    }
+  }
   else if (uKind < 2) {
     float slope = (side(p.x + 0.01) - side(p.x - 0.01)) / 0.02;
     p.z += side(p.x); n.x -= slope * n.z;

@@ -2,7 +2,7 @@ import type { Thing } from "./ocean";
 
 /** 首页的小海：鲨鱼到处游，小鱼小虾随机游进来，鲨鱼追上去吃掉。坐标都是页面像素，y 向下。 */
 interface Swimmer { x: number; y: number; vy: number; pace: number; yaw: number; spin: number; pitch: number; phase: number; face: 1 | -1 }
-interface Prey extends Swimmer { kind: "fish" | "shrimp"; size: number; colors: readonly [string, string]; age: number; depth: number }
+interface Prey extends Swimmer { kind: "fish" | "shrimp"; size: number; colors: readonly [string, string]; age: number; depth: number; /** 虾：离上次弹开多久，和尾巴卷起的程度。 */ flick: number; curl: number }
 interface Bit { kind: "bubble" | "spark"; x: number; y: number; vx: number; vy: number; size: number; life: number; color: string }
 
 /** 模型一个单位对应的像素，鲨鱼全长约 2.3 个单位。 */
@@ -45,7 +45,7 @@ export function createSea(random = Math.random) {
     const kind = random() < 0.62 ? "fish" : "shrimp";
     const one: Prey = {
       kind, face, x: face > 0 ? -40 : width + 40, y: height * band(), vy: 0, pace: kind === "fish" ? 45 : 24, yaw: heading(face, 0.45), spin: 0, pitch: 0,
-      phase: random() * 7, size: kind === "fish" ? 27 + random() * 12 : 30 + random() * 9, colors: kind === "fish" ? FISH[Math.floor(random() * FISH.length)]! : SHRIMP, age: 0, depth: random() * 80 - 40,
+      phase: random() * 7, size: kind === "fish" ? 27 + random() * 12 : 36 + random() * 10, colors: kind === "fish" ? FISH[Math.floor(random() * FISH.length)]! : SHRIMP, age: 0, depth: random() * 80 - 40, flick: 9, curl: 2,
     };
     prey.push(one);
     // 小鱼有时成群。
@@ -104,6 +104,28 @@ export function createSea(random = Math.random) {
     return mouth;
   }
 
+  /** 虾平时慢慢漂，划几下歇一歇。鲨鱼靠近就猛卷尾巴，头朝着危险往后弹。 */
+  function drift(one: Prey, awayX: number, awayY: number, gap: number, time: number, dt: number, height: number) {
+    one.flick += dt;
+    if (gap < 135 && one.flick > 0.75) {
+      one.flick = 0;
+      if (awayX * one.face > 0.25) one.face = one.face > 0 ? -1 : 1;
+      one.vy = clamp(awayY * 150 - 40, -170, 120);
+    }
+    const kick = Math.exp(-one.flick * 5.5);
+    const stroke = 0.5 + 0.5 * Math.sin(time * 1.1 + one.phase * 0.02);
+    // 弹开时整只往后退，之后被水慢慢拖住。
+    const speed = one.flick < 0.7 ? -330 * kick : 12 + stroke * 26;
+    one.pace += (speed - one.pace) * ease(one.flick < 0.7 ? 26 : 1.8, dt);
+    one.vy += (Math.sin(time * 0.9 + one.y * 0.004) * 9 - one.vy) * ease(one.flick < 0.7 ? 2.4 : 1.4, dt);
+    steer(one, 16, dt, 0.5);
+    one.pitch += (0.16 + 0.07 * Math.sin(time * 0.8 + one.x * 0.01) - one.pitch) * ease(5, dt);
+    one.y = clamp(one.y, 30, height - 30);
+    const tail = one.flick < 0.16 ? 5.2 : 1.75 + 0.35 * Math.sin(time * 1.5 + one.depth);
+    one.curl += (tail - one.curl) * ease(one.flick < 0.16 ? 34 : 5, dt);
+    one.phase += dt * (5.5 + stroke * 6 + kick * 10);
+  }
+
   function move(width: number, height: number, time: number, dt: number) {
     if (Number.isNaN(shark.x)) {
       Object.assign(shark, { x: width * 0.46, y: height * 0.25 });
@@ -124,11 +146,14 @@ export function createSea(random = Math.random) {
         eaten++;
         return false;
       }
-      const lively = one.kind === "fish" ? 1 : 0.6;
-      const scare = clamp(1 - gap / 160, 0, 1) * lively;
+      if (one.kind === "shrimp") {
+        drift(one, gapX / gap, gapY / gap, gap, time, dt, height);
+        return one.x > -130 && one.x < width + 130;
+      }
+      const scare = clamp(1 - gap / 160, 0, 1);
       // 鲨鱼从正面来，小鱼会掉头逃，只是逃不快。
       if (scare > 0.15 && gapX * one.face < 0 && Math.abs(heading(one.face, 0.45) - one.yaw) < 0.4) one.face = one.face > 0 ? -1 : 1;
-      one.pace += ((one.kind === "fish" ? 45 : 24) + scare * 135 - one.pace) * ease(3, dt);
+      one.pace += (45 + scare * 135 - one.pace) * ease(3, dt);
       one.vy += (Math.sin(time * 1.4 + one.phase) * 13 + (gapY / gap) * scare * 110 - one.vy) * ease(2.5, dt);
       steer(one, 34, dt, 0.45);
       one.y = clamp(one.y, 30, height - 30);
@@ -153,7 +178,7 @@ export function createSea(random = Math.random) {
       const swell = 1 + Math.sin(gulp * Math.PI) * 0.07;
       return [
         { kind: "shark", x: shark.x, y: shark.y, size: SHARK * swell, yaw: shark.yaw, pitch: shark.pitch, roll: clamp(shark.spin * 0.07, -0.25, 0.25), phase: shark.phase, swim: 0.75 + shark.pace / 320, bend: clamp(shark.spin * 0.2, -0.6, 0.6), open },
-        ...prey.map(({ kind, x, y, size, yaw, pitch, phase, spin, colors, depth, age }): Thing => ({ kind, x, y, size, yaw, pitch, phase, colors, depth, swim: 1.1, bend: clamp(spin * 0.12, -0.5, 0.5), alpha: Math.min(1, age * 2) })),
+        ...prey.map(({ kind, x, y, size, yaw, pitch, phase, spin, colors, depth, age, curl }): Thing => ({ kind, x, y, size, yaw, pitch, phase, colors, depth, swim: 1.1, bend: kind === "shrimp" ? curl : clamp(spin * 0.12, -0.5, 0.5), alpha: Math.min(1, age * 2) })),
         ...bits.map(({ kind, x, y, size, life, color }): Thing => ({ kind, x, y, size, yaw: 0, depth: -400, alpha: Math.min(1, life * 1.8), colors: [color, "#FFFFFF"] })),
       ];
     },

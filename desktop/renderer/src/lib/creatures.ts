@@ -45,7 +45,7 @@ class Builder {
     }), true);
   }
   /** 有厚度的鳍：前缘和后缘两条曲线收到同一个尖，截面像水滴。 */
-  fin(front: readonly [Vec, Vec], back: readonly [Vec, Vec], tip: Vec, thickness: number, material = FIN) {
+  fin(front: readonly [Vec, Vec], back: readonly [Vec, Vec], tip: Vec, thickness: number, material = FIN, swing = 0) {
     const face = unit(cross(sub(back[0], front[0]), sub(tip, front[0])));
     const rows = Array.from({ length: 19 }, (_, r) => {
       // 靠近尖端时取样更密，尖才圆润。
@@ -56,16 +56,16 @@ class Builder {
         const turn = (i / 24) * Math.PI * 2;
         const u = (1 - Math.cos(turn)) / 2;
         const bulge = Math.sin(turn) * (1 - u * 0.55) * thickness * Math.sqrt(1 - s * 0.96);
-        return this.point(add(mix(a, b, u), times(face, bulge)), material);
+        return this.point(add(mix(a, b, u), times(face, bulge)), material, swing * s);
       });
     });
     this.loft(rows, true);
   }
-  tube(a: Vec, b: Vec, c: Vec, radius: number, material = FIN) {
+  tube(a: Vec, b: Vec, c: Vec, radius: number, material = FIN, swing = 0, sway = 0) {
     this.loft(Array.from({ length: 13 }, (_, r) => {
       const at = bezier(a, b, c, r / 12);
       const width = radius * (1 - (r / 12) * 0.6);
-      return Array.from({ length: 6 }, (_, i) => this.point(add(at, [0, Math.cos(i * 1.047) * width, Math.sin(i * 1.047) * width]), material));
+      return Array.from({ length: 6 }, (_, i) => this.point(add(at, [0, Math.cos(i * 1.047) * width, Math.sin(i * 1.047) * width]), material, swing * (r / 12), sway * (r / 12) ** 1.5));
     }), true);
   }
   build(): Mesh {
@@ -174,19 +174,22 @@ export function fish(): Mesh {
   return m.build();
 }
 
+/** 腹部画成直的，弯多少由动画决定。下巴那一格存腿的摆动幅度，嘴缝那一格存触须的。 */
 export function shrimp(): Mesh {
   const m = new Builder();
-  m.ellipsoid([0.24, 0.06, 0], [0.24, 0.135, 0.125], SKIN, 0.12);
-  for (let i = 0; i < 6; i++) {
-    const a = 0.35 + i * 0.33;
-    m.ellipsoid([0.06 - Math.sin(a) * 0.36, -0.2 + Math.cos(a) * 0.31, 0], [0.125 - i * 0.007, 0.14 - i * 0.013, 0.125 - i * 0.013], i % 2 ? SKIN : FIN, a, 10);
-  }
-  for (const side of [1, 0, -1]) m.ellipsoid([-0.16, -0.39, 0.06 * side], [0.12, 0.03, 0.05], FIN, -0.75, 8);
+  m.ellipsoid([0.27, 0.05, 0], [0.25, 0.135, 0.12], SKIN, 0.06);
+  // 额剑。
+  m.fin([[0.36, 0.15, 0], [0.5, 0.2, 0]], [[0.36, 0.1, 0], [0.5, 0.13, 0]], [0.68, 0.17, 0], 0.018);
+  for (let i = 0; i < 6; i++) m.ellipsoid([0.05 - i * 0.105, 0.04, 0], [0.095 - i * 0.004, 0.132 - i * 0.014, 0.118 - i * 0.013], i % 2 ? SKIN : FIN, 0, 12);
+  // 尾扇张开像把小扇子。
+  for (const side of [1, 0.5, 0, -0.5, -1]) m.ellipsoid([-0.66 + Math.abs(side) * 0.035, 0.035, 0.085 * side], [0.105, 0.018, 0.04], FIN, 0, 8);
   for (const side of [1, -1]) {
-    m.tube([0.44, 0.1, 0.04 * side], [0.76, 0.34, 0.1 * side], [1, 0.16, 0.2 * side], 0.014);
-    m.tube([0.44, 0.08, 0.05 * side], [0.66, 0.2, 0.14 * side], [0.8, 0.03, 0.24 * side], 0.012);
-    for (let i = 0; i < 4; i++) m.tube([0.28 - i * 0.11, -0.02, 0.06 * side], [0.3 - i * 0.12, -0.14, 0.1 * side], [0.22 - i * 0.12, -0.24, 0.1 * side], 0.014);
-    m.ellipsoid([0.385, 0.14, 0.1 * side], [0.038, 0.04, 0.034], EYE, 0, 8);
+    m.tube([0.46, 0.09, 0.04 * side], [0.86, 0.36, 0.12 * side], [1.18, 0.08, 0.3 * side], 0.013, FIN, 0, 1);
+    m.tube([0.47, 0.07, 0.05 * side], [0.7, 0.2, 0.16 * side], [0.86, 0.02, 0.26 * side], 0.011, FIN, 0, 0.7);
+    // 前面细的是步足，后面成排的是划水的泳足。
+    for (let i = 0; i < 4; i++) m.tube([0.38 - i * 0.07, -0.05, 0.06 * side], [0.42 - i * 0.07, -0.18, 0.12 * side], [0.33 - i * 0.08, -0.27, 0.1 * side], 0.012, FIN, 0.35);
+    for (let i = 0; i < 5; i++) m.fin([[0.075 - i * 0.105, -0.05, 0.055 * side], [0.075 - i * 0.105, -0.13, 0.07 * side]], [[0.02 - i * 0.105, -0.05, 0.055 * side], [0.01 - i * 0.105, -0.13, 0.07 * side]], [0.02 - i * 0.105, -0.215 + i * 0.012, 0.075 * side], 0.014, FIN, 1);
+    m.ellipsoid([0.46, 0.13, 0.095 * side], [0.036, 0.038, 0.032], EYE, 0, 8);
   }
   return m.build();
 }
