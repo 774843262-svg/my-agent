@@ -18,7 +18,7 @@ describe("loadConfig", () => {
       apiKey: "key",
       baseURL: "https://api.deepseek.com",
       model: DEFAULT_MODEL,
-      contextTokens: 200000,
+      contextTokens: 1_000_000,
       thinking: "disabled",
       dataDir: join(homedir(), ".my-agent"),
     });
@@ -39,5 +39,13 @@ describe("loadConfig", () => {
       thinking: "enabled",
       dataDir: "/tmp/agent",
     });
+  });
+
+  it("lets the user set the context budget and stays careful with unknown services", () => {
+    const size = (env: Record<string, string>) => loadConfig({ MY_AGENT_API_KEY: "key", ...env }).contextTokens;
+    expect(size({ MY_AGENT_CONTEXT_TOKENS: "300000" })).toBe(300_000);
+    expect(size({ MY_AGENT_CONTEXT_TOKENS: "x" })).toBe(1_000_000);
+    expect(size({ MY_AGENT_BASE_URL: "https://api.deepseek.com/v1" })).toBe(1_000_000);
+    expect(size({ MY_AGENT_BASE_URL: "https://api.deepseek.com.example.org" })).toBe(200_000);
   });
 });

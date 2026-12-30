@@ -195,6 +195,7 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
         begun = false;
         settings = config();
         agent.thinking = settings.thinking;
+        agent.contextTokens = settings.contextTokens;
         const edits: Edit[] = [];
         try {
           const outcome = await runTurn(agent, text, { workspaceRoot: root, fileState, signal: controller.signal, edits });
