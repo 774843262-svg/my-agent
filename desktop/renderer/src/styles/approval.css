@@ -1,14 +1,14 @@
 .approval {
   display: grid;
-  gap: 10px;
-  padding: 14px 16px 16px;
+  gap: 12px;
+  padding: 16px 18px 18px;
   border-radius: var(--radius-card);
   background: var(--bg-surface);
   box-shadow: var(--shadow-card);
-  animation: approval-in 180ms ease-out;
+  animation: approval-in 260ms var(--ease);
 }
 @keyframes approval-in {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
   to { opacity: 1; transform: none; }
 }
 
@@ -21,14 +21,13 @@
   font-weight: 600;
   outline: none;
 }
-.approval__title svg { color: var(--amber); }
+.approval__title svg { box-sizing: content-box; padding: 6px; border-radius: 9px; background: color-mix(in oklab, var(--amber) 12%, var(--bg-surface)); color: var(--amber); }
 
 .approval__body { display: grid; gap: 8px; max-height: min(320px, 38vh); overflow: auto; }
 
 .command {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  padding: 12px 14px;
+  border-radius: 12px;
   background: var(--bg-raised);
   font-family: var(--font-mono);
   font-size: 13px;
@@ -66,8 +65,8 @@
 
 .diff {
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
   background: var(--bg-surface);
   font-family: var(--font-mono);
   font-size: 13px;

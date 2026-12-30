@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,11 +33,11 @@ const seen = () => bodies.at(-1);
 const token = () => /\[\[phone:1:[^\]]+\]\]/.exec(JSON.parse(seen()).messages.find((m) => m.role === "user").content)[0];
 const steps = [
   () => call("use_skill", { name: "pdf-report" }),
-  () => call("update_plan", { steps: [{ title: "算数", status: "doing" }, { title: "写 PDF", status: "todo" }] }),
+  () => call("update_plan", { steps: [{ title: "算数", status: "in_progress" }, { title: "写 PDF", status: "pending" }] }),
   () => call("run_code", { language: "python", code: "print(6 * 7)" }),
   () => call("create_document", { path: "报告.pdf", markdown: `# 联系表\n\n结果是 **42**，电话 ${token()}\n\n| 项 | 数 |\n|---|---|\n| 甲 | 1 |` }),
   () => call("read_document", { path: "报告.pdf" }),
-  () => call("update_plan", { steps: [{ title: "算数", status: "done" }, { title: "写 PDF", status: "done" }] }),
+  () => call("update_plan", { steps: [{ title: "算数", status: "completed" }, { title: "写 PDF", status: "completed" }] }),
   () => call("computer_read", { app: "Terminal" }),
   () => call("mcp__echo__echo", { text: "你好" }),
   () => ({ content: "全部做完了。" }),
@@ -123,9 +123,37 @@ try {
   assert.deepEqual(await electron.evaluate(() => globalThis.opened), [join(project, "报告.pdf")]);
   const id = await page.evaluate(() => window.myAgent.listSessions().then((list) => list[0].id));
   for (const path of ["../data/mcp.json", "/etc/hosts"]) await assert.rejects(page.evaluate(([session, file]) => window.myAgent.openFile(session, file, false), [id, path]));
+  // 附件：项目外的文件复制进来，密钥文件不行。
+  const outside = join(dir, "报价.csv");
+  writeFileSync(outside, "a,b");
+  writeFileSync(join(dir, ".env"), "KEY=1");
+  await electron.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, outside);
+  await button(page, "添加文件").click();
+  await page.locator(".composer .filechip", { hasText: "报价.csv" }).waitFor();
+  assert.equal(readFileSync(join(project, "附件/报价.csv"), "utf8"), "a,b");
+  await electron.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(dir, ".env"));
+  await button(page, "添加文件").click();
+  await page.locator(".composer .field__error").waitFor();
+  // 页面不能自己编一个文件出来。
+  await assert.rejects(page.evaluate((path) => window.myAgent.attach(path, [new File(["x"], "/etc/hosts")]), project));
+
   await button(page, "撤销这些改动").click();
   await page.getByText("已撤销 报告.pdf").waitFor();
   assert.equal(existsSync(join(project, "报告.pdf")), false);
+  // 会话改名、置顶、删除。
+  const row = page.locator(".sessionrow").first();
+  const act = async (name) => { await row.hover(); await row.getByRole("button", { name: "更多操作" }).click(); await row.getByRole("button", { name, exact: true }).click(); };
+  await act("改名");
+  await page.getByRole("textbox", { name: "改名" }).fill("联系表");
+  await page.keyboard.press("Enter");
+  await page.locator(".sessionrow", { hasText: "联系表" }).waitFor();
+  await act("置顶");
+  await page.getByRole("heading", { name: "置顶" }).waitFor();
+  await electron.evaluate(({ shell }) => { globalThis.trashed = []; shell.trashItem = async (path) => { trashed.push(path); }; });
+  await act("删除");
+  await box.waitFor();
+  await page.locator(".home").waitFor();
+  assert.deepEqual((await electron.evaluate(() => globalThis.trashed)).map((path) => path.split("/").at(-2)), ["sessions", "audit"]);
   assert.deepEqual(problems, []);
   console.log("插件和新工具端到端检查全部通过");
 } catch (error) {

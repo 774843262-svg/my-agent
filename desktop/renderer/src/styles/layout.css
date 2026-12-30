@@ -4,7 +4,7 @@
   height: 100%;
   min-width: 960px;
   min-height: 640px;
-  background: var(--bg-surface);
+  background: radial-gradient(90% 60% at 0% 0%, rgb(43 123 255 / 0.07), transparent 70%), var(--bg-window);
 }
 
 /* 顶部可以拖动窗口；左边 84px 留给系统的红黄绿按钮。 */
@@ -37,10 +37,8 @@
   flex-direction: column;
   width: var(--sidebar-w);
   min-height: 0;
-  border-right: 1px solid var(--border);
-  background: var(--bg-window);
   user-select: none;
-  transition: margin-left 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: margin-left 260ms var(--ease);
 }
 @starting-style { .sidebar { margin-left: calc(-1 * var(--sidebar-w)); } }
 .navitem svg, .iconbtn svg { transition: transform 260ms var(--spring); }
@@ -79,8 +77,12 @@ section + .sidebar__label { margin-top: 8px; }
   text-align: left;
 }
 .navitem { gap: 9px; }
-.navitem:hover, .folder:hover, .session:hover { background: var(--bg-hover); }
-.navitem[aria-current="page"], .session[aria-current="true"] { background: var(--accent-soft); }
+.navitem, .session { color: var(--text-primary); }
+.navitem svg { color: var(--text-secondary); }
+.navitem:hover, .folder:hover, .session:hover { background: rgb(60 90 150 / 0.08); }
+.navitem[aria-current="page"], .session[aria-current="true"] { background: var(--bg-picked); box-shadow: 0 0 0 1px rgb(30 50 90 / 0.05), 0 1px 4px rgb(30 50 90 / 0.08); }
+.navitem[aria-current="page"] { font-weight: 500; }
+.navitem[aria-current="page"] svg { color: var(--blue); }
 
 .folder { display: flex; align-items: center; border-radius: var(--radius); }
 .folder__name { gap: 9px; min-width: 0; }
@@ -99,7 +101,20 @@ section + .sidebar__label { margin-top: 8px; }
 .sidebar__foot { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px 0 16px; }
 .sidebar__name { flex: 1; font-size: 14px; }
 
-.pane { display: grid; grid-template-rows: var(--bar-h) minmax(0, 1fr); min-width: 0; min-height: 0; }
+/* 内容区像一张浮在底色上的纸。标题栏矮一点，和左边的红黄绿按钮对齐。 */
+.pane {
+  --bar-h: 34px;
+  display: grid;
+  grid-template-rows: var(--bar-h) minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  margin: 6px 6px 6px 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--bg-surface);
+  box-shadow: var(--pane-shadow);
+}
+.app > div:first-child:empty + .pane { margin-left: 6px; }
 
 .main {
   position: relative;
@@ -119,10 +134,41 @@ section + .sidebar__label { margin-top: 8px; }
 .dock__jump { position: absolute; z-index: 1; bottom: calc(100% + 10px); left: 50%; border-radius: 999px; transform: translateX(-50%); }
 
 /* 首页：整块内容在窗口里居中。 */
-.home { display: grid; align-content: safe center; justify-items: center; overflow-y: auto; padding: 0 32px calc(var(--bar-h) + 7vh); }
-.shark { width: 184px; height: 184px; margin: -18px 0 -22px; animation: rise 500ms ease-out; }
+.home { position: relative; isolation: isolate; display: grid; align-content: safe center; justify-items: center; overflow: hidden auto; padding: 0 32px calc(var(--bar-h) + 7vh); }
+/* 鲨鱼背后缓慢流动的柔光。 */
+.home::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+  width: min(900px, 96%);
+  height: 460px;
+  margin: -390px 0 0;
+  background:
+    radial-gradient(38% 50% at 30% 54%, rgb(120 96 255 / 0.34), transparent 72%),
+    radial-gradient(40% 54% at 55% 42%, rgb(48 132 255 / 0.36), transparent 72%),
+    radial-gradient(34% 46% at 74% 60%, rgb(0 214 255 / 0.32), transparent 72%);
+  opacity: var(--aurora);
+  transform: translateX(-50%);
+  filter: blur(26px);
+  animation: aurora 14s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes aurora { to { transform: translateX(-46%) scale(1.1, 0.94) rotate(3deg); } }
+.shark { width: 212px; height: 212px; margin: -20px 0 -30px; animation: rise 500ms ease-out; }
 .logo { flex: none; user-select: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .home__title, .home__composer { animation: rise 500ms 60ms ease-out backwards; }
-.home__title { margin: 6px 0 34px; font-size: 28px; font-weight: 600; line-height: 1.4; text-align: center; }
+.home__title { margin: 6px 0 32px; font-size: 30px; font-weight: 650; line-height: 1.35; letter-spacing: -0.01em; text-align: center; text-wrap: balance; }
 .home__composer { display: grid; gap: 12px; width: 100%; max-width: var(--column); }
+
+/* 会话右边的“更多”，悬停或键盘聚焦时出现。 */
+.sessionrow { position: relative; }
+.sessionrow__more { position: absolute; top: 4px; right: 5px; display: grid; place-items: center; width: 24px; height: 23px; border-radius: 7px; color: var(--text-secondary); opacity: 0; }
+.sessionrow:hover .sessionrow__more, .sessionrow__more:focus-visible, .sessionrow__more:has(+ :popover-open) { opacity: 1; background: var(--bg-window); }
+.sessionrow__more:hover { color: var(--text-primary); }
+.sessionrow:hover .session, .sessionrow:has(:popover-open) .session { padding-right: 34px; }
+.modelmenu.modelmenu--session { position-area: bottom span-right; width: 168px; margin: 4px 0; border-radius: 14px; transform-origin: top left; }
+.modelmenu__item--bad { color: var(--danger); }
+.session__edit { width: 100%; border: none; outline: 2px solid var(--blue); outline-offset: -2px; background: var(--bg-picked); }

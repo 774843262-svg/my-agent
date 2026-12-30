@@ -2,7 +2,7 @@ import type { AgentBridge, Plugins } from "./types";
 
 const skill = (name: string, title: string, description: string, workflow = false) => ({ name, title, description, workflow, builtin: true, on: true });
 
-type Methods = Pick<AgentBridge, "openFile" | "getPlugins" | "setPlugin" | "testServer" | "addServer" | "removeServer" | "saveSkill" | "importSkill" | "removeSkill" | "allowComputer">;
+type Methods = Pick<AgentBridge, "openFile" | "getPlugins" | "setPlugin" | "testServer" | "addServer" | "removeServer" | "readSkill" | "saveSkill" | "importSkill" | "removeSkill" | "allowComputer">;
 
 /** 只用于界面开发和检查。 */
 export function mockPlugins(): Methods {
@@ -20,6 +20,7 @@ export function mockPlugins(): Methods {
     servers: [{ name: "files", on: true, command: "node server-filesystem demo-shop" }, { name: "exa", on: true, url: "https://mcp.exa.ai/mcp" }, { name: "context7", on: false, url: "https://mcp.context7.com/mcp" }],
     catalog: [{ name: "huggingface", url: "https://huggingface.co/mcp" }, { name: "awsdocs", url: "https://knowledge-mcp.global.api.aws" }],
   };
+  const bodies = new Map<string, string>();
   return {
     async openFile() {},
     async getPlugins() { return structuredClone(plugins); },
@@ -38,7 +39,14 @@ export function mockPlugins(): Methods {
       return true;
     },
     async removeServer(name) { plugins.servers = plugins.servers.filter((s) => s.name !== name); },
-    async saveSkill({ name, description, body }) {
+    async readSkill(name) {
+      const item = plugins.skills.find((s) => s.name === name);
+      return { description: item?.description ?? "", body: bodies.get(name) ?? "# " + (item?.title ?? name), files: [] };
+    },
+    async saveSkill({ name, description, body }, replace) {
+      bodies.set(name, body);
+      const old = replace && plugins.skills.find((s) => s.name === name);
+      if (old) { Object.assign(old, { description, title: /^#\s+(.+)$/m.exec(body)?.[1] ?? name }); return; }
       plugins.skills.push({ name, description, title: /^#\s+(.+)$/m.exec(body)?.[1] ?? name, workflow: false, builtin: false, on: true });
     },
     async importSkill() { return false; },

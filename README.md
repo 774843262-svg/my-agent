@@ -39,6 +39,7 @@ The desktop app and the terminal share the same kernel and data directory. `src/
 - Real values reach the page only inside a pending approval and are dropped after the decision.
 - An API key saved in settings is encrypted by the macOS keychain and cannot be read back by the page. Otherwise the app reads `MY_AGENT_*` and `PATH` from your login shell. Changing the service address needs confirmation in a system dialog.
 - The composer sets how much runs without asking. *Ask every time* is the default. *Auto in project* runs file edits and offline commands. *Full auto* runs everything except calls that pass restored private values to an external tool, needs confirmation in a system dialog and ends when the app quits. The kernel checks the mode before every call. Path checks, the sandbox, masking and the audit log apply in all three. Network commands in full auto can send project files as they are, without masking.
+- Sessions can be renamed, pinned and moved to the Trash from the sidebar. Finished steps fold into one line that opens again on click.
 - Closing the window keeps the agent and reminders running in the menu bar. Quit from there or with Cmd+Q.
 - The packaged app is signed for the local Mac only. Set `electron_config_cache` to choose where the Electron download is kept. The output folder must be on a disk that supports symbolic links, so not exFAT.
 
@@ -66,14 +67,15 @@ The agent can save lasting facts with your approval, either about you (all proje
 
 ## Documents, code and other apps
 
-- **Documents.** The agent creates Word, PDF, Excel and PowerPoint files and reads them back, along with PDFs you already have. New files need approval and can be undone. PDF output needs the desktop app.
+- **Documents.** The agent creates Word, PDF, Excel and PowerPoint files and reads them back, along with PDFs you already have. New files need approval and can be undone. Excel formulas are worked out when the file is written, so previews show results and the agent can check them. PDF output needs the desktop app.
+- **Attachments.** Drop files into the desktop window or pick them with the plus button. Files outside the project are copied to `附件` inside it. Names such as `.env` are refused.
 - **Code.** `run_code` runs Python, JavaScript or shell in the same offline sandbox as other commands. `scripts/python-libs.sh DATA_DIR` installs pandas and matplotlib for it.
 - **Other apps.** The agent can read a window and click or type in it through macOS Accessibility, which you turn on in System Settings. Every click and keystroke needs approval in all modes. Terminals, editors, password managers, System Settings and this app are off limits. Apps that draw their own interface, such as games, cannot be read.
 - **Plans.** Longer tasks show a checklist that updates as the agent works.
 
 ## Skills and workflows
 
-A skill is a folder with a `SKILL.md` in the [Agent Skills](https://agentskills.io) format. Thirteen are built in, four of them step-by-step workflows. The model sees only names and descriptions until it loads one. Type `/` in the desktop composer to pick one, or create, import and switch them off on the plugin page. Your own live in `skills` in the data directory. Project folders are never searched for skills.
+A skill is a folder with a `SKILL.md` in the [Agent Skills](https://agentskills.io) format. Thirteen are built in, four of them step-by-step workflows. The model sees only names and descriptions until it loads one. Type `/` in the desktop composer to pick one, or create, edit, import and switch them off on the plugin page. Your own live in `skills` in the data directory. Project folders are never searched for skills.
 
 ## MCP servers
 

@@ -195,6 +195,7 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
         title: record.history ? record.history.title[lang] : record.title,
         workspace: record.workspace,
         updatedAt: record.updatedAt,
+        ...this.labels.get(record.id),
       });
     }
     return summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -215,6 +216,12 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     this.sessions.set(id, { id, workspace, story: cartStory, title: "", updatedAt, appended: [], mask: createVault() });
     return { id, title: "", workspace, updatedAt };
   }
+
+  private labels = new Map<string, { title?: string; pinned?: boolean }>();
+  async renameSession(id: string, title: string): Promise<void> { this.labels.set(id, { ...this.labels.get(id), title }); }
+  async pinSession(id: string, pinned: boolean): Promise<void> { this.labels.set(id, { ...this.labels.get(id), pinned }); }
+  async deleteSession(id: string): Promise<boolean> { return this.sessions.delete(id); }
+  async attach(_workspace: string, files?: File[]): Promise<string[]> { return files?.map((file) => "附件/" + file.name) ?? ["资料/报价单.xlsx"]; }
 
   async pickWorkspace(): Promise<string | null> {
     await delay(220);

@@ -96,7 +96,7 @@ const cases = {
     await page.getByText("4 项全部通过").waitFor();
     assert.equal(await approval(page).count(), 0);
     await button(page, "隐私记录").click();
-    await page.getByText("按权限自动放行 3 次").waitFor();
+    await page.locator('.stat--auto dd', { hasText: /^3$/ }).waitFor();
   },
 
   async "模型菜单就地打开，选中打勾，Esc 和点别处能收起"(page) {
@@ -243,6 +243,66 @@ const cases = {
     await page.waitForTimeout(300);
     assert.equal(await page.locator(".tool__nested .tool").count(), 30);
     assert.equal(await page.getByRole("button", { name: "新建任务", exact: true }).count(), 2);
+  },
+
+  async "会话能改名、置顶、删除"(page) {
+    const row = page.locator(".sessionrow", { hasText: "拆分导出模块" });
+    const act = async (name) => { await row.hover(); await row.getByRole("button", { name: "更多操作" }).click(); await row.getByRole("button", { name, exact: true }).click(); };
+    await act("置顶");
+    await page.getByRole("heading", { name: "置顶" }).waitFor();
+    await act("改名");
+    await page.getByRole("textbox", { name: "改名" }).fill("导出改造");
+    await page.keyboard.press("Enter");
+    const renamed = page.locator(".sessionrow", { hasText: "导出改造" });
+    await renamed.waitFor();
+    assert.equal(await renamed.count(), 1);
+    await renamed.hover();
+    await renamed.getByRole("button", { name: "更多操作" }).click();
+    await renamed.getByRole("button", { name: "删除" }).click();
+    await renamed.waitFor({ state: "detached" });
+  },
+
+  async "附件能拖进来、移除，发出后显示成标签"(page) {
+    const drop = (type) => page.evaluate((name) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["x"], "报表.csv"));
+      window.dispatchEvent(new DragEvent(name, { dataTransfer, bubbles: true, cancelable: true }));
+    }, type);
+    await drop("dragenter");
+    await page.getByText("松开就添加到这条消息").waitFor();
+    await drop("drop");
+    await page.locator(".filechip", { hasText: "报表.csv" }).waitFor();
+    await button(page, "添加文件").click();
+    await page.locator(".filechip", { hasText: "报价单.xlsx" }).waitFor();
+    await button(page, "移除 报价单.xlsx").click();
+    assert.equal(await page.locator(".filechip").count(), 1);
+    await send(page, "看看这个表");
+    await page.locator(".msg--user .filechip", { hasText: "报表.csv" }).waitFor();
+    assert.equal(await page.locator(".composer .filechip").count(), 0);
+    assert.ok(!(await page.locator(".msg--user").innerText()).includes("附件："));
+  },
+
+  async "做完的步骤收成一行，点开能看全"(page) {
+    await send(page, TASK);
+    for (let i = 0; i < 3; i++) { await button(page, "允许这一次").click(); await page.waitForTimeout(500); }
+    await page.getByRole("button", { name: /完成了 6 步/ }).click();
+    assert.equal(await page.locator(".steps .tool").count(), 6);
+  },
+
+  async "自己的技能能改"(page) {
+    await button(page, "插件").click();
+    await button(page, "新建技能").click();
+    const form = page.getByRole("dialog", { name: "新建技能" });
+    await form.getByRole("textbox").nth(0).fill("my-notes");
+    await form.getByRole("textbox").nth(1).fill("记笔记");
+    await form.getByRole("textbox").nth(2).fill("# 记笔记\n\n一条一行");
+    await form.getByRole("button", { name: "保存" }).click();
+    await button(page, "编辑").click();
+    const edit = page.getByRole("dialog", { name: "编辑 /my-notes" });
+    assert.equal(await edit.getByRole("textbox").nth(1).inputValue(), "# 记笔记\n\n一条一行");
+    await edit.getByRole("textbox").nth(1).fill("# 会议笔记\n\n一条一行");
+    await edit.getByRole("button", { name: "保存" }).click();
+    await page.locator(".plugin", { hasText: "会议笔记" }).waitFor();
   },
 
   async "密钥不回显，两种语言都没有横向滚动"(page) {

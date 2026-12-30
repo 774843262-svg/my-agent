@@ -1,8 +1,11 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { runTurn } from "../../src/agent/loop.ts";
 import type { Agent } from "../../src/agent/loop.ts";
 import { undoHistory } from "../../src/agent/undo.ts";
 import { readMasks } from "../../src/audit/log.ts";
 import type { AgentConfig } from "../../src/config.ts";
+import { attach } from "../../src/fs/attach.ts";
 import { snapshot } from "../../src/fs/file-state.ts";
 import type { Edit } from "../../src/fs/undo.ts";
 import type { Action } from "../../src/hooks/pipeline.ts";
@@ -15,6 +18,7 @@ import { rememberKey } from "../../src/security/approval.ts";
 import type { Access } from "../../src/security/approval.ts";
 import { guardedPath } from "../../src/security/workspace-guard.ts";
 import { listSessions, readSession } from "../../src/session/jsonl-store.ts";
+import { sessionLabels } from "../../src/session/labels.ts";
 import { openAgent, workspace } from "../../src/session/open-agent.ts";
 import type { RenderPdf } from "../../src/tools/documents.ts";
 import type { AgentBridge, AgentEvent, ApprovalAction, SessionSummary, StoredEvent } from "../renderer/src/bridge/types.ts";
@@ -49,7 +53,7 @@ export interface HostOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo"
+type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo"
   | "getNotebook" | "cancelReminder" | "forget">;
 
 export function titleFrom(text: string) {
@@ -224,6 +228,11 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
     return session;
   }
 
+  const find = (id: string) => {
+    const info = known().find(s => s.id === id);
+    if (!info) throw Error("找不到这个会话");
+    return info;
+  };
   function known(): SessionSummary[] {
     const { dataDir } = config();
     const list = new Map(listSessions(dataDir).map(({ id, workspace: path, title, updatedAt }) =>
@@ -231,7 +240,12 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
     for (const { id, root, title, updatedAt } of live.values()) {
       list.set(id, { id, workspace: root, title, updatedAt: new Date(updatedAt).toISOString() });
     }
-    for (const session of list.values()) allowed.add(session.workspace);
+    const labels = sessionLabels(dataDir).all();
+    for (const session of list.values()) {
+      allowed.add(session.workspace);
+      const { title, pinned } = labels[session.id] ?? {};
+      Object.assign(session, { ...(title && { title }), ...(pinned && { pinned }) });
+    }
     return [...list.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   function permit(path: string) {
@@ -244,8 +258,7 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
     if (found) return Promise.resolve(found);
     let pending = opening.get(id);
     if (!pending) {
-      const info = known().find(s => s.id === id);
-      if (!info) throw Error("找不到这个会话");
+      const info = find(id);
       pending = open(permit(info.workspace), id).finally(() => opening.delete(id));
       opening.set(id, pending);
     }
@@ -276,6 +289,12 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
     async createSession(path) {
       const { id, root, title, updatedAt } = await open(permit(path));
       return { id, workspace: root, title, updatedAt: new Date(updatedAt).toISOString() };
+    },
+    async renameSession(id, title) {
+      sessionLabels(config().dataDir).set(find(id).id, { title: title.trim() });
+    },
+    async pinSession(id, pinned) {
+      sessionLabels(config().dataDir).set(find(id).id, { pinned });
     },
     async send(id, text) {
       const session = await resume(id);
@@ -321,10 +340,21 @@ export function createHost({ config, access, emit, attention, client, renderPdf,
       allowed.add(root);
       return root;
     },
+    attach: (path: string, files: string[]) => attach(permit(path), files),
+    /** Stops using a session and returns its files. */
+    async release(id: string) {
+      find(id);
+      if (live.get(id)?.controller) throw Error("这个会话正在运行，先停止再删除");
+      await opening.get(id)?.catch(() => {});
+      await live.get(id)?.close();
+      live.delete(id);
+      const { dataDir } = config();
+      sessionLabels(dataDir).set(id, undefined);
+      return [join(dataDir, "sessions", id + ".jsonl"), join(dataDir, "audit", id + ".jsonl")].filter(existsSync);
+    },
     /** The real path of a file in the session's folder. */
     file(id: string, path: string) {
-      const info = known().find(s => s.id === id);
-      if (!info) throw Error("找不到这个会话");
+      const info = find(id);
       return guardedPath(permit(info.workspace), path);
     },
     async close() {

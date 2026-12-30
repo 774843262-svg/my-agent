@@ -8,7 +8,7 @@ export function toolCache(dataDir: string) {
   const path = join(dataDir, "mcp-tools.json");
   let saved: Record<string, { url: string; tools: RemoteTool[] }> = {};
   try {
-    saved = JSON.parse(readFileSync(path, "utf8")) as typeof saved;
+    saved = JSON.parse(readFileSync(path, "utf8")) as typeof saved ?? {};
   } catch {
     // Absent or damaged: servers are asked again.
   }

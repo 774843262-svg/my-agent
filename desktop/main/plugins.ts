@@ -6,7 +6,7 @@ import { editServer, readServers } from "../../src/mcp/config.ts";
 import { connectServers } from "../../src/mcp/connect.ts";
 import { toolCache } from "../../src/mcp/tool-cache.ts";
 import { features, pluginState } from "../../src/plugins/state.ts";
-import { createSkill, importSkill, listSkills, userSkillDir } from "../../src/skills/store.ts";
+import { createSkill, importSkill, listSkills, skillFiles, updateSkill, userSkillDir } from "../../src/skills/store.ts";
 import { runHelper } from "../../src/tools/computer.ts";
 import type { AgentBridge } from "../renderer/src/bridge/types.ts";
 
@@ -20,7 +20,7 @@ export interface PluginOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-type Methods = Pick<Required<AgentBridge>, "getPlugins" | "setPlugin" | "testServer" | "addServer" | "removeServer" | "saveSkill" | "importSkill" | "removeSkill" | "allowComputer">;
+type Methods = Pick<Required<AgentBridge>, "getPlugins" | "setPlugin" | "testServer" | "addServer" | "removeServer" | "readSkill" | "saveSkill" | "importSkill" | "removeSkill" | "allowComputer">;
 
 /** Everything the plugin page does. Changes apply to tasks opened afterwards. */
 export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch }: PluginOptions): Methods {
@@ -63,6 +63,7 @@ export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch 
       }
     },
     async addServer(name, url) {
+      if (readServers(dataDir())[name]) throw Error("已经有同名的连接：" + name);
       const known = catalog.some(item => item.name === name && item.url === url);
       if (!known && !await confirmServer(url)) return false;
       editServer(dataDir(), name, entry => {
@@ -74,8 +75,13 @@ export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch 
     async removeServer(name) {
       editServer(dataDir(), name, () => undefined);
     },
-    async saveSkill(skill) {
-      createSkill(dataDir(), skill);
+    async readSkill(name) {
+      const skill = listSkills(dataDir()).find(item => item.name === name);
+      if (!skill) throw Error("找不到这个技能");
+      return { description: skill.description, body: skill.body, files: skillFiles(skill) };
+    },
+    async saveSkill(skill, replace) {
+      (replace ? updateSkill : createSkill)(dataDir(), skill);
     },
     async importSkill() {
       const path = await pickSkill();

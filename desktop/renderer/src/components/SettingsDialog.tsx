@@ -38,6 +38,44 @@ function Segmented<T extends string>({ name, label, options, value, onChange }: 
   );
 }
 
+/** 缩略图：左边栏、内容面板、一句话和一条回复。 */
+function Scene({ dark, clip }: { dark: boolean; clip?: string }) {
+  const [back, pane, line, bubble] = dark ? ["#0E1014", "#1B1F27", "#3A4250", "#2A3A5E"] : ["#E9EEF7", "#FFFFFF", "#D3DBE8", "#DCE8FF"];
+  return (
+    <g clipPath={clip}>
+      <rect width="160" height="100" fill={back} />
+      <rect x="42" y="6" width="112" height="88" rx="8" fill={pane} />
+      {[14, 24, 34].map((y) => <rect key={y} x="9" y={y} width={y === 14 ? 24 : 18} height="4" rx="2" fill={line} />)}
+      <rect x="100" y="18" width="44" height="12" rx="6" fill={bubble} />
+      <rect x="54" y="42" width="66" height="4" rx="2" fill={line} />
+      <rect x="54" y="51" width="48" height="4" rx="2" fill={line} />
+      <rect x="54" y="72" width="90" height="13" rx="6.5" fill={pane} stroke={line} />
+      <circle cx="137" cy="78.500" r="4" fill="#2B7BFF" />
+    </g>
+  );
+}
+
+function ThemePicker({ value, onChange }: { value: Settings["appearance"]; onChange(value: Settings["appearance"]): void }) {
+  const { t } = useI18n();
+  return (
+    <div className="themes" role="radiogroup" aria-label={t("settingsAppearance")}>
+      <span className="field__label">{t("settingsAppearance")}</span>
+      <div className="themes__row">
+        {APPEARANCES.map(([option, text]) => (
+          <label key={option} className="theme">
+            <input type="radio" name="appearance" checked={value === option} onChange={() => onChange(option)} />
+            <svg className="theme__art" viewBox="0 0 160 100" aria-hidden>
+              <Scene dark={option === "dark"} />
+              {option === "system" && <><clipPath id="theme-half"><path d="M96 0H160V100H64Z" /></clipPath><Scene dark clip="url(#theme-half)" /></>}
+            </svg>
+            <span>{t(text)}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // 密钥只能写入，不能读回；输入框里的内容保存后立刻清掉。
 function KeyField({ bridge, saved, fromEnv, onSaved }: { bridge: AgentBridge; saved: boolean; fromEnv?: boolean; onSaved(): void }) {
   const { t } = useI18n();
@@ -129,7 +167,7 @@ export function SettingsDialog({ bridge, settings, initial, onSaved, onClose }: 
         <div key={section} className="settings__body">
           {section === "general" && (
             <div>
-              <Segmented name="appearance" label={t("settingsAppearance")} options={APPEARANCES} value={settings.appearance} onChange={(appearance) => { void save({ appearance }); }} />
+              <ThemePicker value={settings.appearance} onChange={(appearance) => { void save({ appearance }); }} />
               <Segmented name="language" label={t("settingsLanguage")} options={LANGUAGES} value={settings.language} onChange={(language) => { void save({ language }); }} />
             </div>
           )}

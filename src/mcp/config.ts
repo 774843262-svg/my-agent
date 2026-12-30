@@ -21,7 +21,7 @@ const remote = z.strictObject({
   disabled: z.boolean().optional(),
   url: z.url().refine(value => {
     const { protocol, hostname, username, password } = new URL(value);
-    return !username && !password && (protocol === "https:" || protocol === "http:" && ["localhost", "127.0.0.1"].includes(hostname));
+    return !username && !password && (protocol === "https:" || protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname));
   }),
 });
 const server = z.union([remote, local]);

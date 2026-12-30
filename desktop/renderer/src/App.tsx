@@ -14,6 +14,7 @@ import { SessionView } from "./components/SessionView";
 import { SettingsDialog, type SettingsSection } from "./components/SettingsDialog";
 import { Sidebar, type View } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
+import { withFiles } from "./lib/files";
 import { useTheme } from "./hooks/useTheme";
 import { I18nProvider, useI18n } from "./i18n/I18nContext";
 
@@ -35,6 +36,8 @@ export function App({ bridge }: { bridge: AgentBridge }) {
   );
 }
 
+const NO_FILES: string[] = [];
+
 interface ShellProps { bridge: AgentBridge; settings: Settings; onSettings(settings: Settings): void }
 
 function Shell({ bridge, settings, onSettings }: ShellProps) {
@@ -49,6 +52,13 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const setDraft = useCallback((id: string, text: string) => setDrafts((all) => ({ ...all, [id]: text })), []);
   const draft = drafts[""] ?? "";
+  // 附件同样按会话保存，发出后清空。
+  const [attached, setAttached] = useState<Record<string, string[]>>({});
+  const attach = async (id: string, folder: string, files?: File[]) => {
+    const paths = await bridge.attach(folder, files);
+    setAttached((all) => ({ ...all, [id]: [...new Set([...(all[id] ?? []), ...paths])] }));
+  };
+  const detach = (id: string, path?: string) => setAttached((all) => ({ ...all, [id]: path === undefined ? [] : (all[id] ?? []).filter((item) => item !== path) }));
   const first = useRef<{ id: string; text: string } | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
 
@@ -91,6 +101,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
     starting.current = true;
     setStartError(undefined);
     const text = draft.trim();
+    const files = attached[""] ?? [];
     // 发送时就清空：之后选工作区、建会话期间打的字都算下一句。
     setDraft("", "");
     let created = false;
@@ -99,7 +110,8 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
       if (!target) return;
       const session = await bridge.createSession(target);
       created = true;
-      first.current = { id: session.id, text };
+      first.current = { id: session.id, text: withFiles(text, files) };
+      detach("");
       // 立刻切换，中间不留会丢字的空隙。
       flushSync(() => {
         setDrafts((all) => ({ ...all, "": "", [session.id]: all[""] ?? "" }));
@@ -135,7 +147,17 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
           onHide={() => setSidebarOpen(false)}
           onNew={openNew}
           onNewIn={(path) => { setPicked(path); openNew(); }}
-          onOpen={(id) => { setCurrentId(id); setView("chat"); }}
+          actions={{
+            onOpen: (id) => { setCurrentId(id); setView("chat"); },
+            onRename: (id, title) => { void bridge.renameSession(id, title).then(refresh); },
+            onPin: (id, pinned) => { void bridge.pinSession(id, pinned).then(refresh); },
+            onDelete: (id) => {
+              bridge.deleteSession(id).then((gone) => {
+                if (gone && id === currentId) openNew();
+                refresh();
+              }, (error: unknown) => { openNew(); setStartError(error instanceof Error ? error.message : String(error)); });
+            },
+          }}
           onView={setView}
           onSettings={() => setSettingsAt("general")}
         />
@@ -160,6 +182,9 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               view={view}
               draft={drafts[current.id] ?? ""}
               onDraft={(text) => setDraft(current.id, text)}
+              files={attached[current.id] ?? NO_FILES}
+              onAttach={(files) => attach(current.id, current.workspace, files)}
+              onDetach={(path) => detach(current.id, path)}
               takeFirst={takeFirst}
               onChange={refresh}
               onNewSession={openNew}
@@ -175,7 +200,13 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
                 model={model}
                 access={access}
                 skills={skills}
-                folder={<FolderMenu workspace={workspace} folders={folders} onChoose={setPicked} onBrowse={() => { void pick(); }} />}
+                files={attached[""] ?? NO_FILES}
+                onAttach={async (files) => {
+                  const folder = workspace ?? await pick();
+                  if (folder) await attach("", folder, files);
+                }}
+                onDetach={(path) => detach("", path)}
+                folder={<FolderMenu workspace={workspace} folders={folders} onChoose={(path) => { if (path !== workspace) detach(""); setPicked(path); }} onBrowse={() => { void pick(); }} />}
               />
             </Home>
           )}

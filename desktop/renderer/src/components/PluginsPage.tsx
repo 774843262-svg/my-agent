@@ -1,5 +1,6 @@
-import { Check, FolderInput, LoaderCircle, Plug, Plus, Trash2 } from "lucide-react";
+import { Check, FolderInput, LoaderCircle, PencilLine, Plug, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import type { AgentBridge, Plugins, SkillInfo } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
@@ -27,9 +28,11 @@ function Card({ icon, tone, title, tag, text, control, children }: { icon: React
 }
 
 /** 弹出的小表单：新建技能、添加连接。 */
-function FormDialog({ opener, title, fields, onSubmit }: {
+function FormDialog({ opener, title, fields, onOpen, onSubmit }: {
   opener: ReactNode; title: string;
-  fields: { name: string; label: string; hint?: string; pattern?: string; long?: boolean; type?: string }[];
+  fields: { name: string; label: string; hint?: string; pattern?: string; long?: boolean; type?: string; value?: string }[];
+  /** 打开前先准备内容，例如读出要改的技能。 */
+  onOpen?(): Promise<void>;
   onSubmit(values: Record<string, string>): Promise<unknown>;
 }) {
   const { t } = useI18n();
@@ -43,16 +46,16 @@ function FormDialog({ opener, title, fields, onSubmit }: {
   };
   return (
     <>
-      <button type="button" className="btn btn--sm" onClick={() => dialog.current?.showModal()}>{opener}</button>
+      <button type="button" className={onOpen ? "btn btn--ghost btn--sm" : "btn btn--sm"} onClick={() => { void Promise.resolve(onOpen?.()).then(() => dialog.current?.showModal(), (reason: unknown) => setError(message(reason))); }}>{opener}</button>
       <dialog ref={dialog} className="settings formdialog" aria-label={title} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
         <form className="form" onSubmit={submit}>
           <h2>{title}</h2>
-          {fields.map(({ name, label, hint, pattern, long, type = "text" }) => (
+          {fields.map(({ name, label, hint, pattern, long, type = "text", value }) => (
             <label key={name} className="field">
               <span className="field__label">{label}</span>
               {long
-                ? <textarea name={name} required rows={9} className="field__input field__input--long" />
-                : <input name={name} required type={type} pattern={pattern} className="field__input" autoComplete="off" spellCheck={false} />}
+                ? <textarea key={value} name={name} required rows={long && value ? 14 : 9} defaultValue={value} className="field__input field__input--long" />
+                : <input key={value} name={name} required defaultValue={value} type={type} pattern={pattern} className="field__input" autoComplete="off" spellCheck={false} />}
               {hint && <span className="field__hint">{hint}</span>}
             </label>
           ))}
@@ -64,6 +67,23 @@ function FormDialog({ opener, title, fields, onSubmit }: {
         </form>
       </dialog>
     </>
+  );
+}
+
+/** 看和改自己的技能。 */
+function EditSkill({ bridge, skill, onChange }: { bridge: AgentBridge; skill: SkillInfo; onChange(): Promise<void> }) {
+  const { t } = useI18n();
+  const [saved, setSaved] = useState<{ description: string; body: string; files: string[] }>();
+  return (
+    <FormDialog
+      opener={<><PencilLine size={13} aria-hidden />{t("skillEdit")}</>} title={`${t("skillEdit")} /${skill.name}`}
+      onOpen={async () => { const next = await bridge.readSkill(skill.name); flushSync(() => setSaved(next)); }}
+      fields={[
+        { name: "description", label: t("skillDescription"), hint: t("skillDescriptionHint"), value: saved?.description },
+        { name: "body", label: t("skillBody"), hint: saved?.files.length ? t("skillFiles", saved.files.join("、")) : t("skillBodyHint"), long: true, value: saved?.body },
+      ]}
+      onSubmit={({ description = "", body = "" }) => bridge.saveSkill({ name: skill.name, description, body }, true).then(onChange)}
+    />
   );
 }
 
@@ -105,6 +125,7 @@ export function PluginsPage({ bridge, plugins, onChange, onUse }: PluginsPagePro
         control={<Switch label={title} on={skill.on} onChange={(on) => run(bridge.setPlugin("skill", skill.name, on))} />}
       >
         <code>/{skill.name}</code>
+        {!skill.builtin && <EditSkill bridge={bridge} skill={skill} onChange={onChange} />}
         {!skill.builtin && remove(title, () => bridge.removeSkill(skill.name))}
         <button type="button" className="btn btn--ghost btn--sm plugin__use" disabled={!skill.on} aria-label={`${t("pluginsUse")} ${title}`} onClick={() => onUse(skill)}>{t("pluginsUse")}</button>
       </Card>

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { Client, ProtocolError, SdkError, SdkErrorCode, SdkHttpError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { CallToolResult, Tool as RemoteTool } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { z } from "zod";
@@ -100,6 +100,11 @@ function session(name: string, config: ServerConfig, root: string, { cache, fetc
   }
   return {
     connect,
+    /** Forgets a connection that no longer works, so the next call opens a new one. */
+    async drop(client: Client) {
+      if (live === client) live = undefined;
+      await client.close().catch(() => {});
+    },
     /** Enough to offer the tools: saved definitions will do. */
     ready: async () => { if (!pinned) await connect(); },
     tools: () => pinned ?? [],
@@ -113,7 +118,7 @@ function session(name: string, config: ServerConfig, root: string, { cache, fetc
   };
 }
 
-function wrap(server: string, config: ServerConfig, remote: RemoteTool, connect: () => Promise<Client>,
+function wrap(server: string, config: ServerConfig, remote: RemoteTool, link: Pick<ReturnType<typeof session>, "connect" | "drop">,
   clean: <T>(value: T) => T): Tool | undefined {
   const name = "mcp__" + server + "__" + remote.name.replace(/[^\w-]/g, "_");
   const parameters = clean(remote.inputSchema) as Record<string, unknown>;
@@ -128,9 +133,23 @@ function wrap(server: string, config: ServerConfig, remote: RemoteTool, connect:
     ].join("\n"),
     async execute(args, { signal }) {
       try {
-        const client = await connect();
-        signal.throwIfAborted();
-        const result = await client.callTool({ name: remote.name, arguments: args }, { signal, timeout: 120_000 });
+        const call = async () => {
+          const client = await link.connect();
+          signal.throwIfAborted();
+          try {
+            return await client.callTool({ name: remote.name, arguments: args }, { signal, timeout: 120_000 });
+          } catch (error) {
+            // The server answered or is only slow: the connection itself is fine.
+            const alive = signal.aborted || error instanceof ProtocolError || error instanceof SdkError && error.code === SdkErrorCode.RequestTimeout;
+            if ("url" in config && !alive) await link.drop(client);
+            throw error;
+          }
+        };
+        // A restarted server does not know the session and has not run anything, so asking again is safe.
+        const result = await call().catch(error => {
+          if (error instanceof SdkHttpError && error.status === 404 && !signal.aborted) return call();
+          throw error;
+        });
         return { content: text(result), ...(result.isError && { isError: true }) };
       } catch (error) {
         signal.throwIfAborted();
@@ -148,7 +167,7 @@ export async function connectServers(configs: Record<string, ServerConfig>, root
     try {
       await link.ready();
       for (const remote of link.tools()) {
-        const tool = server.tools.length < MAX_TOOLS ? wrap(name, config, remote, link.connect, clean) : undefined;
+        const tool = server.tools.length < MAX_TOOLS ? wrap(name, config, remote, link, clean) : undefined;
         if (tool && !server.tools.some(t => t.name === tool.name)) server.tools.push(tool);
         else server.skipped.push(remote.name);
       }

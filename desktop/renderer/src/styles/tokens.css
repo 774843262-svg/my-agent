@@ -1,27 +1,27 @@
 :root {
   color-scheme: light;
 
-  --bg-window: #FAFAFA;
+  --bg-window: #F0F3F9;
   --bg-surface: #FFFFFF;
-  --bg-raised: #FAFAFA;
-  --bg-user: #F4F4F4;
-  --bg-hover: #F0F0F0;
+  --bg-raised: #F6F8FC;
+  --bg-user: #EDF3FF;
+  --bg-hover: #EDF1F7;
 
-  --text-primary: #141414;
-  --text-secondary: #6F6F6F;
-  --text-faint: #8A8A8A;
+  --text-primary: #171B24;
+  --text-secondary: #5F6878;
+  --text-faint: #7F8899;
 
-  --border: #EEEEEE;
-  --border-strong: #E2E2E2;
-  --scroll: #D6D6D6;
+  --border: #E9EDF4;
+  --border-strong: #DEE4EE;
+  --scroll: #CDD5E1;
 
-  --accent: #141414;
-  --accent-hover: #333333;
+  --accent: #1F66F0;
+  --accent-hover: #1857D6;
   --accent-on: #FFFFFF;
-  --accent-soft: #EFEFEF;
-  --blue: #1687FF;
-  --blue-text: #0B62C4;
-  --send: #2F6BDB;
+  --accent-soft: #E8EDF6;
+  --blue: #2B7BFF;
+  --blue-text: #1A5FD8;
+  --send: #1F66F0;
   --bg-menu: #FFFFFF;
 
   --amber: #A05A00;
@@ -29,23 +29,29 @@
   --danger-bg: #FDF3F2;
   --danger-border: #F3D3D0;
 
-  --ink: #141414;
-  --ink-text: #FFFFFF;
+  --ink: #E0E8FF;
+  --ink-text: #2F49C8;
   --ink-border: transparent;
 
-  --diff-add-bg: #ECF8F0;
+  --diff-add-bg: #EAF8F1;
   --diff-add-mark: #1A7F43;
-  --diff-del-bg: #FDF0EF;
+  --diff-del-bg: #FDEFF0;
   --diff-del-mark: #C9352B;
 
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, "PingFang SC", monospace;
 
-  --radius: 8px;
-  --radius-card: 20px;
-  --shadow-card: 0 0 0 1px var(--border-strong), 0 4px 18px rgba(0, 0, 0, 0.05);
-  --shadow-focus: 0 0 0 1px #CFD8E8, 0 6px 26px rgba(30, 80, 180, 0.1);
+  --radius: 10px;
+  --radius-card: 22px;
+  --shadow-card: 0 0 0 1px var(--border-strong), 0 1px 2px rgb(30 50 90 / 0.04), 0 8px 28px rgb(30 50 90 / 0.07);
+  --shadow-focus: 0 0 0 1px rgb(43 123 255 / 0.38), 0 10px 36px rgb(43 100 255 / 0.14);
   --flow: linear-gradient(90deg, #2F7BFF, #8A5CFF, #E05CFF, #8A5CFF, #2F7BFF);
+  --button: linear-gradient(180deg, #3A80FA, #1E60E8);
+  --button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(20 60 160 / 0.3), 0 4px 12px rgb(31 102 240 / 0.22);
+  --bg-picked: #FFFFFF;
+  --pane-shadow: 0 0 0 1px rgb(30 50 90 / 0.06), 0 2px 12px rgb(30 50 90 / 0.05);
+  --aurora: 0.55;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --spring: cubic-bezier(0.3, 1.4, 0.5, 1);
   interpolate-size: allow-keywords;
   --bar-h: 46px;
@@ -56,42 +62,45 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-window: #1B1B1C;
-  --bg-surface: #141415;
-  --bg-raised: #1C1C1E;
-  --bg-user: #262628;
-  --bg-hover: #29292B;
+  --bg-window: #0E1014;
+  --bg-surface: #16191F;
+  --bg-raised: #1C2028;
+  --bg-user: #212B40;
+  --bg-hover: #222731;
 
-  --text-primary: #EDEDED;
-  --text-secondary: #A3A3A5;
-  --text-faint: #8C8C8F;
+  --text-primary: #E9ECF2;
+  --text-secondary: #A2AABA;
+  --text-faint: #828B9C;
 
-  --border: #2A2A2C;
-  --border-strong: #38383B;
-  --scroll: #444448;
+  --border: #242A34;
+  --border-strong: #303744;
+  --scroll: #3B4453;
 
-  --accent: #F2F2F2;
-  --accent-hover: #D6D6D6;
-  --accent-on: #141414;
-  --accent-soft: #2E2E31;
-  --blue: #4BA3FF;
-  --blue-text: #7ABAFF;
-  --send: #3B78E7;
-  --bg-menu: #202022;
+  --accent: #4C8DFF;
+  --accent-hover: #6BA1FF;
+  --accent-on: #FFFFFF;
+  --accent-soft: #252B36;
+  --blue: #4C93FF;
+  --blue-text: #82B4FF;
+  --send: #3B7BF2;
+  --bg-menu: #1E222A;
 
   --amber: #E5A84B;
   --danger: #F0857C;
   --danger-bg: #2A1B1A;
   --danger-border: #55312E;
 
-  --ink: #EDEDED;
-  --ink-text: #141414;
+  --ink: #2A3560;
+  --ink-text: #B9C8FF;
 
   --diff-add-bg: #18291E;
   --diff-add-mark: #62C487;
   --diff-del-bg: #2C1C1B;
   --diff-del-mark: #F0857C;
 
-  --shadow-card: 0 0 0 1px var(--border-strong), 0 4px 18px rgba(0, 0, 0, 0.35);
-  --shadow-focus: 0 0 0 1px #4A566E, 0 6px 26px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 0 0 1px var(--border-strong), 0 8px 28px rgb(0 0 0 / 0.32);
+  --shadow-focus: 0 0 0 1px rgb(76 147 255 / 0.5), 0 10px 36px rgb(20 70 200 / 0.24);
+  --bg-picked: #2A303C;
+  --pane-shadow: 0 0 0 1px rgb(255 255 255 / 0.05), 0 2px 16px rgb(0 0 0 / 0.35);
+  --aurora: 0.34;
 }

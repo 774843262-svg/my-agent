@@ -4,6 +4,7 @@ import type { AgentBridge, SessionSummary, SkillInfo } from "../bridge/types";
 import { useSession } from "../hooks/useSession";
 import { useI18n } from "../i18n/I18nContext";
 import { buildTimeline, isRunning, lastUserText, pendingApproval, pendingQuestion, undoable } from "../lib/timeline";
+import { withFiles } from "../lib/files";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { Composer } from "./Composer";
 import { Conversation } from "./Conversation";
@@ -21,13 +22,16 @@ interface SessionViewProps {
   view: "chat" | "privacy";
   draft: string;
   onDraft(text: string): void;
+  files: string[];
+  onAttach(files?: File[]): Promise<void>;
+  onDetach(path?: string): void;
   /** 新会话的第一句话，订阅好之后才发出，取一次就清空。 */
   takeFirst(id: string): string | undefined;
   onChange(): void;
   onNewSession(): void;
 }
 
-export function SessionView({ bridge, session, model, access, skills, view, draft, onDraft, takeFirst, onChange, onNewSession }: SessionViewProps) {
+export function SessionView({ bridge, session, model, access, skills, view, draft, onDraft, files, onAttach, onDetach, takeFirst, onChange, onNewSession }: SessionViewProps) {
   const { t, lang } = useI18n();
   const { id } = session;
   const { events, status, reload } = useSession(bridge, id, lang, onChange);
@@ -99,7 +103,7 @@ export function SessionView({ bridge, session, model, access, skills, view, draf
 
   if (view === "privacy") return <PrivacyPage events={events} />;
 
-  const submit = () => { send(draft.trim()); onDraft(""); };
+  const submit = () => { send(withFiles(draft.trim(), files)); onDraft(""); onDetach(); };
   const actions = running ? undefined : {
     onRetry: () => send(lastUserText(events)),
     onContinue: () => send(t("continuePrompt")),
@@ -121,7 +125,7 @@ export function SessionView({ bridge, session, model, access, skills, view, draf
               <button type="button" className="btn btn--sm" onClick={reload}>{t("noticeRetry")}</button>
             </Notice>
           )}
-          <FileOpener value={openFile}><Conversation turns={turns} thinking={thinking} actions={actions} /></FileOpener>
+          <FileOpener value={openFile}><Conversation turns={turns} thinking={thinking} running={running} actions={actions} /></FileOpener>
           {changed > 0 && !running && (
             <div className="undo">
               <span>{t("undoOffer", changed)}</span>
@@ -156,6 +160,9 @@ export function SessionView({ bridge, session, model, access, skills, view, draf
             model={model}
             access={access}
             skills={skills}
+            files={files}
+            onAttach={onAttach}
+            onDetach={onDetach}
           />
         </div>
       </div>

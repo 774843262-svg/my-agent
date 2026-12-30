@@ -59,7 +59,7 @@ function show() {
   window = new BrowserWindow({
     width: 1280, height: 820, minWidth: 960, minHeight: 640, show: false, title: "my-agent",
     titleBarStyle: "hidden", trafficLightPosition: { x: 17, y: 16 },
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#141415" : "#FFFFFF",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0E1014" : "#F0F3F9",
     webPreferences: { preload: join(import.meta.dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
   window.once("ready-to-show", () => window?.show());
@@ -138,6 +138,20 @@ function start() {
       if (!viewable.has(extname(file).toLowerCase())) throw new Error("这种文件不能直接打开");
       const problem = await shell.openPath(file);
       if (problem) throw new Error(problem);
+    },
+    async deleteSession(id) {
+      const { response } = await dialog.showMessageBox(window!, {
+        type: "warning", buttons: ["移到废纸篓", "取消"], defaultId: 1, cancelId: 1, message: "删除这个会话？",
+        detail: "对话和它的隐私记录会移到废纸篓。项目里的文件不受影响。",
+      });
+      if (response !== 0) return false;
+      for (const file of await host.release(id)) await shell.trashItem(file);
+      return true;
+    },
+    async attach(path, files) {
+      let paths = files as unknown as string[] | undefined;
+      if (!paths) paths = (await dialog.showOpenDialog(window!, { properties: ["openFile", "multiSelections"], message: "选择要给 agent 看的文件。项目外的文件会复制到项目的“附件”文件夹。" })).filePaths.slice(0, 20);
+      return host.attach(path, paths);
     },
     async createSession(path) {
       if (!settings.hasKey()) throw new Error("还没有填写 API 密钥，请到“设置”里填写。");

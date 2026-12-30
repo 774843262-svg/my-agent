@@ -30,11 +30,15 @@ export interface PendingApproval { turnId: string; callId: string; action: Appro
 
 const READ_ONLY = new Set(["read_file", "read_document", "search"]);
 
+// 后三个是旧会话里的写法。
+const PLAN_STATUS: Record<string, PlanStep["status"]> = { pending: "todo", in_progress: "doing", completed: "done", todo: "todo", doing: "doing", done: "done" };
+
 function planSteps(args: Record<string, unknown>): PlanStep[] {
   const steps: unknown[] = Array.isArray(args.steps) ? args.steps : [];
-  return steps.filter((step): step is PlanStep => {
-    const { title, status } = (step ?? {}) as Partial<PlanStep>;
-    return typeof title === "string" && (status === "todo" || status === "doing" || status === "done");
+  return steps.flatMap((step) => {
+    const { title, status } = (step ?? {}) as { title?: unknown; status?: unknown };
+    const known = PLAN_STATUS[String(status)];
+    return typeof title === "string" && known ? [{ title, status: known }] : [];
   });
 }
 

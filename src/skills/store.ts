@@ -1,6 +1,7 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { z } from "zod";
+import { atomicWrite } from "../fs/atomic-write.ts";
 
 /** One folder with a SKILL.md, as described at agentskills.io. */
 export interface Skill {
@@ -21,6 +22,17 @@ const MAX_TOTAL = 20 * 1024 * 1024;
 const builtinDir = () => [join(import.meta.dirname, "skills"), join(import.meta.dirname, "builtin")].find(existsSync);
 const userDir = (dataDir: string) => join(dataDir, "skills");
 
+function plain(value: string) {
+  if (/^".*"$/s.test(value)) {
+    try {
+      return String(JSON.parse(value));
+    } catch {
+      // Not written the JSON way: only drop the quotes.
+    }
+  }
+  return value.replace(/^(["'])(.*)\1$/, "$2");
+}
+
 /** Reads the few front matter fields skills use: plain, quoted and folded text. */
 function fields(yaml: string) {
   const out: Record<string, string> = {};
@@ -37,7 +49,7 @@ function fields(yaml: string) {
       const inner = /^([\w-]+):\s*(.*)$/.exec(line);
       if (inner) out[match[1] + "." + inner[1]] = inner[2]!.replace(/^(["'])(.*)\1$/, "$2");
     }
-    out[match[1]!] = value.replace(/^(["'])(.*)\1$/, "$2");
+    out[match[1]!] = plain(value);
   }
   return out;
 }
@@ -90,16 +102,31 @@ function place(dataDir: string, name: string, fill: (dir: string) => void) {
 }
 
 export function createSkill(dataDir: string, { name, description, body }: { name: string; description: string; body: string }) {
-  const text = "---\nname: " + name + "\ndescription: " + description.replace(/\s+/g, " ").trim() + "\n---\n\n" + body.trim() + "\n";
+  const text = "---\nname: " + name + "\ndescription: " + JSON.stringify(description.replace(/\s+/g, " ").trim()) + "\n---\n\n" + body.trim() + "\n";
+  if (Buffer.byteLength(text) > MAX) throw Error("技能说明超过 200 KB");
   parseSkill(text, "");
   place(dataDir, name, dir => writeFileSync(join(dir, "SKILL.md"), text, { mode: 0o600 }));
 }
 
+/** Rewrites the text of a skill the user made or imported. Its other files stay. */
+export function updateSkill(dataDir: string, { name, description, body }: { name: string; description: string; body: string }) {
+  const file = join(userSkillDir(dataDir, name), "SKILL.md");
+  const old = parseSkill(readFileSync(file, "utf8"), "");
+  const text = "---\nname: " + name + "\ndescription: " + JSON.stringify(description.replace(/\s+/g, " ").trim())
+    + (old.workflow ? "\nmetadata:\n  kind: workflow" : "") + "\n---\n\n" + body.trim() + "\n";
+  if (Buffer.byteLength(text) > MAX) throw Error("技能说明超过 200 KB");
+  parseSkill(text, "");
+  atomicWrite(file, Buffer.from(text), 0o600, () => {});
+}
+
 /** Copies a skill folder the user picked, either the folder itself or its SKILL.md. */
 export function importSkill(dataDir: string, path: string) {
-  const dir = basename(path) === "SKILL.md" ? dirname(path) : path;
+  const dir = realpathSync.native(basename(path) === "SKILL.md" ? dirname(path) : path);
   const file = join(dir, "SKILL.md");
   if (!existsSync(file)) throw Error("这个文件夹里没有 SKILL.md");
+  const info = lstatSync(file);
+  if (!info.isFile()) throw Error("SKILL.md 要是普通文件，不能是替身或链接");
+  if (info.size > MAX) throw Error("SKILL.md 超过 200 KB");
   const { name } = parseSkill(readFileSync(file, "utf8"), dir);
   let total = 0;
   place(dataDir, name, temp => cpSync(dir, temp, {
@@ -128,6 +155,6 @@ export function skillFile(skill: Skill, file: string) {
 }
 
 export function skillFiles(skill: Skill) {
-  return readdirSync(skill.dir, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && entry.name !== "SKILL.md" && !entry.name.startsWith("."))
-    .map(entry => relative(skill.dir, join(entry.parentPath, entry.name))).slice(0, 50);
+  return readdirSync(skill.dir, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && entry.name !== "SKILL.md")
+    .map(entry => relative(skill.dir, join(entry.parentPath, entry.name))).filter(path => !path.split(sep).some(part => part.startsWith("."))).slice(0, 50);
 }

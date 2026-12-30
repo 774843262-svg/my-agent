@@ -1,12 +1,16 @@
-import { Circle, CircleCheck, LoaderCircle, Undo2 } from "lucide-react";
-import { memo } from "react";
+import { Check, ChevronRight, Circle, CircleCheck, LoaderCircle, Undo2 } from "lucide-react";
+import { memo, useState } from "react";
 import { useI18n } from "../i18n/I18nContext";
-import type { Item, PlanStep, Turn } from "../lib/timeline";
+import { splitFiles } from "../lib/files";
+import { formatDuration } from "../lib/format";
+import type { Item, PlanStep, ToolCall, Turn } from "../lib/timeline";
 import { CopyButton } from "./CodeBlock";
+import { Logo } from "./Logo";
 import { Markdown } from "./Markdown";
 import { Notice, OutcomeNotice, type OutcomeActions } from "./Notice";
 import { RichText, Template } from "./Text";
-import { ReadGroup, ToolCallView } from "./ToolCall";
+import { FileChip } from "./FileChip";
+import { FileCard, ReadGroup, refused, ToolCallView } from "./ToolCall";
 
 const Reply = memo(function Reply({ content }: { content: string }) {
   const { t } = useI18n();
@@ -37,18 +41,70 @@ function Plan({ steps }: { steps: PlanStep[] }) {
   );
 }
 
-function TimelineItem({ item, actions }: { item: Item; actions?: OutcomeActions }) {
+type StepItem = Extract<Item, { kind: "reads" | "call" }>;
+type Block = { kind: "steps"; key: string; items: StepItem[] } | Exclude<Item, StepItem> | Extract<Item, { kind: "call" }>;
+
+/** 把挨着的步骤合成一段。被拒绝的调用留在外面。 */
+function blocks(items: Item[]): Block[] {
+  const out: Block[] = [];
+  for (const item of items) {
+    if ((item.kind !== "reads" && item.kind !== "call") || (item.kind === "call" && refused(item.call))) { out.push(item); continue; }
+    const last = out.at(-1);
+    if (last?.kind === "steps") last.items.push(item);
+    else out.push({ kind: "steps", key: item.key, items: [item] });
+  }
+  return out;
+}
+
+const callsOf = (item: StepItem): ToolCall[] => item.kind === "reads" ? item.calls : [item.call];
+
+/** 一段步骤。做的时候逐条显示，顺利做完就收成一行，点开还能看全。 */
+function Steps({ items, settled }: { items: StepItem[]; settled: boolean }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const calls = items.flatMap(callsOf);
+  const folds = settled && calls.length > 2;
+  const failed = calls.filter((call) => call.finished?.isError).length;
+  const total = calls.reduce((sum, call) => sum + (call.finished?.ms ?? 0), 0);
+  return (
+    <div className="stepsblock">
+      {folds && (
+        <button type="button" className="steps__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="steps__done"><Check size={13} aria-hidden /></span>
+          <span>{t("stepsDone", calls.length)}{total >= 1000 && ` · ${formatDuration(total)}`}{failed > 0 && ` · ${t("stepsFailed", failed)}`}</span>
+          <ChevronRight size={14} className={open ? "tool__chevron is-open" : "tool__chevron"} aria-hidden />
+        </button>
+      )}
+      {(!folds || open) && (
+        <div className="steps__body">
+          <div className="toolgroup steps">
+            {folds
+              ? calls.map((call) => <ToolCallView key={call.callId} call={call} />)
+              : items.map((item) => item.kind === "reads" ? <ReadGroup key={item.key} calls={item.calls} /> : <ToolCallView key={item.key} call={item.call} />)}
+          </div>
+        </div>
+      )}
+      {calls.map((call) => <FileCard key={call.callId} call={call} />)}
+    </div>
+  );
+}
+
+function TimelineItem({ item, actions }: { item: Exclude<Block, { kind: "steps" }>; actions?: OutcomeActions }) {
   const { t } = useI18n();
   switch (item.kind) {
-    case "user":
+    case "user": {
+      const { text, files } = splitFiles(item.content);
       return (
         <div className="msg msg--user">
           <span className="sr-only">{t("userLabel")}</span>
-          <div className="msg__body"><RichText text={item.content} /></div>
+          <div className="msg__body">
+            {text && <RichText text={text} />}
+            {files.length > 0 && <div className="filechips">{files.map((path) => <FileChip key={path} path={path} />)}</div>}
+          </div>
         </div>
       );
+    }
     case "reply": return <Reply content={item.content} />;
-    case "reads": return <ReadGroup calls={item.calls} />;
     case "plan": return <Plan steps={item.steps} />;
     case "call": return <div className="toolgroup"><ToolCallView call={item.call} /></div>;
     case "warning": return <Notice title={t("warningTitle")} detail={item.text} />;
@@ -71,21 +127,22 @@ function CopyReply({ item }: { item?: Item }) {
   return item?.kind === "reply" && <div className="msg__actions"><CopyButton text={item.content} /></div>;
 }
 
-interface ConversationProps { turns: Turn[]; thinking: boolean; actions?: OutcomeActions }
+interface ConversationProps { turns: Turn[]; thinking: boolean; running: boolean; actions?: OutcomeActions }
 
-export function Conversation({ turns, thinking, actions }: ConversationProps) {
+export function Conversation({ turns, thinking, running, actions }: ConversationProps) {
   const { t } = useI18n();
   return (
     <div role="log" aria-label={t("ariaConversation")}>
       {turns.map((turn, index) => (
         <div key={turn.turnId} className="turn">
-          {turn.items.map((item) => (
+          {blocks(turn.items).map((block) => block.kind === "steps"
+            // 中途停下或出错的那一轮不收起，方便看停在哪。
+            ? <Steps key={block.key} items={block.items} settled={!(running && index === turns.length - 1) && turn.items.every((item) => item.kind !== "notice")} />
             // 只有最后一轮的提示带按钮，旧的只留记录。
-            <TimelineItem key={item.key} item={item} actions={index === turns.length - 1 ? actions : undefined} />
-          ))}
+            : <TimelineItem key={block.key} item={block} actions={index === turns.length - 1 ? actions : undefined} />)}
           {(index < turns.length - 1 || actions) && <CopyReply item={turn.items.at(-1)} />}
           {thinking && index === turns.length - 1 && (
-            <div className="thinking"><LoaderCircle size={14} className="spin" aria-hidden /><span className="shimmer">{t("thinking")}</span></div>
+            <div className="thinking"><span className="swim"><Logo size={26} /></span><span className="shimmer">{t("thinking")}</span></div>
           )}
         </div>
       ))}

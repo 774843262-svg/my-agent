@@ -2,7 +2,7 @@
 .segmented--page { justify-self: start; }
 
 /* 彩色小方块图标，插件卡片、/ 菜单和文件卡片共用。 */
-.tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: var(--tile); background: color-mix(in oklab, var(--tile) 13%, var(--bg-surface)); }
+.tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: var(--tile); background: linear-gradient(150deg, color-mix(in oklab, var(--tile) 9%, var(--bg-surface)), color-mix(in oklab, var(--tile) 22%, var(--bg-surface))); }
 .tile--sm { width: 24px; height: 24px; border-radius: 7px; }
 .tile--blue { --tile: #1677FF; }
 .tile--cyan { --tile: #0FA3C7; }
@@ -70,7 +70,7 @@
 .slash__hint { overflow: hidden; font-size: 12.5px; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
 .slash__item code { font-size: 12px; color: var(--text-faint); }
 
-.plan { display: grid; gap: 8px; padding: 14px 16px; border-radius: 16px; box-shadow: 0 0 0 1px var(--border-strong); }
+.plan { display: grid; gap: 10px; padding: 16px 18px; border-radius: 18px; background: var(--bg-surface); box-shadow: var(--shadow-card); }
 .plan__head { display: flex; justify-content: space-between; font-size: 13px; }
 .plan__head span { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .plan progress { width: 100%; height: 4px; overflow: hidden; border: none; border-radius: 999px; appearance: none; background: var(--accent-soft); }
@@ -84,8 +84,10 @@
 .plan__step--done { color: var(--text-faint); }
 .plan__step--done svg { color: var(--diff-add-mark); }
 
-.filecard { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; margin: 6px; padding: 10px 12px; border-radius: 14px; box-shadow: 0 0 0 1px var(--border-strong); animation: rise 260ms ease-out; }
-.filecard__name { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.filecard { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto auto; align-items: center; gap: 8px 12px; margin-top: 10px; padding: 12px 14px 12px 12px; border-radius: 18px; background: var(--bg-surface); box-shadow: var(--shadow-card); animation: rise 260ms ease-out; }
+.filecard .tile { width: 42px; height: 42px; border-radius: 12px; }
+.filecard__name small { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 400; line-height: 1.3; color: var(--text-faint); }
+.filecard__name { overflow: hidden; font-weight: 550; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .plugin__foot:empty { display: none; }
 /* 首页的输入框在窗口中间，列表只用它下面的高度。 */
 .composer--home .slash__list { max-height: max(112px, calc(50vh - 206px)); }

@@ -33,6 +33,7 @@ const HANDLING: Record<Disposition, { label: MessageKey; icon: LucideIcon }> = {
   auto: { label: "dispAuto", icon: Zap },
   denied: { label: "dispDenied", icon: X },
 };
+const STATS = ["masked", "allowed", "auto", "intercepted", "denied"] as const;
 const FILTERS = ["all", "masked", "restored", "intercepted", "allowed", "auto", "denied"] as const;
 
 export function PrivacyPage({ events }: { events: StoredEvent[] | null }) {
@@ -40,7 +41,6 @@ export function PrivacyPage({ events }: { events: StoredEvent[] | null }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
   const records = useMemo(() => buildPrivacyRecords(events ?? []), [events]);
   const summary = useMemo(() => summarizePrivacy(records), [records]);
-  const most = Math.max(1, ...Object.values(summary.byType));
   const shown = filter === "all" ? records : records.filter((record) => record.disposition === filter);
   const typeName = (type: RedactionType) => t(TYPES.find((item) => item.type === type)?.label ?? "privacyNone");
 
@@ -53,25 +53,34 @@ export function PrivacyPage({ events }: { events: StoredEvent[] | null }) {
             {!events ? <p className="page__sub">{t("privacyNoSession")}</p> : (
               <div className="summary">
                 <p>{summary.total > 0 ? t("privacySummary", summary.total, summary.kinds) : t("privacySummaryNone")}</p>
-                <p className="summary__sub">{t("privacyDecisions", summary.allowed, summary.denied, summary.auto, summary.intercepted)}</p>
               </div>
             )}
           </div>
           {events && (
             <>
               <section className="section">
+                <dl className="stats">
+                  {STATS.map((key) => {
+                    const { label, icon: Icon } = HANDLING[key];
+                    return (
+                      <div key={key} className={`stat stat--${key}`}>
+                        <dt><Icon size={15} aria-hidden />{t(label)}</dt>
+                        <dd>{key === "masked" ? summary.total : summary[key]}</dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              </section>
+              <section className="section">
                 <h2 className="section__title">{t("privacyTypesTitle")}</h2>
-                <div className="bars">
-                  {TYPES.map(({ type, label }) => (
-                    <div key={type} className="bar">
-                      <span>{t(label)}</span>
-                      <span className="bar__track" aria-hidden>
-                        <span className="bar__fill" style={{ width: `${(summary.byType[type] / most) * 100}%` }} />
-                      </span>
-                      <span className="bar__value">{summary.byType[type]}</span>
-                    </div>
-                  ))}
+                <div className="mix" aria-hidden>
+                  {TYPES.map(({ type }) => summary.byType[type] > 0 && <span key={type} className={`mix__part mix--${type}`} style={{ flexGrow: summary.byType[type] }} />)}
                 </div>
+                <ul className="mix__legend">
+                  {TYPES.map(({ type, label }) => (
+                    <li key={type} className={summary.byType[type] ? `mix--${type}` : "mix--none"}><i aria-hidden />{t(label)}<b>{summary.byType[type]}</b></li>
+                  ))}
+                </ul>
               </section>
               <section className="section">
                 <div className="section__head">

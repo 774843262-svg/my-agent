@@ -1,42 +1,43 @@
-.turn { display: grid; gap: 14px; }
+.turn { display: grid; gap: 16px; }
 .turn + .turn { margin-top: 28px; }
 
 .msg--user { display: flex; justify-content: flex-end; }
 .msg--user .msg__body {
-  max-width: 85%;
-  padding: 9px 15px;
-  border-radius: 18px;
+  max-width: 80%;
+  padding: 10px 16px;
+  border-radius: 20px 20px 6px 20px;
   background: var(--bg-user);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .msg__actions { margin: -8px 0 0 -8px; }
 
-.md { display: grid; gap: 10px; }
-.md h1 { font-size: 16px; font-weight: 600; }
-.md h2 { font-size: 15px; font-weight: 600; }
-.md h3 { font-size: 14px; font-weight: 600; }
+.md { display: grid; gap: 12px; line-height: 1.75; }
+.md h1 { font-size: 19px; font-weight: 600; }
+.md h2 { font-size: 16.5px; font-weight: 600; }
+.md h3 { font-size: 15px; font-weight: 600; }
 .md p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .md ul, .md ol { display: grid; gap: 4px; padding-left: 20px; }
 .md ul { list-style: disc; }
 .md ol { list-style: decimal; }
 .md li { overflow-wrap: anywhere; }
 .md__code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--bg-user);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .md__table-wrap { overflow-x: auto; }
-.md table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.md th, .md td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.md table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 12px; font-size: 13px; }
+.md th, .md td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.md tr:last-child td { border-bottom: none; }
 .md th { background: var(--bg-raised); font-weight: 600; }
 .md__link { color: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
 .md__url { margin-left: 6px; font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); word-break: break-all; }
 .md hr { border: none; border-top: 1px solid var(--border); }
 
-.codeblock { overflow: hidden; border-radius: 16px; background: var(--bg-user); }
+.codeblock { overflow: hidden; border-radius: 14px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--border); }
 .codeblock__bar {
   display: flex;
   align-items: center;
@@ -48,28 +49,30 @@
 .codeblock__pre { padding: 6px 16px 14px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
 
 /* 工具调用：默认一行，连续的只读调用排成一组 */
-.toolgroup { display: grid; gap: 1px; margin: 0 -6px; }
+.toolgroup { display: grid; gap: 0; margin: 0 -4px; }
 .toolgroup + .toolgroup { margin-top: -13px; }
 .tool__head {
+  position: relative;
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto 14px;
+  grid-template-columns: 24px minmax(0, 1fr) auto 14px;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 4px 6px;
+  min-height: 34px;
+  padding: 3px 8px 3px 4px;
   border-radius: var(--radius);
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--text-secondary);
   text-align: left;
 }
 .tool__head:hover:not(:disabled) { background: var(--bg-hover); }
 .tool__summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool__summary code { color: var(--text-primary); }
-.tool__meta { display: inline-flex; align-items: center; font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.tool__meta { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-faint); white-space: nowrap; }
 .tool__waiting { color: var(--amber); }
-.tool__detail { display: grid; gap: 6px; margin: 4px 0 6px; }
-.tool__nested { padding-left: 14px; }
-.tool--error .tool__icon { color: var(--danger); }
+.tool__detail { display: grid; gap: 6px; margin: 2px 0 8px 34px; }
+.tool__nested { padding-left: 0; }
+.tool--error .tool__icon { background: var(--danger-bg); color: var(--danger); }
 .tool__chevron { transition: transform 160ms ease; }
 .tool__chevron.is-open { transform: rotate(90deg); }
 .tool__panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 160ms ease; }
@@ -87,12 +90,12 @@
   white-space: pre;
 }
 
-.decision { display: flex; align-items: baseline; gap: 8px; padding: 3px 6px; font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
-.decision svg { flex: none; transform: translateY(2px); }
+.decision { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 3px 8px 3px 4px; font-size: 13.5px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.decision svg { flex: none; box-sizing: content-box; padding: 5px; border-radius: 8px; background: var(--bg-raised); }
 .decision--bad { color: var(--danger); }
 .decision code { color: inherit; }
 
-.thinking { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.thinking { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-secondary); }
 .spin { animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -113,7 +116,24 @@
 
 .undo { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: 13px; color: var(--text-secondary); }
 
-.tool__ok { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; font-family: var(--font-sans); color: var(--text-faint); }
+.tool__ok { display: inline-flex; color: var(--text-faint); }
 .shimmer { background: linear-gradient(90deg, var(--text-faint) 35%, var(--text-primary) 50%, var(--text-faint) 65%) 0 0 / 250% 100%; background-clip: text; color: transparent; animation: shimmer 1.8s linear infinite; }
 @keyframes shimmer { from { background-position: 125% 0; } to { background-position: -125% 0; } }
 .md__link:hover { color: var(--blue-text); }
+
+/* 每一步前面的小图标，竖线把连续的步骤串起来。 */
+.tool__icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: var(--bg-raised); color: var(--text-secondary); }
+.tool__icon--live { color: var(--blue); background: color-mix(in oklab, var(--blue) 12%, var(--bg-surface)); }
+.steps { position: relative; }
+.steps .tool { position: relative; }
+.steps .tool + .tool::before { content: ""; position: absolute; top: -5px; left: 15.5px; width: 1px; height: 10px; background: var(--border-strong); }
+.steps__toggle { display: inline-flex; align-items: center; gap: 9px; height: 32px; margin-left: -4px; padding: 0 12px 0 5px; border-radius: 999px; font-size: 13px; color: var(--text-secondary); }
+.steps__toggle:hover { background: var(--bg-hover); color: var(--text-primary); }
+.steps__done { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in oklab, var(--diff-add-mark) 13%, var(--bg-surface)); color: var(--diff-add-mark); }
+.steps__toggle .tool__chevron { color: var(--text-faint); }
+.steps__body { overflow: clip; transition: height 240ms var(--ease), opacity 200ms ease; }
+@starting-style { .steps__body { height: 0; opacity: 0; } }
+/* 思考时游来游去的小鲨鱼。 */
+.swim { display: inline-block; width: 30px; animation: swim 2.6s ease-in-out infinite; }
+.swim img { display: block; }
+@keyframes swim { 0%, 100% { transform: translate(0, 1px) rotate(-3deg); } 50% { transform: translate(5px, -2px) rotate(4deg); } }

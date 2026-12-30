@@ -29,7 +29,7 @@ export type AgentEvent =
   | { type: "turn_finished"; turnId: string; status: OutcomeStatus; tokens: number; error?: string; edits?: number };
 
 export interface StoredEvent { ts: string; event: AgentEvent }
-export interface SessionSummary { id: string; title: string; workspace: string; updatedAt: string }
+export interface SessionSummary { id: string; title: string; workspace: string; updatedAt: string; pinned?: boolean }
 /** 思考强度，off 表示不思考直接回答。 */
 export type Thinking = "off" | "low" | "high" | "max";
 /** efforts 为空表示这个模型不能调思考强度。 */
@@ -67,6 +67,12 @@ export interface AgentBridge {
   listSessions(): Promise<SessionSummary[]>;
   loadSession(id: string): Promise<StoredEvent[]>;
   createSession(workspace: string): Promise<SessionSummary>;
+  renameSession(id: string, title: string): Promise<void>;
+  pinSession(id: string, pinned: boolean): Promise<void>;
+  /** 移到废纸篓。返回 false 表示用户没有同意。 */
+  deleteSession(id: string): Promise<boolean>;
+  /** 让 agent 能读到这些文件，返回项目里的路径。不给文件时打开系统窗口让用户选。 */
+  attach(workspace: string, files?: File[]): Promise<string[]>;
   pickWorkspace(): Promise<string | null>;
   send(sessionId: string, text: string): Promise<void>;
   cancel(sessionId: string): Promise<void>;
@@ -94,7 +100,9 @@ export interface AgentBridge {
   /** 返回 false 表示用户没有同意。 */
   addServer(name: string, url: string): Promise<boolean>;
   removeServer(name: string): Promise<void>;
-  saveSkill(skill: { name: string; description: string; body: string }): Promise<void>;
+  readSkill(name: string): Promise<{ description: string; body: string; files: string[] }>;
+  /** replace 为 true 时改已有的，否则新建。 */
+  saveSkill(skill: { name: string; description: string; body: string }, replace?: boolean): Promise<void>;
   /** 选一个带 SKILL.md 的文件夹。返回 false 表示没有选。 */
   importSkill(): Promise<boolean>;
   removeSkill(name: string): Promise<void>;

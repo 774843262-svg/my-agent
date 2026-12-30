@@ -2,9 +2,9 @@ import { Blocks, ChevronDown, Clock, EyeOff, Folder, FolderOpen, PanelLeft, Sear
 import { useMemo, useState } from "react";
 import type { SessionSummary } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
-import { baseName, formatRelative, shortPath } from "../lib/format";
+import { baseName, shortPath } from "../lib/format";
 import { Logo } from "./Logo";
-import { RichText } from "./Text";
+import { SessionRow, type SessionActions } from "./SessionRow";
 
 export type View = "chat" | "privacy" | "notebook" | "plugins";
 
@@ -15,39 +15,31 @@ interface SidebarProps {
   onHide(): void;
   onNew(): void;
   onNewIn(workspace: string): void;
-  onOpen(id: string): void;
+  actions: SessionActions;
   onView(view: View): void;
   onSettings(): void;
 }
 
-export function Sidebar({ sessions, currentId, view, onHide, onNew, onNewIn, onOpen, onView, onSettings }: SidebarProps) {
+export function Sidebar({ sessions, currentId, view, onHide, onNew, onNewIn, actions, onView, onSettings }: SidebarProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState<string>();
   // 用户点过的文件夹按用户的来；没点过时只展开最近用的那个。
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const folders = useMemo(() => {
     const map = new Map<string, SessionSummary[]>();
-    for (const session of sessions) map.set(session.workspace, [...(map.get(session.workspace) ?? []), session]);
+    for (const session of sessions) if (!session.pinned) map.set(session.workspace, [...(map.get(session.workspace) ?? []), session]);
     return [...map].map(([path, items], index) => ({ path, items, open: toggled[path] ?? index === 0 }));
   }, [sessions, toggled]);
 
   const row = (session: SessionSummary) => (
-    <button
-      key={session.id}
-      type="button"
-      className="session"
-      title={`${shortPath(session.workspace)} · ${formatRelative(session.updatedAt, t)}`}
-      aria-current={session.id === currentId && (view === "chat" || view === "privacy") ? "true" : undefined}
-      onClick={() => onOpen(session.id)}
-    >
-      <span className="session__title"><RichText text={session.title || t("untitled")} plain /></span>
-    </button>
+    <SessionRow key={session.id} session={session} current={session.id === currentId && (view === "chat" || view === "privacy")} {...actions} />
   );
   const word = query?.trim().toLowerCase();
   const found = word ? sessions.filter((session) => (session.title + session.workspace).toLowerCase().includes(word)) : undefined;
   // 已经在展开的文件夹里显示的，不在下面重复。
   const shown = new Set(folders.filter((folder) => folder.open).map((folder) => folder.path));
-  const recent = sessions.filter((session) => !shown.has(session.workspace));
+  const recent = sessions.filter((session) => !session.pinned && !shown.has(session.workspace));
+  const pinned = sessions.filter((session) => session.pinned);
 
   return (
     <nav className="sidebar" aria-label={t("ariaSidebar")}>
@@ -78,6 +70,8 @@ export function Sidebar({ sessions, currentId, view, onHide, onNew, onNewIn, onO
         {sessions.length === 0 && <p className="sidebar__empty">{t("sidebarEmpty")}</p>}
         {found ? (found.length ? found.map(row) : <p className="sidebar__empty">{t("searchEmpty")}</p>) : (
           <>
+            {pinned.length > 0 && <h2 className="sidebar__label">{t("sidebarPinned")}</h2>}
+            {pinned.map(row)}
             {folders.length > 0 && <h2 className="sidebar__label">{t("sidebarProjects")}</h2>}
             {folders.map(({ path, items, open }) => {
               const Icon = open ? FolderOpen : Folder;

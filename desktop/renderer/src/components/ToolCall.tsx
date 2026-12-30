@@ -1,4 +1,4 @@
-import { AppWindow, Ban, BellPlus, Check, ChevronRight, CircleHelp, Code2, FileCheck2, FileText, FolderTree, LoaderCircle, NotebookPen, PencilLine, Plug, Search, Sparkles, SquareTerminal, Wrench, X, type LucideIcon } from "lucide-react";
+import { AppWindow, Ban, BellPlus, Check, ChevronRight, CircleHelp, Code2, FileCheck2, FileText, FolderTree, LoaderCircle, NotebookPen, PencilLine, Plug, Presentation, Search, Sheet, Sparkles, SquareTerminal, Wrench, X, type LucideIcon } from "lucide-react";
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
@@ -50,7 +50,7 @@ function Row({ icon, running, summary, meta, error, children }: {
         title={children ? t(open ? "collapseOutput" : "expandOutput") : undefined}
         onClick={() => setOpen(!open)}
       >
-        <Icon size={14} className={running ? "tool__icon spin" : "tool__icon"} aria-hidden />
+        <span className={running ? "tool__icon tool__icon--live" : "tool__icon"}><Icon size={14} className={running ? "spin" : undefined} aria-hidden /></span>
         <span className="tool__summary">{summary}</span>
         <span className="tool__meta">{meta}</span>
         {children ? <ChevronRight size={14} className={open ? "tool__chevron is-open" : "tool__chevron"} aria-hidden /> : <span />}
@@ -69,22 +69,21 @@ function ToolRow({ call }: { call: ToolCall }) {
   const { key, args, code, clause } = summarize(call);
   const { finished, approval } = call;
   const waiting = Boolean(approval && !call.decision);
-  const { old_string: oldText, new_string: newText, code: program, path } = call.args;
-  const openFile = useContext(FileOpener);
-  const created = call.name.startsWith("create_") && finished && !finished.isError && typeof path === "string";
+  const { old_string: oldText, new_string: newText, code: program } = call.args;
   const values = clause ? [...args, t(clause.key, ...clause.args)] : args;
-  const meta = finished ? formatDuration(finished.ms)
+  // 不到一秒的用时没人关心。
+  const meta = finished ? (finished.ms >= 1000 ? formatDuration(finished.ms) : null)
     : call.cancelled ? t("toolCancelled")
     : waiting ? <span className="tool__waiting">{t("toolAwaitingApproval")}</span>
     : call.name === "ask_user" ? <span className="tool__waiting">{t("toolAwaitingAnswer")}</span>
     : t("toolRunning");
 
-  const row = (
+  return (
     <Row
       icon={ICONS[call.name] ?? (call.name.startsWith("mcp__") ? Plug : Wrench)}
       running={!finished && !call.cancelled && !waiting && call.name !== "ask_user"}
       summary={<Template name={key} args={values} code={code} />}
-      meta={call.decision?.decision === "user_approved" ? <><span className="tool__ok"><Check size={12} aria-hidden />{t("dispAllowed")}</span>{meta}</> : meta}
+      meta={call.decision?.decision === "user_approved" ? <>{meta}<span className="tool__ok" title={t("dispAllowed")}><Check size={13} aria-hidden /><span className="sr-only">{t("dispAllowed")}</span></span></> : meta}
       error={finished?.isError}
     >
       {finished && (
@@ -96,19 +95,33 @@ function ToolRow({ call }: { call: ToolCall }) {
       )}
     </Row>
   );
-  if (!created) return row;
+}
+
+const KINDS: Record<string, { tone: string; icon: LucideIcon }> = {
+  docx: { tone: "blue", icon: FileText }, pdf: { tone: "rose", icon: FileText },
+  xlsx: { tone: "green", icon: Sheet }, pptx: { tone: "amber", icon: Presentation },
+};
+
+/** agent 做好的文件，一直露在外面，不跟着步骤收起。 */
+export function FileCard({ call }: { call: ToolCall }) {
+  const { t } = useI18n();
+  const openFile = useContext(FileOpener);
+  const { path } = call.args;
+  if (!call.name.startsWith("create_") || !call.finished || call.finished.isError || typeof path !== "string") return null;
+  const kind = path.split(".").at(-1)?.toLowerCase() ?? "";
+  const { tone, icon: Icon } = KINDS[kind] ?? { tone: "grey", icon: FileText };
   return (
-    <>
-      {row}
-      <div className="filecard">
-        <span className={`tile tile--${{ docx: "blue", xlsx: "green", pptx: "amber", pdf: "rose" }[path.split(".").at(-1) ?? ""] ?? "grey"}`}><FileText size={18} aria-hidden /></span>
-        <span className="filecard__name"><SafeText text={path.split("/").at(-1) ?? path} /></span>
-        <button type="button" className="btn btn--sm" onClick={() => openFile(path, false)}>{t("fileOpen")}</button>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFile(path, true)}>{t("fileReveal")}</button>
-      </div>
-    </>
+    <div className="filecard">
+      <span className={`tile tile--${tone}`}><Icon size={20} aria-hidden /></span>
+      <span className="filecard__name"><SafeText text={path.split("/").at(-1) ?? path} /><small>{kind.toUpperCase()}</small></span>
+      <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFile(path, true)}>{t("fileReveal")}</button>
+      <button type="button" className="btn btn--sm" onClick={() => openFile(path, false)}>{t("fileOpen")}</button>
+    </div>
   );
 }
+
+/** 被拦下或拒绝的调用，单独一行说明，不收起。 */
+export const refused = (call: ToolCall) => call.decision?.decision === "deny" || call.decision?.decision === "user_denied";
 
 function DecisionLine({ call }: { call: ToolCall }) {
   const edit = call.name === "edit_file";
@@ -134,12 +147,11 @@ function DecisionLine({ call }: { call: ToolCall }) {
 
 export function ToolCallView({ call }: { call: ToolCall }) {
   const decision = call.decision?.decision;
-  const refused = decision === "deny" || decision === "user_denied";
-  const decided = refused || Boolean(call.approval && call.cancelled && !decision);
+  const decided = refused(call) || Boolean(call.approval && call.cancelled && !decision);
   return (
     <>
       {decided && <DecisionLine call={call} />}
-      {!refused && !(call.cancelled && !decision && call.approval) && <ToolRow call={call} />}
+      {!refused(call) && !(call.cancelled && !decision && call.approval) && <ToolRow call={call} />}
     </>
   );
 }
@@ -150,7 +162,7 @@ const GROUP_AT = 5;
 export function ReadGroup({ calls }: { calls: ToolCall[] }) {
   const { t } = useI18n();
   if (calls.length < GROUP_AT) {
-    return <div className="toolgroup">{calls.map((call) => <ToolCallView key={call.callId} call={call} />)}</div>;
+    return calls.map((call) => <ToolCallView key={call.callId} call={call} />);
   }
   const searches = calls.filter((call) => call.name === "search").length;
   const reads = calls.length - searches;
@@ -160,11 +172,11 @@ export function ReadGroup({ calls }: { calls: ToolCall[] }) {
   const total = calls.reduce((sum, call) => sum + (call.finished?.ms ?? 0), 0);
   const current = calls.find((call) => !call.finished && !call.cancelled && call.decision?.decision !== "deny");
   return (
-    <div className="toolgroup">
-      <Row icon={FileText} summary={summary} meta={formatDuration(total)}>
+    <>
+      <Row icon={FileText} summary={summary} meta={total >= 1000 ? formatDuration(total) : null}>
         <div className="tool__nested">{calls.map((call) => <ToolCallView key={call.callId} call={call} />)}</div>
       </Row>
       {current && <ToolRow call={current} />}
-    </div>
+    </>
   );
 }

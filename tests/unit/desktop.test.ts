@@ -239,6 +239,26 @@ describe("桌面版会话", () => {
     await expect(t.host.createSession(t.root)).rejects.toThrow("选择文件夹");
     await expect(t.host.getNotebook(t.root)).rejects.toThrow("选择文件夹");
   });
+
+  test("会话可以改名、置顶和删除，正在运行的不能删", async () => {
+    const t = setup([request => new Promise((_, fail) => { request.signal!.addEventListener("abort", () => fail(request.signal!.reason)); })]);
+    t.host.allow(t.root);
+    const { id } = await t.host.createSession(t.root);
+    void t.host.send(id, "第一句，电话 " + phone);
+    await t.next("user");
+    await expect(t.host.release(id)).rejects.toThrow("正在运行");
+    await t.host.cancel(id);
+    await expect.poll(() => t.types()).toContain("turn_finished");
+    await t.host.renameSession(id, " 报价 ");
+    await t.host.pinSession(id, true);
+    expect(await t.host.listSessions()).toMatchObject([{ id, title: "报价", pinned: true }]);
+    await expect(t.host.renameSession("1700000000000-000000000000", "x")).rejects.toThrow("找不到");
+    const files = await t.host.release(id);
+    expect(files.map(file => file.split("/").at(-2))).toEqual(["sessions", "audit"]);
+    writeFileSync(join(t.root, "a.txt"), "x");
+    expect(t.host.attach(t.root, [join(t.root, "a.txt")])).toEqual(["a.txt"]);
+    expect(() => t.host.attach(tmpdir(), [])).toThrow("选择文件夹");
+  });
 });
 
 describe("桌面版设置", () => {
