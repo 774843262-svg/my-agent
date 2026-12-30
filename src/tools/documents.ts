@@ -2,7 +2,8 @@ import { mkdirSync } from "node:fs";
 import { dirname, extname } from "node:path";
 import ExcelJS from "exceljs";
 import { z } from "zod";
-import { docx, html, pptx, xlsx } from "../documents/write.ts";
+import { evaluate } from "../documents/formula.ts";
+import { docx, formulaResults, html, pptx, slideProblem, xlsx } from "../documents/write.ts";
 import type { LoadImage } from "../documents/write.ts";
 import { atomicWrite } from "../fs/atomic-write.ts";
 import { hash, readBytes } from "../fs/file-state.ts";
@@ -50,7 +51,12 @@ function save(path: string, extensions: string[], data: Buffer, ctx: ToolContext
 function images(root: string): LoadImage {
   return path => {
     const data = readBytes(guardedPath(root, path)).bytes;
-    if (data.subarray(1, 4).toString("latin1") === "PNG") return { data, type: "png", width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+    const broken = Error("The image is damaged or incomplete: " + path);
+    if (data.subarray(1, 4).toString("latin1") === "PNG") {
+      if (data.length < 45 || data.subarray(-8, -4).toString("latin1") !== "IEND" || !data.readUInt32BE(16) || !data.readUInt32BE(20)) throw broken;
+      return { data, type: "png", width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+    }
+    if (data[0] === 0xff && data[1] === 0xd8 && data.lastIndexOf(Buffer.from([0xff, 0xd9])) < data.length - 4096) throw broken;
     for (let i = 2; data[0] === 0xff && data[1] === 0xd8 && i + 9 < data.length && data[i] === 0xff;) {
       const marker = data[i + 1]!;
       if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { data, type: "jpg", height: data.readUInt16BE(i + 5), width: data.readUInt16BE(i + 7) };
@@ -66,12 +72,13 @@ const sheets = z.strictObject({
   path, sheets: z.array(z.strictObject({
     name: z.string().min(1).max(31).regex(/^[^\\/*?:[\]]+$/), rows: z.array(z.array(cell).max(200)).max(20_000),
     header: z.boolean().optional(), formats: z.array(z.string().max(60).nullable()).optional(),
+    cellFormats: z.record(z.string().regex(/^[A-Za-z]{1,3}[1-9]\d{0,6}(:[A-Za-z]{1,3}[1-9]\d{0,6})?$/), z.string().min(1).max(60)).optional(),
   })).min(1).max(20),
 });
 const deck = z.strictObject({
   path, subtitle: z.string().max(200).optional(), slides: z.array(z.strictObject({
     title: z.string().min(1).max(200), bullets: z.array(z.string().max(500)).max(12).optional(), notes: z.string().max(5000).optional(),
-    table: z.array(z.array(z.string().max(300)).max(8)).max(14).optional(),
+    table: z.array(z.array(z.string().max(300)).min(1).max(8)).min(1).max(14).optional(),
     chart: z.strictObject({
       type: z.enum(["bar", "line", "pie"]), labels: z.array(z.string()).min(1).max(40),
       series: z.array(z.strictObject({ name: z.string(), values: z.array(z.number()).min(1).max(40) })).min(1).max(6),
@@ -102,7 +109,7 @@ export function documentTools(renderPdf?: RenderPdf): Tool[] {
   });
   const createSpreadsheet = defineTool({
     name: "create_spreadsheet",
-    description: "Create an Excel (.xlsx) file. rows holds plain values: use numbers for numbers. Text starting with = is a formula, for example =SUM(B2:B9). The first row is styled as a header unless header is false. formats gives an Excel number format per column, such as \"0.0%\", \"#,##0.00\" or null. To check the result, read_document is enough. To change it, call this tool again instead of editing the file with code.",
+    description: "Create an Excel (.xlsx) file. rows holds plain values: use numbers for numbers. Text starting with = is a formula, for example =SUM(B2:B9). The first row is styled as a header unless header is false. formats gives an Excel number format per column, such as \"0.0%\", \"#,##0.00\" or null. cellFormats does the same for single cells or ranges and wins over formats, for example {\"C7:C11\": \"0.0%\"}. The reply lists what every formula works out to, so there is no need to check them with code. To change the file, call this tool again instead of editing it with code.",
     risk: "write", schema: sheets,
     check(args, ctx) {
       const plan = target(args.path, [".xlsx"], ctx);
@@ -111,7 +118,8 @@ export function documentTools(renderPdf?: RenderPdf): Tool[] {
     preview: args => [args.path, ...args.sheets.map(s => "\n[" + s.name + "] " + s.rows.length + " 行\n" + s.rows.slice(0, 30).map(row => row.map(value => value ?? "").join(" | ")).join("\n") + (s.rows.length > 30 ? "\n…其余 " + (s.rows.length - 30) + " 行" : ""))].join("\n"),
     async execute(args, ctx) {
       try {
-        return save(args.path, [".xlsx"], await xlsx(args.sheets), ctx);
+        const saved = save(args.path, [".xlsx"], await xlsx(args.sheets), ctx);
+        return "isError" in saved ? saved : { content: saved.content + formulaResults(args.sheets) };
       } catch (error) {
         return problem(error);
       }
@@ -119,9 +127,11 @@ export function documentTools(renderPdf?: RenderPdf): Tool[] {
   });
   const createSlides = defineTool({
     name: "create_slides",
-    description: "Create a PowerPoint (.pptx) file. The first slide is the cover: give it a title and subtitle only. Every other slide has a title that states its point, plus short bullets, a chart or a table (first row is the header). notes are speaker notes. To check the result, read_document is enough. To change it, call this tool again instead of editing the file with code.",
+    description: "Create a PowerPoint (.pptx) file. The first slide is the cover: its title names the subject (the product, project or topic), and it has no bullets. Put the second line in subtitle. Every other slide has a title that states its point, plus short bullets and either a chart or a table (first row is the header), not both. Each chart series needs one value per label. notes are speaker notes. To check the result, read_document is enough. To change it, call this tool again instead of editing the file with code.",
     risk: "write", schema: deck,
     check(args, ctx) {
+      const issue = slideProblem(args.slides, args.subtitle);
+      if (issue) return failure(issue);
       const plan = target(args.path, [".pptx"], ctx);
       return "content" in plan ? plan : undefined;
     },
@@ -137,19 +147,40 @@ export function documentTools(renderPdf?: RenderPdf): Tool[] {
   return [createDocument, createSpreadsheet, createSlides, readDocument];
 }
 
-function show(value: ExcelJS.CellValue): string {
+/** Dates as the sheet shows them: a date, a time, or both. */
+function moment(value: Date, format = "") {
+  const text = value.toISOString();
+  const kind = format.replace(/"[^"]*"|\[[^\]]*\]|\\./g, "");
+  const time = text.slice(11, text.endsWith("00.000Z") ? 16 : 19);
+  if (/[hs]/i.test(kind) && !/[yd]/i.test(kind)) return time;
+  return text.slice(0, 10) + (time === "00:00" ? "" : " " + time);
+}
+
+function show(value: ExcelJS.CellValue, format?: string): string {
   if (value === null || value === undefined) return "";
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) return moment(value, format);
   if (typeof value !== "object") return String(value);
   if ("richText" in value) return value.richText.map(part => part.text).join("");
-  if ("formula" in value || "sharedFormula" in value) return show((value.result ?? null) as ExcelJS.CellValue) + " (=" + ("formula" in value ? value.formula : value.sharedFormula) + ")";
+  if ("formula" in value || "sharedFormula" in value) return show((value.result ?? null) as ExcelJS.CellValue, format) + " (=" + ("formula" in value ? value.formula : value.sharedFormula) + ")";
   if ("text" in value) return String(value.text);
   return "error" in value ? value.error : "";
 }
 
+/** The numbers behind the charts of a slide, one line per series. */
+function chartText(xml: string) {
+  const values = (part = "") => [...part.matchAll(/<c:v>([^<]*)<\/c:v>/g)].map(match => match[1]!);
+  const lines = [...xml.matchAll(/<c:ser>([\s\S]*?)<\/c:ser>/g)].map(([, series = ""]) => {
+    const part = (name: string) => values(new RegExp("<c:" + name + ">([\\s\\S]*?)</c:" + name + ">").exec(series)?.[1]);
+    const labels = part("cat");
+    return "[Chart] " + (part("tx")[0] ?? "") + ": " + part("val").map((value, n) => (labels[n] ?? n + 1) + "=" + value).join(", ");
+  });
+  return lines.map(line => line + "\n").join("");
+}
+
 const commands: Record<string, string> = {
   text: 'exec /usr/bin/textutil -convert txt -stdout "$1"',
-  slides: 'for ((i = 1; i <= 300; i++)); do /usr/bin/unzip -p "$1" "ppt/slides/slide$i.xml" 2>/dev/null || break; printf "\\f"; done',
+  slides: 'for ((i = 1; i <= 300; i++)); do /usr/bin/unzip -p "$1" "ppt/slides/slide$i.xml" 2>/dev/null || break; '
+    + 'for c in $(/usr/bin/unzip -p "$1" "ppt/slides/_rels/slide$i.xml.rels" 2>/dev/null | /usr/bin/grep -o "charts/chart[0-9]*\\.xml"); do /usr/bin/unzip -p "$1" "ppt/$c" 2>/dev/null; done; printf "\\f"; done',
   pdf: 'exec "$2" pdf "$1"',
 };
 
@@ -166,9 +197,26 @@ export const readDocument = defineTool({
     if (kind === ".xlsx") {
       const book = new ExcelJS.Workbook();
       await book.xlsx.load(bytes as unknown as ExcelJS.Buffer);
+      // Files saved by scripts often hold formulas without results.
+      const formula = (value: ExcelJS.CellValue) => value !== null && typeof value === "object" && "formula" in value && value.result === undefined ? "=" + value.formula : undefined;
+      const work = evaluate(book.worksheets.map(({ name, rowCount, columnCount }, i) => ({
+        name, rows: rowCount * columnCount > 200_000 ? [] : Array.from({ length: rowCount }, (_, r) => Array.from({ length: columnCount }, (_, c) => {
+          const { value } = book.worksheets[i]!.getCell(r + 1, c + 1);
+          const plain = value !== null && typeof value === "object" && "result" in value ? value.result : value;
+          return formula(value) ?? (plain !== null && typeof plain === "object" || plain === undefined ? null : plain);
+        })),
+      })));
       text = book.worksheets.map(sheet => {
         const rows: string[] = [];
-        sheet.eachRow((row, n) => rows.push(n + "\t" + (row.values as ExcelJS.CellValue[]).slice(1).map(show).join("\t")));
+        sheet.eachRow((row, n) => {
+          const cells: string[] = [];
+          row.eachCell({ includeEmpty: true }, cell => {
+            const missing = formula(cell.value);
+            const known = missing && work(sheet.name, Number(cell.row) - 1, Number(cell.col) - 1);
+            cells.push(missing && known !== undefined ? show(known as ExcelJS.CellValue, cell.numFmt) + " (" + missing + ")" : show(cell.value, cell.numFmt));
+          });
+          rows.push(n + "\t" + cells.join("\t"));
+        });
         return "[" + sheet.name + "] " + sheet.rowCount + " rows, " + sheet.columnCount + " columns\n" + rows.join("\n");
       }).join("\n\n");
     } else {
@@ -184,7 +232,7 @@ export const readDocument = defineTool({
       if (reason || code) return failure("Could not read the file. " + (reason || output.slice(0, 300)));
       text = command !== "slides" ? output : output.split("\f").slice(0, -1).map((xml, i) => "[Slide " + (i + 1) + "]\n"
         + xml.split("</a:p>").map(p => [...p.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m => m[1]).join("")).filter(Boolean).join("\n")
-          .replace(/&(lt|gt|quot|apos|amp);/g, (_, name: string) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[name]!)).join("\n\n");
+          .replace(/&(lt|gt|quot|apos|amp);/g, (_, name: string) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[name]!) + "\n" + chartText(xml)).join("\n");
     }
     ctx.fileState.set(real, hash(bytes));
     const part = text.slice(offset, offset + 30_000);

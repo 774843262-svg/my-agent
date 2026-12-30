@@ -1,0 +1,62 @@
+diff --git a/dist/pptxgen.cjs.js b/dist/pptxgen.cjs.js
+index 143dfa3e7fb54054153bad16b6c991697c0d31e7..869729248f6f60b1622f93e214ea42254c7c8415 100644
+--- a/dist/pptxgen.cjs.js
++++ b/dist/pptxgen.cjs.js
+@@ -3138,7 +3138,7 @@ function createExcelWorksheet(chartObject, zip) {
+                         let idxColLtr = 2;
+                         for (let idy = 1; idy < data.length; idy++) {
+                             // y-value
+-                            strSheetXml += `<c r="${getExcelColName(idxColLtr)}${idx + 2}"><v>${data[idy].values[idx] || ''}</v></c>`;
++                            strSheetXml += `<c r="${getExcelColName(idxColLtr)}${idx + 2}"><v>${data[idy].values[idx] ?? ''}</v></c>`;
+                             idxColLtr++;
+                             // y-size
+                             strSheetXml += `<c r="${getExcelColName(idxColLtr)}${idx + 2}"><v>${data[idy].sizes[idx] || ''}</v></c>`;
+@@ -3226,7 +3226,7 @@ function createExcelWorksheet(chartObject, zip) {
+                                 strSheetXml += '</c>';
+                             }
+                             for (let idy = 0; idy < data.length; idy++) {
+-                                strSheetXml += `<c r="${getExcelColName(data[0].labels.length + idy + 1)}${idx + 2}"><v>${data[idy].values[idx] || ''}</v></c>`;
++                                strSheetXml += `<c r="${getExcelColName(data[0].labels.length + idy + 1)}${idx + 2}"><v>${data[idy].values[idx] ?? ''}</v></c>`;
+                             }
+                             strSheetXml += '</row>';
+                         });
+@@ -6350,7 +6350,7 @@ function makeXmlContTypes(slides, slideLayouts, masterSlide) {
+     strXml += '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>';
+     strXml += '<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/>';
+     slides.forEach((slide, idx) => {
+-        strXml += `<Override PartName="/ppt/slideMasters/slideMaster${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>`;
++        if (idx === 0) strXml += `<Override PartName="/ppt/slideMasters/slideMaster${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>`;
+         strXml += `<Override PartName="/ppt/slides/slide${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`;
+         // Add charts if any
+         slide._relsChart.forEach(rel => {
+diff --git a/dist/pptxgen.es.js b/dist/pptxgen.es.js
+index 449038cbf3d367c7e5a51bf692793a25bd06a86e..8c1f2854a3059b4a4e3df4926e287572b2cddeb7 100644
+--- a/dist/pptxgen.es.js
++++ b/dist/pptxgen.es.js
+@@ -3136,7 +3136,7 @@ function createExcelWorksheet(chartObject, zip) {
+                         let idxColLtr = 2;
+                         for (let idy = 1; idy < data.length; idy++) {
+                             // y-value
+-                            strSheetXml += `<c r="${getExcelColName(idxColLtr)}${idx + 2}"><v>${data[idy].values[idx] || ''}</v></c>`;
++                            strSheetXml += `<c r="${getExcelColName(idxColLtr)}${idx + 2}"><v>${data[idy].values[idx] ?? ''}</v></c>`;
+                             idxColLtr++;
+                             // y-size
+                             strSheetXml += `<c r="${getExcelColName(idxColLtr)}${idx + 2}"><v>${data[idy].sizes[idx] || ''}</v></c>`;
+@@ -3224,7 +3224,7 @@ function createExcelWorksheet(chartObject, zip) {
+                                 strSheetXml += '</c>';
+                             }
+                             for (let idy = 0; idy < data.length; idy++) {
+-                                strSheetXml += `<c r="${getExcelColName(data[0].labels.length + idy + 1)}${idx + 2}"><v>${data[idy].values[idx] || ''}</v></c>`;
++                                strSheetXml += `<c r="${getExcelColName(data[0].labels.length + idy + 1)}${idx + 2}"><v>${data[idy].values[idx] ?? ''}</v></c>`;
+                             }
+                             strSheetXml += '</row>';
+                         });
+@@ -6348,7 +6348,7 @@ function makeXmlContTypes(slides, slideLayouts, masterSlide) {
+     strXml += '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>';
+     strXml += '<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/>';
+     slides.forEach((slide, idx) => {
+-        strXml += `<Override PartName="/ppt/slideMasters/slideMaster${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>`;
++        if (idx === 0) strXml += `<Override PartName="/ppt/slideMasters/slideMaster${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>`;
+         strXml += `<Override PartName="/ppt/slides/slide${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`;
+         // Add charts if any
+         slide._relsChart.forEach(rel => {
