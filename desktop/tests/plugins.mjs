@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -123,6 +123,8 @@ try {
   assert.deepEqual(await electron.evaluate(() => globalThis.opened), [join(project, "报告.pdf")]);
   // 回复里的文件名能点开；网页先问一声，不同意就不开。项目外的路径不能点。
   await electron.evaluate(() => { globalThis.opened.length = 0; });
+  // 回复是逐字显示的，等文件名写完再数。
+  await page.locator(".md__file").nth(1).waitFor();
   assert.equal(await page.locator(".md__file").count(), 2);
   writeFileSync(join(project, "页面.html"), "<p>x");
   const choose = (response) => electron.evaluate(({ dialog }, answer) => { dialog.showMessageBox = async () => { globalThis.asked = (globalThis.asked ?? 0) + 1; return { response: answer, checkboxChecked: false }; }; }, response);
@@ -135,6 +137,16 @@ try {
   assert.deepEqual(await electron.evaluate(() => [globalThis.opened.at(-1), globalThis.asked]), [join(project, "页面.html"), 2]);
   const id = await page.evaluate(() => window.myAgent.listSessions().then((list) => list[0].id));
   for (const path of ["../data/mcp.json", "/etc/hosts"]) await assert.rejects(page.evaluate(([session, file]) => window.myAgent.openFile(session, file, false), [id, path]));
+  // 标题栏能打开项目文件夹，文件夹没了要说出来。
+  await button(page, "打开文件夹").click();
+  await electron.evaluate(async () => { for (let i = 0; i < 50 && !globalThis.opened.at(-1).endsWith("project"); i++) await new Promise((done) => setTimeout(done, 50)); });
+  assert.equal(await electron.evaluate(() => globalThis.opened.at(-1)), project);
+  renameSync(project, project + "-moved");
+  await button(page, "打开文件夹").click();
+  await page.getByText("文件夹打不开，可能已删除或移动").waitFor();
+  renameSync(project + "-moved", project);
+  await button(page, "打开文件夹").click();
+  await page.locator(".topbar__gone").waitFor({ state: "detached" });
   // 附件：项目外的文件复制进来，密钥文件不行。
   const outside = join(dir, "报价.csv");
   writeFileSync(outside, "a,b");
@@ -166,6 +178,16 @@ try {
   await box.waitFor();
   await page.locator(".home").waitFor();
   assert.deepEqual((await electron.evaluate(() => globalThis.trashed)).map((path) => path.split("/").at(-2)), ["sessions", "audit"]);
+  // 头像：缩成小图存在应用自己的文件夹里。
+  await electron.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, new URL("../../docs/images/home.png", import.meta.url).pathname);
+  await page.locator(".sidebar__me").click();
+  await button(page, "换头像").click();
+  await page.locator(".sidebar__me .avatar").waitFor();
+  assert.equal(await page.locator(".sidebar__me .avatar").evaluate((image) => image.decode().then(() => image.naturalWidth)), 192);
+  assert.ok(existsSync(join(profile, "avatar.png")));
+  await button(page, "恢复默认头像").click();
+  await page.locator(".sidebar__me .logo").waitFor();
+  assert.equal(existsSync(join(profile, "avatar.png")), false);
   assert.deepEqual(problems, []);
   console.log("插件和新工具端到端检查全部通过");
 } catch (error) {

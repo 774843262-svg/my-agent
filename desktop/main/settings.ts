@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { loadConfig } from "../../src/config.ts";
@@ -12,6 +12,7 @@ export const patchSchema = z.strictObject({
   baseURL: z.url({ protocol: /^https?$/ }).max(500), model: z.string().trim().min(1).max(200),
   thinking: z.enum(["off", ...efforts]),
   access: z.enum(accessModes),
+  name: z.string().trim().max(40),
   contextTokens: z.int().min(8000).max(2_000_000),
   language: z.enum(["zh", "en"]), appearance: z.enum(["system", "light", "dark"]),
 }).partial();
@@ -24,6 +25,7 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, "settings.json");
   const keyFile = join(dir, "key.bin");
+  const avatarFile = join(dir, "avatar.png");
   const write = (path: string, data: Buffer) => atomicWrite(path, data, 0o600, () => {});
 
   let saved: z.infer<typeof fileSchema> = {};
@@ -39,6 +41,13 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
     key = cipher.decrypt(readFileSync(keyFile)) || undefined;
   } catch {
     // Not saved here, or the keychain no longer opens it.
+  }
+
+  let avatar: string | undefined;
+  try {
+    avatar = "data:image/png;base64," + readFileSync(avatarFile, "base64");
+  } catch {
+    // None chosen.
   }
 
   const currentKey = () => key ?? env.MY_AGENT_API_KEY?.trim();
@@ -64,12 +73,19 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
       return {
         baseURL, model, dataDir, contextTokens, thinking: thinking === "enabled" ? effort : "off", access: access(), hasApiKey: !!currentKey(), keyFromEnv: fromEnv,
         language: saved.language ?? "zh", appearance: saved.appearance ?? "system",
+        ...(saved.name && { name: saved.name }), ...(avatar && { avatar }),
       };
     },
     save(patch: SettingsPatch & { dataDir?: string }) {
       const next = fileSchema.parse({ ...saved, ...patch });
       write(file, Buffer.from(JSON.stringify(next, null, 2) + "\n"));
       saved = next;
+    },
+    /** Leave out the picture to go back to the default. */
+    saveAvatar(png?: Buffer) {
+      if (png) write(avatarFile, png);
+      else rmSync(avatarFile, { force: true });
+      avatar = png && "data:image/png;base64," + png.toString("base64");
     },
     saveKey(value: string) {
       const next = value.trim();

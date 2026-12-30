@@ -33,6 +33,7 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   listModels: z.tuple([]),
   getSettings: z.tuple([]),
   saveSettings: z.tuple([patchSchema]),
+  pickAvatar: z.tuple([z.boolean().optional()]),
   saveApiKey: z.tuple([z.string().min(1).max(1000)]),
   changeDataDir: z.tuple([]),
   getNotebook: z.tuple([path.nullable()]),

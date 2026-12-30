@@ -237,6 +237,12 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     this.push(id, { type: "compacted", turnId: "turn-" + this.turnSeq, before: 201_490, after: 36_590 });
   }
   async showProject(): Promise<void> {}
+  async pickAvatar(remove?: boolean): Promise<Settings> {
+    const { avatar: _, ...rest } = this.settings;
+    // 一张纯色小图，只用于检查。
+    this.settings = remove ? rest : { ...rest, avatar: "data:image/gif;base64,R0lGODlhAQABAIAAAHB6/wAAACwAAAAAAQABAAACAkQBADs=" };
+    return { ...this.settings };
+  }
 
   async pickWorkspace(): Promise<string | null> {
     await delay(220);

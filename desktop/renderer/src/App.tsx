@@ -154,6 +154,8 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
       {sidebarOpen ? (
         <Sidebar
           sessions={sessions}
+          name={settings.name}
+          avatar={settings.avatar}
           currentId={currentId}
           view={view}
           onHide={() => setSidebarOpen(false)}
@@ -170,8 +172,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
           actions={actions}
           sidebarOpen={sidebarOpen}
           onSidebar={() => setSidebarOpen(true)}
-          onNewHere={(path) => { setPicked(path); openNew(); }}
-          onShowProject={(id) => { void bridge.showProject(id).catch(() => {}); }}
+          onShowProject={(id) => bridge.showProject(id)}
         />
         {view === "plugins" ? (
           <PluginsPage bridge={bridge} plugins={plugins} onChange={loadPlugins} onUse={({ name }) => { setDraft("", `/${name} `); openNew(); }} />

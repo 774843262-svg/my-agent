@@ -1,9 +1,10 @@
-import { Check, Cpu, HardDrive, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
+import { Camera, Check, Cpu, HardDrive, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AgentBridge, Settings } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
 import { shortPath } from "../lib/format";
+import { Avatar } from "./Logo";
 
 export type SettingsSection = "general" | "model" | "data";
 interface SettingsDialogProps { bridge: AgentBridge; settings: Settings; initial: SettingsSection; onSaved(settings: Settings): void; onClose(): void }
@@ -52,6 +53,25 @@ function Scene({ dark, clip }: { dark: boolean; clip?: string }) {
       <rect x="54" y="72" width="90" height="13" rx="6.5" fill={pane} stroke={line} />
       <circle cx="137" cy="78.500" r="4" fill="#2B7BFF" />
     </g>
+  );
+}
+
+/** 头像和名字，显示在左下角。 */
+function Profile({ bridge, settings, onSaved }: { bridge: AgentBridge; settings: Settings; onSaved(settings: Settings): void }) {
+  const { t } = useI18n();
+  const [failed, setFailed] = useState<string>();
+  const run = (task: Promise<Settings>) => { task.then((next) => { onSaved(next); setFailed(undefined); }, (error: unknown) => setFailed(error instanceof Error ? error.message : String(error))); };
+  const save = (value: string) => { if (value.trim() !== (settings.name ?? "")) run(bridge.saveSettings({ name: value.trim() })); };
+  return (
+    <div className="profile">
+      <button type="button" className="profile__avatar" aria-label={t("profileAvatar")} title={t("profileAvatar")} onClick={() => run(bridge.pickAvatar())}><Avatar src={settings.avatar} size={56} /><Camera size={16} aria-hidden /></button>
+      <label className="field">
+        <span className="field__label">{t("profileName")}</span>
+        <input className="field__input" defaultValue={settings.name ?? ""} maxLength={40} placeholder={t("appName")} onBlur={(event) => save(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur(); }} />
+      </label>
+      {settings.avatar && <button type="button" className="btn btn--ghost btn--sm" onClick={() => run(bridge.pickAvatar(true))}>{t("profileReset")}</button>}
+      {failed !== undefined && <p className="field__error" role="alert">{failed}</p>}
+    </div>
   );
 }
 
@@ -167,6 +187,7 @@ export function SettingsDialog({ bridge, settings, initial, onSaved, onClose }: 
         <div key={section} className="settings__body">
           {section === "general" && (
             <div>
+              <Profile bridge={bridge} settings={settings} onSaved={onSaved} />
               <ThemePicker value={settings.appearance} onChange={(appearance) => { void save({ appearance }); }} />
               <Segmented name="language" label={t("settingsLanguage")} options={LANGUAGES} value={settings.language} onChange={(language) => { void save({ language }); }} />
             </div>

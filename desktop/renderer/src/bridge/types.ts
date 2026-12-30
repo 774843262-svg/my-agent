@@ -47,13 +47,17 @@ export interface ContextUsage {
 export const CONTEXT_LIMITS = [200_000, 500_000, 1_000_000] as const;
 export interface Settings {
   contextTokens: number;
+  /** 左下角显示的名字，没填就用应用名。 */
+  name?: string;
+  /** 头像，data: 开头的图片。只存在本机。 */
+  avatar?: string;
   baseURL: string; model: string; thinking: Thinking; access: Access; hasApiKey: boolean;
   language: "zh" | "en"; appearance: "system" | "light" | "dark";
   /** 密钥来自启动环境，而不是在这里保存的。 */
   keyFromEnv?: boolean;
   dataDir?: string;
 }
-export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance" | "contextTokens">>;
+export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance" | "contextTokens" | "name">>;
 
 export interface ReminderItem { id: number; text: string; at: number; repeat?: "daily" | "weekdays" | "weekly" | "monthly" }
 export interface MemoryItem { id: string; scope: "user" | "project"; text: string }
@@ -106,6 +110,8 @@ export interface AgentBridge {
   listModels(): Promise<ModelInfo[]>;
   getSettings(): Promise<Settings>;
   saveSettings(patch: SettingsPatch): Promise<Settings>;
+  /** 选一张图片当头像，remove 为 true 时换回默认的。 */
+  pickAvatar(remove?: boolean): Promise<Settings>;
   saveApiKey(key: string): Promise<void>;
   /** 换数据目录要重新启动应用。返回 false 表示没有选。 */
   changeDataDir?(): Promise<boolean>;

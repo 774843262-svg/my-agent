@@ -105,7 +105,7 @@
 
 .settings {
   width: min(760px, calc(100vw - 80px));
-  height: min(480px, calc(100vh - 104px));
+  height: min(540px, calc(100vh - 104px));
   margin: auto;
   padding: 0;
   overflow: hidden;
@@ -142,3 +142,10 @@
 .theme:hover .theme__art { transform: translateY(-2px); }
 .theme:has(input:checked) .theme__art { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--blue); }
 .theme:has(input:focus-visible) .theme__art { outline: 2px solid var(--blue); outline-offset: 5px; }
+
+/* 设置里的头像和名字。 */
+.profile { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+.profile .field { flex: 1; }
+.profile__avatar { position: relative; width: 56px; height: 56px; border-radius: 50%; }
+.profile__avatar > svg { position: absolute; right: -3px; bottom: -3px; box-sizing: content-box; padding: 4px; border-radius: 50%; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--border-strong); color: var(--text-secondary); }
+.profile__avatar:hover > svg { color: var(--blue); }

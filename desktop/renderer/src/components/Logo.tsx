@@ -8,6 +8,11 @@ export function Logo({ size }: { size: number }) {
   return <img className="logo" src={icon} width={size} height={size} alt="" draggable={false} />;
 }
 
+/** 用户自己的头像，没选过就用应用图标。 */
+export function Avatar({ src, size }: { src: string | undefined; size: number }) {
+  return src ? <img className="avatar" src={src} width={size} height={size} alt="" draggable={false} /> : <Logo size={size} />;
+}
+
 /** 铺满首页的小海。只是背景，不挡点击；显卡用不了时就不显示。 */
 export function Sea() {
   const holder = useRef<HTMLDivElement>(null);

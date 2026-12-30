@@ -299,6 +299,18 @@ const cases = {
     await page.getByText("早先的对话已压缩成摘要：20.1万 → 3.7万").waitFor();
   },
 
+  async "头像和名字能换，左下角跟着变"(page) {
+    const me = page.locator(".sidebar__me");
+    await me.click();
+    await button(page, "换头像").click();
+    await me.locator(".avatar").waitFor();
+    await page.getByRole("textbox", { name: "名字" }).fill("小明");
+    await page.keyboard.press("Enter");
+    await me.getByText("小明").waitFor();
+    await button(page, "恢复默认头像").click();
+    await me.locator(".logo").waitFor();
+  },
+
   async "附件能拖进来、移除，发出后显示成标签"(page) {
     const drop = (type) => page.evaluate((name) => {
       const dataTransfer = new DataTransfer();

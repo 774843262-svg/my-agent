@@ -206,6 +206,20 @@ function start() {
       applyTheme();
       return settings.get();
     },
+    async pickAvatar(remove) {
+      if (remove) settings.saveAvatar();
+      else {
+        const { filePaths: [path] } = await dialog.showOpenDialog(window!, { properties: ["openFile"], message: "选一张图片当头像，只存在这台电脑上", filters: [{ name: "图片", extensions: ["png", "jpg", "jpeg"] }] });
+        if (path) {
+          const picture = nativeImage.createFromPath(path);
+          const { width, height } = picture.getSize();
+          if (!width || !height) throw new Error("这张图片打不开，换一张 PNG 或 JPG 试试。");
+          const side = Math.min(width, height);
+          settings.saveAvatar(picture.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 192, height: 192, quality: "best" }).toPNG());
+        }
+      }
+      return settings.get();
+    },
     async saveApiKey(key) {
       settings.saveKey(key);
     },

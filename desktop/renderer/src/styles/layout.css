@@ -27,6 +27,7 @@
 .topbar__project { display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: 220px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text-secondary); }
 .topbar__project:hover { background: var(--bg-hover); color: var(--text-primary); }
 .topbar__project span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar__gone { min-width: 0; overflow: hidden; margin-right: 6px; font-size: 12.5px; color: var(--danger); text-overflow: ellipsis; white-space: nowrap; }
 .topbar__project svg { flex: none; }
 .iconbtn {
   display: inline-grid;
@@ -107,7 +108,10 @@ section + .sidebar__label { margin-top: 8px; }
 .folder__items .session { padding-left: 33px; }
 
 .sidebar__foot { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px 0 16px; }
-.sidebar__name { flex: 1; font-size: 14px; }
+.sidebar__me { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 40px; margin-left: -8px; padding: 0 8px; border-radius: 12px; text-align: left; }
+.sidebar__me:hover { background: rgb(60 90 150 / 0.08); }
+.sidebar__name { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1.5px var(--bg-surface), 0 0 0 2.5px var(--border-strong); user-select: none; }
 
 /* 内容区像一张浮在底色上的纸。标题栏和左边的红黄绿按钮对齐。 */
 .pane {

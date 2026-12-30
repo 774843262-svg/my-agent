@@ -1,8 +1,8 @@
-import { Ellipsis, FolderOpen, PanelLeft, PencilLine, Pin, PinOff, SquarePen, Trash2 } from "lucide-react";
+import { Ellipsis, FolderOpen, PanelLeft, PencilLine, Pin, PinOff, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { SessionSummary } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
-import { baseName, shortPath } from "../lib/format";
+import { shortPath } from "../lib/format";
 import type { SessionActions } from "./SessionRow";
 import { RichText } from "./Text";
 
@@ -11,15 +11,16 @@ interface TitleBarProps {
   actions: SessionActions;
   sidebarOpen: boolean;
   onSidebar(): void;
-  onNewHere(workspace: string): void;
-  onShowProject(id: string): void;
+  onShowProject(id: string): Promise<void>;
 }
 
-/** 会话上面的一条：标题和它的菜单在左，和项目有关的按钮在右。 */
-export function TitleBar({ session, actions, sidebarOpen, onSidebar, onNewHere, onShowProject }: TitleBarProps) {
+/** 会话上面的一条：标题和它的菜单在左，打开项目文件夹在右。 */
+export function TitleBar({ session, actions, sidebarOpen, onSidebar, onShowProject }: TitleBarProps) {
   const { t } = useI18n();
   const menu = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string>();
+  /** 文件夹打不开的那个会话。 */
+  const [gone, setGone] = useState<string>();
   const pick = (action: () => void) => () => { menu.current?.hidePopover(); action(); };
   const save = (value: string) => {
     setEditing(undefined);
@@ -59,8 +60,8 @@ export function TitleBar({ session, actions, sidebarOpen, onSidebar, onNewHere, 
             <button type="button" className="modelmenu__item modelmenu__item--bad" onClick={pick(() => actions.onDelete(session.id))}><Trash2 size={15} aria-hidden /><span>{t("sessionDelete")}</span></button>
           </div>
           <span className="topbar__space" />
-          <button type="button" className="topbar__project" title={`${t("showProject")}\n${shortPath(session.workspace)}`} aria-label={t("showProject")} onClick={() => onShowProject(session.id)}><FolderOpen size={15} aria-hidden /><span>{baseName(session.workspace)}</span></button>
-          <button type="button" className="iconbtn" aria-label={t("newHere")} title={t("newHere")} onClick={() => onNewHere(session.workspace)}><SquarePen size={16} aria-hidden /></button>
+          {gone === session.id && <span className="topbar__gone" role="alert">{t("projectGone")}</span>}
+          <button type="button" className="topbar__project" title={shortPath(session.workspace)} onClick={() => { setGone(undefined); onShowProject(session.id).catch(() => setGone(session.id)); }}><FolderOpen size={15} aria-hidden /><span>{t("showProject")}</span></button>
         </>
       )}
     </header>

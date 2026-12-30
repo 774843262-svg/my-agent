@@ -3,13 +3,15 @@ import { useMemo, useState } from "react";
 import type { SessionSummary } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import { baseName, shortPath } from "../lib/format";
-import { Logo } from "./Logo";
+import { Avatar } from "./Logo";
 import { SessionRow, type SessionActions } from "./SessionRow";
 
 export type View = "chat" | "privacy" | "notebook" | "plugins";
 
 interface SidebarProps {
   sessions: SessionSummary[];
+  name: string | undefined;
+  avatar: string | undefined;
   currentId: string | null;
   view: View;
   onHide(): void;
@@ -20,7 +22,7 @@ interface SidebarProps {
   onSettings(): void;
 }
 
-export function Sidebar({ sessions, currentId, view, onHide, onNew, onNewIn, actions, onView, onSettings }: SidebarProps) {
+export function Sidebar({ sessions, name, avatar, currentId, view, onHide, onNew, onNewIn, actions, onView, onSettings }: SidebarProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState<string>();
   // 用户点过的文件夹按用户的来；没点过时只展开最近用的那个。
@@ -93,8 +95,7 @@ export function Sidebar({ sessions, currentId, view, onHide, onNew, onNewIn, act
         )}
       </div>
       <div className="sidebar__foot">
-        <Logo size={28} />
-        <span className="sidebar__name">{t("appName")}</span>
+        <button type="button" className="sidebar__me" title={t("profileEdit")} onClick={onSettings}><Avatar src={avatar} size={30} /><span className="sidebar__name">{name || t("appName")}</span></button>
         <button type="button" className="iconbtn iconbtn--gear" aria-label={t("settingsEntry")} title={t("settingsEntry")} onClick={onSettings}><Settings size={17} aria-hidden /></button>
       </div>
     </nav>
