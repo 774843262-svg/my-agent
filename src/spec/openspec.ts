@@ -41,6 +41,9 @@ export function parseTasks(text: string): Task[] {
   return [...text.matchAll(/^\s*[-*] \[([^\]]*)\]\s+(\d+(?:\.\d+)*)\.?\s+(.+?)\s*$/gm)].map(([, box, id, title]) => ({ id: id!, title: title!, done: box!.trim().toLowerCase() === "x" }));
 }
 
+/** Checkboxes without a number. They could not be ticked off, and a change would close with them open. */
+export const unnumbered = (text: string) => [...text.matchAll(/^[ \t]*[-*] \[[^\]]*\][ \t]+(?!\s|\d+(?:\.\d+)*\.?\s)(.+?)\s*$/gm)].map(([, title]) => title!);
+
 export function tick(text: string, ids: readonly string[], done: boolean) {
   return text.replace(/^(\s*[-*] \[)[^\]]*(\]\s+(\d+(?:\.\d+)*)\.?\s)/gm, (line, open: string, rest: string, id: string) => ids.includes(id) ? open + (done ? "x" : " ") + rest : line);
 }

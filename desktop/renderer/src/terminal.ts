@@ -35,19 +35,32 @@ const fit = new FitAddon();
 term.loadAddon(fit);
 term.open(document.getElementById("terminal")!);
 
-term.onData(bridge.input);
+/** 重放以前的输出时，里面的查询会让终端自动回话。那些话不能当成用户打的字送进 shell。 */
+let replaying = 0;
+/** 每换一个 shell 加一。 */
+let shell = 0;
+term.onData((data) => { if (!replaying) bridge.input(data); });
 term.onResize(({ cols, rows }) => bridge.size(cols, rows));
 new ResizeObserver(() => { if (innerWidth > 40 && innerHeight > 30) fit.fit(); }).observe(document.body);
 fit.fit();
 bridge.size(term.cols, term.rows);
 
 bridge.onData((data) => term.write(data));
-bridge.onReset((past) => { term.reset(); term.write(past); term.focus(); });
+bridge.onReset((past) => {
+  shell++;
+  replaying++;
+  term.reset();
+  term.write(past, () => { replaying--; });
+  term.focus();
+});
 bridge.onSelect(() => bridge.selection(term.getSelection()));
 
 /** 有了“整段粘贴”的标记，多行也只是停在提示符后面，等用户按回车。shell 刚打开时要等它准备好。 */
 bridge.onPaste(async (text) => {
-  for (let i = 0; i < 60 && !term.modes.bracketedPasteMode; i++) await new Promise((done) => setTimeout(done, 100));
+  const mine = shell;
+  for (let i = 0; i < 60 && mine === shell && !term.modes.bracketedPasteMode; i++) await new Promise((done) => setTimeout(done, 100));
+  // 等的时候换到了别的项目，就不能放进那边。
+  if (mine !== shell) return;
   if (!term.modes.bracketedPasteMode && text.includes("\n")) {
     term.write("\r\n\x1b[33m这段有好几行，现在放进去会直接执行，所以没有放。等当前程序结束后再试。\x1b[0m\r\n");
     return;

@@ -343,10 +343,10 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
   }
   private sideTitles = new Map<string, string>();
   private queues = new Map<string, string[]>();
-  async queueMessages(id: string, items: string[]): Promise<void> {
+  async queueMessages(id: string, items: string[], start: boolean): Promise<void> {
     this.queues.set(id, items);
     this.push(id, { type: "queue", turnId: "turn-0", items });
-    if (items.length && !this.busy(id)) await this.nextQueued(id);
+    if (start && items.length && !this.busy(id)) await this.nextQueued(id);
   }
   private async nextQueued(id: string): Promise<void> {
     const [text, ...rest] = this.queues.get(id) ?? [];

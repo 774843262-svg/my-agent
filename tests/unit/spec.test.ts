@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -65,6 +65,7 @@ test("从提案到归档：批准前不写文件，做完才能收尾", async ()
 
   const t = setup();
   expect((await t.run("propose_spec", { ...change, proposal: "没有标题", tasks: "- 做" })).content).toMatch(/"## Why"[\s\S]*tasks needs/);
+  expect((await t.run("propose_spec", { ...change, tasks: "- [ ]  1.1 Store it\n- [ ] Write the docs" })).content).toMatch(/these do not: Write the docs$/);
   expect(t.asked).toHaveLength(0);
   expect((await t.run("propose_spec", change)).isError).toBeUndefined();
   expect(t.asked[0]!.pages!.map(page => page.path)).toEqual(["proposal.md", "specs/ui/theme/spec.md", "tasks.md"]);
@@ -80,6 +81,16 @@ test("从提案到归档：批准前不写文件，做完才能收尾", async ()
   expect(t.text("openspec/specs/ui/theme/spec.md")).toContain(`## Purpose\n\n${purpose}\n\n## Requirements\n\n### Requirement: Theme`);
   const day = new Date().toLocaleDateString("sv-SE");
   expect(t.text(`openspec/changes/archive/${day}-add-theme/tasks.md`)).toContain("[x] 1.2");
+});
+
+test("改提案时去掉的规格不会悄悄并进去", async () => {
+  const t = setup();
+  await t.run("propose_spec", change);
+  const other = { ...change, specs: [{ ...change.specs[0]!, capability: "ui/look" }] };
+  expect((await t.run("propose_spec", other)).content).toContain("openspec/changes/add-theme/specs/ui/theme/spec.md is left from an earlier version");
+  expect(t.asked).toHaveLength(1);
+  rmSync(join(t.root, "openspec/changes/add-theme/specs/ui/theme"), { recursive: true });
+  expect((await t.run("propose_spec", other)).isError).toBeUndefined();
 });
 
 test("撤销能把提案的文件都收回，名字和链接不能跑到别处", async () => {

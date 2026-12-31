@@ -650,6 +650,38 @@ const cases = {
     assert.equal(await box(page).inputValue(), "改这条");
   },
 
+  async "排队：停下以后删掉一条，剩下的不会自己发出去"(page) {
+    await send(page, TASK);
+    await approval(page).waitFor();
+    await page.getByPlaceholder("按 ⌘⏎ 加入队列").waitFor();
+    for (const text of ["删掉这条", "留着这条"]) { await box(page).fill(text); await page.keyboard.press("Meta+Enter"); }
+    await button(page, "停止").click();
+    const queue = page.getByRole("list", { name: "排队中" });
+    await queue.getByRole("button", { name: "现在发" }).waitFor();
+    const turns = await page.locator(".turn").count();
+    await queue.getByRole("listitem").filter({ hasText: "删掉这条" }).getByRole("button", { name: "取消排队" }).click();
+    await page.waitForTimeout(400);
+    assert.equal(await queue.getByRole("listitem").count(), 1);
+    assert.equal(await page.locator(".turn").count(), turns);
+    await queue.getByRole("button", { name: "现在发" }).click();
+    await page.locator(".turn").nth(turns).getByText("留着这条").waitFor();
+  },
+
+  async "引用表格：格子之间分得开"(page) {
+    await page.getByRole("button", { name: "写接口说明文档" }).click();
+    const table = page.locator(".msg--agent table").first();
+    await table.scrollIntoViewIfNeeded();
+    await table.evaluate((node) => { getSelection().selectAllChildren(node); window.dispatchEvent(new PointerEvent("pointerup")); });
+    const bar = page.getByRole("toolbar", { name: "选中的文字" });
+    await bar.waitFor();
+    // 滚一点，浮条跟着走，不收起。
+    const [before, moved] = [await bar.boundingBox(), await page.locator(".main__scroll").evaluate((node) => { const from = node.scrollTop; node.scrollTop += from > 40 ? -30 : 30; return node.scrollTop - from; })];
+    await page.waitForTimeout(200);
+    assert.ok(moved && Math.abs((await bar.boundingBox()).y - before.y) <= 31);
+    await button(bar, "引用").click();
+    assert.match(await page.getByRole("dialog", { name: "引用" }).locator("blockquote").innerText(), /title \| string \| 是 \| 标题/);
+  },
+
   async "代码块：能运行、看结果、交给 agent，命令能放进终端"(page) {
     await send(page, "给我一段示例代码");
     const [python, bash] = [page.locator(".codeblock").nth(0), page.locator(".codeblock").nth(1)];
@@ -744,7 +776,7 @@ const cases = {
 
 const failed = await withApp(async (open) => {
   // 每次开几个页面：首页有 3D 画面，全部一起开会把慢的机器拖死。
-  const waiting = Object.entries(cases);
+  const waiting = Object.entries(cases).filter(([name]) => name.includes(process.argv[2] ?? ""));
   let failures = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let next; (next = waiting.shift());) {
@@ -766,5 +798,5 @@ const failed = await withApp(async (open) => {
   }));
   return failures;
 });
-console.log(failed ? `${failed} 项失败` : `${Object.keys(cases).length} 项全部通过`);
+console.log(failed ? `${failed} 项失败` : "全部通过");
 process.exitCode = failed ? 1 : 0;

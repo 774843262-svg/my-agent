@@ -64,6 +64,7 @@ interface Live {
   /** Messages the user lined up while it was working. */
   queue: string[];
   setQueue(items: string[]): void;
+  ask: ReturnType<typeof branches>["ask"];
   modes: Modes;
   setModes(modes: Modes): void;
   /** After a turn that was stopped, failed or cut off the goal waits for the user. */
@@ -312,6 +313,15 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       // After a restart nothing continues by itself: the user resumes the goal.
       modes: rested(modeStore(settings.dataDir).get(resume ?? "")),
       queue: [],
+      ask(side, text, title) {
+        // Settings may have changed since the last message. A running turn keeps the ones it began with.
+        if (!session.controller) {
+          settings = config();
+          agent.thinking = settings.thinking;
+          agent.contextTokens = settings.contextTokens;
+        }
+        return helpers.ask(side, text, title);
+      },
       setQueue(items) {
         session.queue = items;
         emit(id, { ts: now(), event: { type: "queue", turnId: turnId(), items } });
@@ -385,7 +395,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       },
       async close() {
         session.controller?.abort();
-        helpers.stopAll();
+        await helpers.stopAll();
         await opened.close();
       },
     };
@@ -443,6 +453,9 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     }
     return resume(id);
   }
+  /** The helpers of a session. One that was cut off when the app quit is not running any more. */
+  const branchesOf = (id: string) => branchStore(config().dataDir, id).list().map((branch): Branch =>
+    branch.status === "running" && !live.get(id)?.helpers.active(branch.id) ? { ...branch, status: "stopped", doing: undefined } : branch);
   /** Puts the helpers of a stored session back at the calls that sent them out. */
   function branchEvents(list: Branch[], events: StoredEvent[]): StoredEvent[] {
     return list.flatMap((branch): StoredEvent[] => {
@@ -478,14 +491,13 @@ export function createHost({ config, access, emit, attention, client, buddyName,
         const { dataDir } = config();
         const stored = history(readSession(dataDir, id), readMasks(dataDir, id)).events;
         const modes = rested(modeStore(dataDir).get(id));
-        // Nothing is running in a session that is not open.
-        stored.push(...branchEvents(branchStore(dataDir, id).list().map(branch => branch.status === "running" ? { ...branch, status: "stopped" as const, doing: undefined } : branch), stored));
+        stored.push(...branchEvents(branchesOf(id), stored));
         return modes.plan || modes.goal ? [...stored, { ts: new Date().toISOString(), event: { type: "modes", turnId: stored.at(-1)?.event.turnId ?? "t1", modes } }] : stored;
       }
       const ts = new Date().toISOString();
       const turnId = session.events.at(-1)?.event.turnId ?? "t1";
       return [...session.events, ...(session.modes.plan || session.modes.goal ? [{ ts, event: { type: "modes" as const, turnId, modes: session.modes } }] : []),
-        ...branchEvents(branchStore(config().dataDir, id).list(), session.events),
+        ...branchEvents(branchesOf(id), session.events),
         ...(session.queue.length ? [{ ts, event: { type: "queue" as const, turnId, items: session.queue } }] : []),
         ...(session.partial ? [{ ts, event: { type: "reply_partial" as const, turnId, content: session.partial } }] : []),
         ...(session.request ? [{ ts, event: session.request.event }] : [])];
@@ -561,7 +573,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       const session = await resume(id);
       if (session.root === buddyRoot()) throw Error("小鲨鱼的聊天里没有支线对话");
       const question = text.split("\n").findLast(line => line.trim() && !line.startsWith(">")) ?? text;
-      const { id: started, done } = session.helpers.ask(side ?? undefined, text, titleFrom(question).slice(0, 40));
+      const { id: started, done } = session.ask(side ?? undefined, text, titleFrom(question).slice(0, 40));
       done.catch(() => {});
       return started;
     },
@@ -583,11 +595,11 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       else await drain(session);
       await session.pursue();
     },
-    async queueMessages(id, items) {
+    async queueMessages(id, items, start) {
       const session = await resume(id);
       if (session.root === buddyRoot()) throw Error("小鲨鱼的聊天里不能排队");
       session.setQueue(items);
-      if (!session.controller) {
+      if (start && !session.controller) {
         await drain(session);
         await session.pursue();
       }
@@ -673,6 +685,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     async release(id: string) {
       find(id);
       if (live.get(id)?.controller) throw Error("这个会话正在运行，先停止再删除");
+      runs.get(id)?.abort();
       await opening.get(id)?.catch(() => {});
       await live.get(id)?.close();
       live.delete(id);

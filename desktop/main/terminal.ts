@@ -31,11 +31,19 @@ export function createTerminal({ window, changed, serve }: TerminalOptions) {
   let bounds: Rectangle | undefined;
   let open = false;
   let root = "";
+  /** The one whose output is in the view. */
+  let shown: Shell | undefined;
   let size = { cols: 80, rows: 16 };
 
   const send = (channel: string, value: unknown) => { if (view && !view.webContents.isDestroyed()) view.webContents.send("terminal:" + channel, value); };
   const report = () => changed({ open, root });
 
+  /** Only the shell on screen follows the window, so one that comes back has to catch up. */
+  function resize(shell: Shell) {
+    if (shell.size.cols === size.cols && shell.size.rows === size.rows) return;
+    shell.size = size;
+    shell.pty.resize(size.cols, size.rows);
+  }
   function prepare() {
     if (view) return ready!;
     const own = session.fromPartition("terminal");
@@ -51,10 +59,7 @@ export function createTerminal({ window, changed, serve }: TerminalOptions) {
       if (!Number.isInteger(cols) || !Number.isInteger(rows)) return;
       size = { cols: Math.min(500, Math.max(2, cols as number)), rows: Math.min(200, Math.max(1, rows as number)) };
       const shell = shells.get(root);
-      if (shell && (shell.size.cols !== size.cols || shell.size.rows !== size.rows)) {
-        shell.size = size;
-        shell.pty.resize(size.cols, size.rows);
-      }
+      if (shell) resize(shell);
     });
     ready = new Promise(resolve => ipc.once("terminal:ready", () => resolve()));
     void view.webContents.loadURL("app://my-agent/terminal.html");
@@ -95,14 +100,18 @@ export function createTerminal({ window, changed, serve }: TerminalOptions) {
     /** Shows the shell of a folder and puts text at its prompt. */
     async show(folder: string, text?: string) {
       open = true;
-      const before = root;
       root = folder;
       place();
       report();
-      const created = view === undefined;
       await prepare();
+      // Another project may have been opened in the meantime.
+      if (root !== folder) return;
       const shell = shells.get(folder) ?? start(folder);
-      if (before !== folder || created || !shell.past) send("reset", shell.past);
+      resize(shell);
+      if (shown !== shell) {
+        shown = shell;
+        send("reset", shell.past);
+      }
       if (text) send("paste", pasteable(text));
       if (window()?.isFocused()) view!.webContents.focus();
     },
@@ -116,7 +125,6 @@ export function createTerminal({ window, changed, serve }: TerminalOptions) {
       const old = shells.get(folder);
       shells.delete(folder);
       old?.pty.kill();
-      root = "";
       await this.show(folder);
     },
     setBounds(next: Rectangle | null) {

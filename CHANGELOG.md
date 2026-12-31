@@ -2,6 +2,41 @@
 
 Newest first. Each entry is one upload.
 
+## 31 December 2026, fourth upload
+
+### Fix the queue, the terminal and specs after a second look
+
+**Queued messages**
+
+- Removing or editing a queued message after a stop no longer sends the others. Only "Send now" does.
+
+**Terminal**
+
+- A shell follows the window size again when you come back to its project.
+- Showing earlier output again no longer types the terminal's own replies into the shell.
+- A command on its way to a new shell is dropped if you switch to another project first, instead of landing there.
+
+**Side conversations and helpers**
+
+- Side conversations use the model and settings you just changed, not those of the last message.
+- One that was cut off when the app quit shows as stopped, so you can go on asking.
+- Deleting a session waits for its helpers, so nothing is written back afterwards. It also stops code you are running there.
+
+**Quotes**
+
+- The bar beside selected text follows it when the page scrolls, for example while the reply is still being written. It used to vanish.
+- Quoted table cells and line breaks stay apart.
+- Escape in a Chinese or Japanese input method no longer closes a half-written reply.
+
+**Spec-driven development**
+
+- A spec left over from an earlier version of a change is reported instead of being merged unseen.
+- Tasks without a number are reported. Before, a change could be closed with them still open.
+
+**Tests**
+
+- New checks for each area except the input method. The interface tests can run a single case by name.
+
 ## 31 December 2026, third upload
 
 ### Add side conversations, quotes, runnable code, a terminal and queued messages

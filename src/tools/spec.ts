@@ -4,7 +4,7 @@ import { z } from "zod";
 import { APPROVE_PLAN } from "../agent/modes.ts";
 import { hash, snapshot } from "../fs/file-state.ts";
 import { guardedPath } from "../security/workspace-guard.ts";
-import { deltaProblems, merge, parseDelta, parseTasks, tick } from "../spec/openspec.ts";
+import { deltaProblems, merge, parseDelta, parseTasks, tick, unnumbered } from "../spec/openspec.ts";
 import { save } from "./documents.ts";
 import { defineTool, failure } from "./types.ts";
 import type { Tool, ToolContext } from "./types.ts";
@@ -45,6 +45,8 @@ function capabilities(root: string, path: string, prefix = ""): string[] {
 function closing(name: string, ctx: Pick<ToolContext, "workspaceRoot">) {
   const tasks = parseTasks(read(ctx, folder(name) + "/tasks.md") ?? "");
   if (!tasks.length) throw Error(`No tasks found in ${folder(name)}/tasks.md. Is the change name right?`);
+  const loose = unnumbered(read(ctx, folder(name) + "/tasks.md")!);
+  if (loose.length) throw Error("Tasks without a number, give them one: " + loose.join("; "));
   const open = tasks.filter(task => !task.done);
   if (open.length) throw Error("Still open: " + open.map(task => task.id + " " + task.title).join("; "));
   return capabilities(ctx.workspaceRoot, folder(name) + "/specs").map(item => {
@@ -71,10 +73,15 @@ export function specTools(): Tool[] {
       for (const title of ["Why", "What Changes"]) if (!new RegExp(`^## ${title}\\s*$`, "mi").test(args.proposal)) problems.push(`proposal needs a "## ${title}" section.`);
       const tasks = parseTasks(args.tasks);
       if (!tasks.length) problems.push('tasks needs lines such as "- [ ] 1.1 Add the button and check that it opens the dialog".');
+      const loose = unnumbered(args.tasks);
+      if (loose.length) problems.push("Every task starts with a number, these do not: " + loose.join("; "));
       if (new Set(tasks.map(task => task.id)).size < tasks.length) problems.push("Every task needs its own number.");
       if (!args.specs.length && !args.no_behavior_change) problems.push("Give at least one delta spec, or set no_behavior_change when nothing the user can observe changes.");
       if (new Set(args.specs.map(item => item.capability)).size < args.specs.length) problems.push("Put each capability into one delta spec.");
       for (const { capability, content } of args.specs) problems.push(...deltaProblems(capability, content, read(ctx, mainPath(capability))));
+      // A spec left over from an earlier version would be merged at the end without the user having seen it.
+      const given = new Set(args.specs.map(item => item.capability));
+      for (const old of capabilities(ctx.workspaceRoot, folder(args.change) + "/specs")) if (!given.has(old)) problems.push(`${folder(args.change)}/specs/${old}/spec.md is left from an earlier version and would still be merged. Include it, or delete that file first.`);
       return problems.length ? failure("Not shown to the user yet. Fix this first:\n- " + problems.join("\n- ")) : undefined;
     },
     async execute(args, ctx) {

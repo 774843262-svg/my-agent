@@ -23,6 +23,9 @@ export function selectedText(range: Range): string {
   const copy = range.cloneContents();
   for (const mark of copy.querySelectorAll("[data-token]")) mark.replaceWith(mark.getAttribute("data-token")!);
   for (const hidden of copy.querySelectorAll(".sr-only, button")) hidden.remove();
+  for (const line of copy.querySelectorAll("br")) line.replaceWith("\n");
+  // 表格的格子之间留个分隔，不然字会连在一起。
+  for (const cell of copy.querySelectorAll("td + td, th + th, th + td")) cell.prepend(" | ");
   for (const block of copy.querySelectorAll("p, li, h1, h2, h3, h4, pre, tr, blockquote")) block.append("\n");
   return (copy.textContent ?? "").replace(/\n{2,}/g, "\n").trim();
 }

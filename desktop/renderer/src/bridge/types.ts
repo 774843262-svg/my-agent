@@ -139,7 +139,8 @@ export interface AgentBridge {
   /** 运行回答里的一段代码，和 agent 用同一个沙箱：只能动这个项目，不能联网。 */
   runCode(id: string, language: "python" | "javascript" | "bash", code: string): Promise<{ output: string; ok: boolean; ms: number }>;
   /** 换掉整个队列。没在运行时马上开始发。 */
-  queueMessages(id: string, items: string[]): Promise<void>;
+  /** start 为 false 时只改排队的内容，不会因此发出去。 */
+  queueMessages(id: string, items: string[], start: boolean): Promise<void>;
   /** 打开这个会话的项目的终端。text 只是放到提示符后面，由用户自己按回车。 */
   openTerminal(id: string, text?: string): Promise<void>;
   restartTerminal(id: string): Promise<void>;

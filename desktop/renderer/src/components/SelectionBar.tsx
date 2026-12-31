@@ -21,6 +21,8 @@ export function SelectionBar({ area, onQuote, onSide }: SelectionBarProps) {
   const bar = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
   busy.current = quoting;
+  const shown = useRef(false);
+  shown.current = !!picked;
 
   useEffect(() => {
     const element = area.current;
@@ -41,13 +43,17 @@ export function SelectionBar({ area, onQuote, onSide }: SelectionBarProps) {
     // 松开鼠标才出现，拖着选的时候不挡。
     const up = () => setTimeout(check, 0);
     const down = (event: PointerEvent) => { if (!bar.current?.contains(event.target as Node)) close(); };
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") close(); else if (event.shiftKey && event.type === "keyup") check(); };
-    const scroll = () => { if (!busy.current) close(); };
+    // 用输入法时按 Esc 是取消选字，不能连写了一半的回复一起关掉。
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) close(); };
+    const key = (event: KeyboardEvent) => { if (event.shiftKey) check(); };
+    // 回答还在写的时候页面会自己滚，浮条跟着选中的文字走，滚出去了才收起。
+    const scroll = () => { if (shown.current) check(); };
     window.addEventListener("pointerup", up);
     window.addEventListener("pointerdown", down);
     window.addEventListener("keyup", key);
+    window.addEventListener("keydown", escape);
     element.addEventListener("scroll", scroll);
-    return () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointerdown", down); window.removeEventListener("keyup", key); element.removeEventListener("scroll", scroll); };
+    return () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointerdown", down); window.removeEventListener("keyup", key); window.removeEventListener("keydown", escape); element.removeEventListener("scroll", scroll); };
   }, [area]);
 
   if (!picked) return null;

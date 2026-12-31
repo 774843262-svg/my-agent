@@ -137,6 +137,14 @@ export interface BranchOptions {
 /** The tool that sends out helpers, and a way to stop one of them. */
 export function branches(options: BranchOptions) {
   const running = new Map<string, AbortController>();
+  /** Everything that may still write to the session's folder. */
+  const work = new Set<Promise<unknown>>();
+  function track<T>(job: Promise<T>): Promise<T> {
+    work.add(job);
+    const forget = () => { work.delete(job); };
+    job.then(forget, forget);
+    return job;
+  }
 
   /** Runs beside the main conversation with a log of its own. It can read, but not change anything. */
   function begin(branch: Branch, log: ReturnType<typeof openSession>, resumed: boolean, system: Message[], history: Message[], signal?: AbortSignal) {
@@ -218,8 +226,8 @@ export function branches(options: BranchOptions) {
     const branch: Branch = { ...(old ?? { id: log.id, callId: "", title, steps: 0, tokens: 0, startedAt: Date.now() }), kind: "side", status: "running" };
     delete branch.endedAt;
     const { agent, signal, end } = begin(branch, log, !!old, [...options.system(), aside], [...settled(options.history()), ...structuredClone(log.history).filter(message => message.role !== "system")]);
-    const done = runTurn(agent, text, { workspaceRoot: root, fileState: new Map(), signal })
-      .then(({ status }) => status === "done" ? "" : status, reason).then(problem => { end(problem, signal.aborted); });
+    const done = track(runTurn(agent, text, { workspaceRoot: root, fileState: new Map(), signal })
+      .then(({ status }) => status === "done" ? "" : status, reason).then(problem => { end(problem, signal.aborted); }));
     return { id: log.id, done };
   }
 
@@ -232,14 +240,17 @@ export function branches(options: BranchOptions) {
       tasks: z.array(z.object({ title: z.string().trim().min(1).max(40), prompt: z.string().trim().min(1).max(8000) })).min(1).max(MAX_BRANCHES),
     }),
     async execute({ tasks }, { signal }) {
-      const reports = await Promise.all(tasks.map(({ title, prompt }) => run(title, prompt, signal)));
+      const reports = await Promise.all(tasks.map(({ title, prompt }) => track(run(title, prompt, signal))));
       return signal.aborted ? failure("Cancelled by user") : { content: reports.join("\n\n") };
     },
   });
   return {
     tool: delegate as Tool, ask,
-    stopAll() {
+    active: (id: string) => running.has(id),
+    /** Resolves when they have written their last line, so that the session's files can be moved away. */
+    async stopAll() {
       for (const controller of running.values()) controller.abort();
+      await Promise.allSettled(work);
     },
     /** False when it is not running any more. */
     stop(id: string) {

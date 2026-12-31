@@ -1,11 +1,11 @@
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { createHost } from "../../desktop/main/host.ts";
 import { pasteable } from "../../desktop/main/terminal-text.ts";
 import type { AgentEvent, Branch } from "../../desktop/renderer/src/bridge/types.ts";
-import { settled } from "../../src/agent/branches.ts";
+import { branchDir, branchStore, settled } from "../../src/agent/branches.ts";
 import type { ChatRequest, ChatResponse, Message } from "../../src/llm/types.ts";
 
 type Reply = Partial<ChatResponse["message"]>;
@@ -19,11 +19,12 @@ async function setup(answer: (request: ChatRequest) => Reply | Promise<Reply>, d
   const dataDir = dirs?.dataDir ?? realpathSync.native(mkdtempSync(join(tmpdir(), "side-")));
   const events: { id: string; event: AgentEvent }[] = [];
   const requests: ChatRequest[] = [];
+  const settings: { thinking: "enabled" | "disabled" } = { thinking: "disabled" };
   const host = createHost({
-    config: () => ({ apiKey: "unused", baseURL: "http://127.0.0.1:1", model: "fake", contextTokens: 100_000, thinking: "disabled", dataDir }),
+    config: () => ({ apiKey: "unused", baseURL: "http://127.0.0.1:1", model: "fake", contextTokens: 100_000, ...settings, dataDir }),
     emit: (id, { event }) => { events.push({ id, event }); },
     client: { async chat(request) {
-      requests.push(structuredClone({ messages: request.messages, tools: request.tools }) as unknown as ChatRequest);
+      requests.push(structuredClone({ messages: request.messages, tools: request.tools, thinking: request.thinking }) as unknown as ChatRequest);
       const message = await answer(request);
       return { message: { role: "assistant", content: null, ...message }, finishReason: message.tool_calls ? "tool_calls" : "stop", usage: { promptTokens: 90, completionTokens: 10, totalTokens: 100 } } as ChatResponse;
     } },
@@ -32,7 +33,7 @@ async function setup(answer: (request: ChatRequest) => Reply | Promise<Reply>, d
   host.allow(root);
   const { id } = await host.createSession(root);
   const sides = () => [...new Map(events.flatMap(({ event }) => event.type === "side" ? [[event.branch.id, event.branch] as const] : [])).values()] as Branch[];
-  return { root, dataDir, host, id, events, requests, sides };
+  return { root, dataDir, settings, host, id, events, requests, sides };
 }
 const words = (messages: Message[]) => messages.filter(message => message.role !== "system").map(message => message.content);
 
@@ -79,6 +80,30 @@ test("主线还在忙时也能问支线，停主线不影响支线的记录", as
   await turn;
 });
 
+test("支线用刚改过的设置，应用中途退出的支线不会一直显示在进行，删除会话后不留文件", async () => {
+  const t = await setup(async request => {
+    if (request.messages.at(-1)!.content === "慢") await new Promise((_, fail) => request.signal.addEventListener("abort", () => fail(Error("停"))));
+    return { content: "好" };
+  });
+  await t.host.send(t.id, "开始");
+  t.settings.thinking = "enabled";
+  await t.host.askSide(t.id, null, "快");
+  await until(() => t.sides()[0]?.status === "done");
+  expect(t.requests.map(request => request.thinking)).toEqual(["disabled", "enabled"]);
+
+  const store = branchStore(t.dataDir, t.id);
+  store.put({ ...t.sides()[0]!, id: "cut-off", status: "running" });
+  expect((await t.host.loadSession(t.id)).flatMap(({ event }) => event.type === "side" ? [event.branch.status] : [])).toEqual(["done", "stopped"]);
+
+  await t.host.askSide(t.id, null, "慢");
+  await until(() => t.requests.length === 3);
+  const files = await t.host.release(t.id);
+  expect(files).toContain(branchDir(t.dataDir, t.id));
+  for (const file of files) rmSync(file, { recursive: true });
+  await new Promise(done => setTimeout(done, 50));
+  expect(files.filter(existsSync)).toEqual([]);
+});
+
 test("没做完的工具调用不带进支线", () => {
   const call = (id: string): Message => ({ role: "assistant", content: null, tool_calls: [{ id, type: "function", function: { name: "x", arguments: "{}" } }] });
   const user: Message = { role: "user", content: "a" };
@@ -97,15 +122,19 @@ test("排队的消息一条条发，停下以后剩的等用户", async () => {
   });
   const turn = t.host.send(t.id, "一");
   await until(() => t.requests.length === 1);
-  await t.host.queueMessages(t.id, ["二", "三", "四"]);
+  await t.host.queueMessages(t.id, ["二", "三", "四", "五"], true);
   await until(() => t.requests.length === 3);
   expect(t.requests.map(request => request.messages.at(-1)!.content)).toEqual(["一", "二", "三"]);
   await t.host.cancel(t.id);
   await turn;
   const left = () => t.events.findLast(({ event }) => event.type === "queue")!.event;
-  expect(left()).toMatchObject({ items: ["四"] });
+  expect(left()).toMatchObject({ items: ["四", "五"] });
   expect((await t.host.loadSession(t.id)).some(({ event }) => event.type === "queue")).toBe(true);
-  await t.host.queueMessages(t.id, ["四"]);
+  // 只是删掉一条，剩下的不能自己发出去。
+  await t.host.queueMessages(t.id, ["四"], false);
+  expect(left()).toMatchObject({ items: ["四"] });
+  expect(t.requests).toHaveLength(3);
+  await t.host.queueMessages(t.id, ["四"], true);
   expect(left()).toMatchObject({ items: [] });
   expect(t.requests.at(-1)!.messages.at(-1)!.content).toBe("四");
 });

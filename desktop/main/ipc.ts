@@ -31,7 +31,7 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   stopBranch: z.tuple([id, id]),
   runCode: z.tuple([id, z.enum(["python", "javascript", "bash"]), z.string().min(1).max(200_000)]),
   stopCode: z.tuple([id]),
-  queueMessages: z.tuple([id, z.array(z.string().trim().min(1).max(400_000)).max(20)]),
+  queueMessages: z.tuple([id, z.array(z.string().trim().min(1).max(400_000)).max(20), z.boolean()]),
   askSide: z.tuple([id, id.nullable(), z.string().trim().min(1).max(40_000)]),
   exportSession: z.tuple([id]),
   sendFeedback: z.tuple([z.string().trim().min(1).max(4000)]),

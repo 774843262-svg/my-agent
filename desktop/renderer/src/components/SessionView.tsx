@@ -165,7 +165,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
     return text;
   };
   const submit = () => send(take());
-  const setQueue = (items: string[]) => run(bridge.queueMessages(id, items));
+  const setQueue = (items: string[], start = false) => run(bridge.queueMessages(id, items, start));
   const setMode = (change: ModeChange) => run(bridge.setMode(id, change));
   const command = (name: CommandId, rest: string) => {
     if (name === "goal") setMode(rest === "pause" || rest === "resume" || rest === "clear" ? { goal: rest } : { goal: "set", text: rest.replace(/^edit\s+/, "") });
@@ -235,7 +235,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
               {queue.map((text, index) => (
                 <li key={index}>
                   <ListEnd size={14} aria-hidden /><span><RichText text={text.replace(/\s+/g, " ")} plain /></span>
-                  {!running && index === 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setQueue(queue)}>{t("queueSend")}</button>}
+                  {!running && index === 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setQueue(queue, true)}>{t("queueSend")}</button>}
                   <button type="button" className="btn btn--ghost btn--sm" onClick={() => { onDraft(draft.trim() ? draft.trimEnd() + "\n\n" + text : text); setQueue(queue.filter((_, at) => at !== index)); }}>{t("queueEdit")}</button>
                   <button type="button" className="iconbtn" aria-label={t("queueRemove")} title={t("queueRemove")} onClick={() => setQueue(queue.filter((_, at) => at !== index))}><X size={14} aria-hidden /></button>
                 </li>
@@ -249,7 +249,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
             onImprove={(text) => bridge.improvePrompt(text, id)}
             quotes={quotes}
             onUnquote={(quote) => setQuotes((list) => list.filter((item) => item.id !== quote))}
-            onQueue={() => setQueue([...queue, take()])}
+            onQueue={() => setQueue([...queue, take()], true)}
             planning={!!modes.plan}
             ref={composer}
             value={draft}
