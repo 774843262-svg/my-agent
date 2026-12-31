@@ -7,7 +7,7 @@ type Methods = Pick<AgentBridge, "openFile" | "getPlugins" | "setPlugin" | "test
 /** 只用于界面开发和检查。 */
 export function mockPlugins(): Methods {
   const plugins: Plugins = {
-    features: [{ id: "documents", on: true, ready: true }, { id: "code", on: true, ready: true }, { id: "browser", on: true, ready: true }, { id: "computer", on: true, ready: false }],
+    features: [{ id: "agents", on: true, ready: true }, { id: "documents", on: true, ready: true }, { id: "code", on: true, ready: true }, { id: "browser", on: true, ready: true }, { id: "computer", on: true, ready: false }],
     skills: [
       skill("word-report", "写 Word 文档", "写一份排好版的 Word 文档：报告、方案、通知、简历、会议材料。"),
       skill("excel-analysis", "分析表格数据", "分析 Excel 或 CSV 数据，算出结果，做成带公式的 Excel 表和图。"),

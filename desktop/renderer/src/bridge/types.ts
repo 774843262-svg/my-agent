@@ -19,7 +19,10 @@ export type AgentEvent =
   /** 正在生成的回复，每次都带完整内容，后面的 reply 会取代它。 */
   | { type: "reply_partial"; turnId: string; content: string }
   | { type: "tool_started"; turnId: string; callId: string; name: string; args: Record<string, unknown> }
-  | { type: "approval_requested"; turnId: string; callId: string; action: ApprovalAction }
+  /** branch 是哪个子智能体在问。 */
+  | { type: "approval_requested"; turnId: string; callId: string; action: ApprovalAction; branch?: string }
+  /** 子智能体的进展，每次都带完整的样子，后面的取代前面的。 */
+  | { type: "branch"; turnId: string; callId: string; branch: Branch }
   | { type: "question_requested"; turnId: string; callId: string; question: string; options?: string[]; /** 要用户过目的计划。 */ plan?: string }
   /** 目标或计划模式变了，带着现在的样子。 */
   | { type: "modes"; turnId: string; modes: Modes }
@@ -33,6 +36,11 @@ export type AgentEvent =
   /** edits 是这一轮改过的文件数，大于 0 时可以撤销。 */
   | { type: "turn_finished"; turnId: string; status: OutcomeStatus; tokens: number; error?: string; edits?: number };
 
+/** 一个子智能体。callId 是把它派出去的那次调用，doing 是正在用的工具。 */
+export interface Branch {
+  id: string; callId: string; title: string; status: "running" | "done" | "failed" | "stopped";
+  steps: number; tokens: number; startedAt: number; endedAt?: number | undefined; doing?: string | undefined;
+}
 /** 长期目标：agent 自己一轮轮推进，直到完成、受阻或用完次数。 */
 export interface Goal { text: string; status: "active" | "paused" | "blocked" | "done"; round: number; max: number; note?: string | undefined }
 export interface Modes { plan?: true | undefined; goal?: Goal | undefined }
@@ -87,7 +95,7 @@ export interface MemoryItem { id: string; scope: "user" | "project"; text: strin
 /** 用户自己存在本机的内容，显示真实文字。 */
 export interface Notebook { reminders: ReminderItem[]; memories: MemoryItem[] }
 
-export type FeatureId = "documents" | "code" | "browser" | "computer";
+export type FeatureId = "agents" | "documents" | "code" | "browser" | "computer";
 /** 从哪来：own 自制，official 厂商官方，open 开源社区，mine 用户自己加的。 */
 export type Origin = "own" | "official" | "open" | "mine";
 export interface SkillInfo {
@@ -120,6 +128,9 @@ export interface AgentBridge {
   compactSession(id: string): Promise<void>;
   /** 改目标或计划模式。设了目标会马上开始推进。 */
   setMode(id: string, change: ModeChange): Promise<void>;
+  /** 一个子智能体的完整过程。它进行中的变化用 subscribe(分支编号) 收。 */
+  loadBranch(id: string, branch: string): Promise<StoredEvent[]>;
+  stopBranch(id: string, branch: string): Promise<void>;
   /** 存成 ZIP，位置由用户选。返回 false 表示没有选。 */
   exportSession(id: string): Promise<boolean>;
   /** 打开项目的反馈页面，由用户自己提交。 */

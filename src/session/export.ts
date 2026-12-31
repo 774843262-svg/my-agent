@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { branchDir, branchStore } from "../agent/branches.ts";
 import { unmarked } from "../agent/modes.ts";
 import { unstamp } from "../buddy/prompt.ts";
 import { readSession } from "./jsonl-store.ts";
@@ -33,6 +34,12 @@ export async function exportSession(dataDir: string, id: string, title: string, 
   try {
     writeFileSync(join(work, "conversation.md"), transcript(title, events));
     const names = ["conversation.md"];
+    // What each helper did, in the order they were sent out.
+    for (const [at, branch] of branchStore(dataDir, id).list().entries()) {
+      const name = "helper-" + (at + 1) + ".md";
+      writeFileSync(join(work, name), transcript(branch.title, readSession(branchDir(dataDir, id), branch.id)));
+      names.push(name);
+    }
     for (const [folder, name] of [["sessions", "session.jsonl"], ["audit", "privacy.jsonl"]] as const) {
       const file = join(dataDir, folder, id + ".jsonl");
       if (!existsSync(file)) continue;

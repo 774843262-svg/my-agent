@@ -27,6 +27,8 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   setMode: z.tuple([id, z.union([
     z.strictObject({ plan: z.boolean() }), z.strictObject({ goal: z.enum(["pause", "resume", "clear"]) }), z.strictObject({ goal: z.literal("set"), text: z.string().trim().min(1).max(4000) }),
   ])]),
+  loadBranch: z.tuple([id, id]),
+  stopBranch: z.tuple([id, id]),
   exportSession: z.tuple([id]),
   sendFeedback: z.tuple([z.string().trim().min(1).max(4000)]),
   showProject: z.tuple([id]),

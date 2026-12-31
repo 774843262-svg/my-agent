@@ -15,13 +15,16 @@ function prompt({ name, args, preview, risk, remember, restored }: Action) {
   } else if (name === "edit_file") {
     lines.push((args.old_string === "" ? "新建 " : "修改 ") + String(args.path), diff("-", args.old_string), diff("+", args.new_string));
   } else lines.push(JSON.stringify(args));
-  const choices = name === "shell" && args.network !== true ? "y/n/a（本次运行记住相同命令和超时）" : remember ? "y/n/a（本次运行不再询问同类操作）" : "y/n";
+  const choices = name === "shell" && args.network !== true ? "y/n/a（本次运行记住相同命令和超时）" : remember && !restored ? "y/n/a（本次运行不再询问同类操作）" : "y/n";
   return sanitize(lines.join("\n") + "\n允许吗？[" + choices + "，拒绝时可附理由：n 理由] ");
 }
 
-/** What "do not ask again this run" would cover. Undefined when the action must be confirmed every time. */
-export function rememberKey({ name, args, remember }: Action) {
-  return name === "shell" && args.network !== true ? JSON.stringify([args.command, args.timeout_sec ?? 120]) : remember;
+/**
+ * What "do not ask again this run" would cover. Undefined when the action must be confirmed every time,
+ * for example because it hands over real personal data.
+ */
+export function rememberKey({ name, args, remember, restored }: Action) {
+  return name === "shell" && args.network !== true ? JSON.stringify([args.command, args.timeout_sec ?? 120]) : restored ? undefined : remember;
 }
 
 /** How much runs without asking. Path checks, the sandbox and masking apply in every mode. */

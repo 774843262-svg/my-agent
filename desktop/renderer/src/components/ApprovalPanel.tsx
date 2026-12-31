@@ -1,4 +1,4 @@
-import { ShieldAlert, TriangleAlert } from "lucide-react";
+import { GitBranch, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { ApprovalAction } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
@@ -28,6 +28,8 @@ const TITLES: Record<string, MessageKey> = {
 };
 
 interface ApprovalPanelProps {
+  /** 哪个子智能体在问。 */
+  branch?: string | undefined;
   action: ApprovalAction;
   onDecide(approved: boolean, reason?: string, remember?: boolean): Promise<void>;
 }
@@ -40,7 +42,7 @@ function describe(action: ApprovalAction): { heading: MessageKey; label: Message
   }
 }
 
-export function ApprovalPanel({ action, onDecide }: ApprovalPanelProps) {
+export function ApprovalPanel({ action, branch, onDecide }: ApprovalPanelProps) {
   const { t } = useI18n();
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -93,6 +95,7 @@ export function ApprovalPanel({ action, onDecide }: ApprovalPanelProps) {
       <h2 ref={title} className="approval__title" tabIndex={-1}>
         <ShieldAlert size={16} aria-hidden />
         {t(heading)}
+        {branch && <span className="approval__branch"><GitBranch size={12} aria-hidden /><SafeText text={branch} /></span>}
       </h2>
       <dl className="approval__meta">
         <dt>{t(label)}</dt>

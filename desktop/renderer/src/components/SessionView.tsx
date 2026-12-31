@@ -7,6 +7,7 @@ import type { CommandId } from "../lib/commands";
 import { buildTimeline, currentModes, isRunning, lastUserText, pendingApproval, pendingQuestion, undoable } from "../lib/timeline";
 import { withFiles } from "../lib/files";
 import { ApprovalPanel } from "./ApprovalPanel";
+import { branchGroups, BranchOpener, BranchPanel } from "./Branches";
 import { Composer } from "./Composer";
 import { ContextMenu } from "./ContextMenu";
 import { Conversation } from "./Conversation";
@@ -62,10 +63,17 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   const version = useMemo(() => events.filter(({ event }) => event.type === "turn_finished" || event.type === "compacted").length, [events]);
   const lastEvent = events.findLast(({ event }) => event.type !== "redacted" && event.type !== "warning" && event.type !== "compacted" && event.type !== "modes")?.event;
   // 有工具在跑或在等批准时，那一行自己会说明状态。
-  const busy = lastEvent?.type === "tool_started" || lastEvent?.type === "approval_requested"
+  const busy = lastEvent?.type === "tool_started" || lastEvent?.type === "branch" || lastEvent?.type === "approval_requested"
     || lastEvent?.type === "question_requested" || lastEvent?.type === "reply_partial"
     || (lastEvent?.type === "tool_decided" && lastEvent.decision !== "user_denied" && lastEvent.decision !== "deny");
   const thinking = running && !busy;
+
+  const groups = useMemo(() => branchGroups(turns), [turns]);
+  // 右边的分支抽屉：开着没有，看的是哪个。
+  const [drawer, setDrawer] = useState(false);
+  const [selected, setSelected] = useState<string>();
+  const opener = useMemo(() => ({ selected: drawer ? selected : undefined, open: (branch: string) => { setSelected(branch); setDrawer(true); } }), [drawer, selected]);
+  const shown = drawer && groups.length > 0;
 
   const run = useCallback((task: Promise<void>) => {
     setSendError(undefined);
@@ -138,6 +146,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   };
 
   return (
+    <div className={shown ? "split split--open" : "split"}>
     <main className="main">
       <div ref={scroller} className="main__scroll" onScroll={measure} onTransitionEnd={measure}>
         <div className="main__inner">
@@ -152,7 +161,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
               <button type="button" className="btn btn--sm" onClick={reload}>{t("noticeRetry")}</button>
             </Notice>
           )}
-          <FileOpener value={openFile}><Conversation turns={turns} thinking={thinking} running={running} actions={actions} /></FileOpener>
+          <FileOpener value={openFile}><BranchOpener value={opener}><Conversation turns={turns} thinking={thinking} running={running} actions={actions} /></BranchOpener></FileOpener>
           {changed > 0 && !running && (
             <div className="undo">
               <span>{t("undoOffer", changed)}</span>
@@ -173,6 +182,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
             <ApprovalPanel
               key={pending.callId}
               action={pending.action}
+              branch={pending.branch}
               onDecide={(approved, reason, remember) => bridge.resolveApproval(id, pending.callId, approved, reason, remember)}
             />
           )}
@@ -200,5 +210,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
         </div>
       </div>
     </main>
+    {shown && <BranchPanel bridge={bridge} sessionId={id} groups={groups} selected={selected} onSelect={setSelected} onClose={() => setDrawer(false)} onProblem={onProblem} />}
+    </div>
   );
 }

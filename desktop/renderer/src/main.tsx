@@ -8,6 +8,7 @@ import "./styles/pages.css";
 import "./styles/plugins.css";
 import "./styles/redact.css";
 import "./styles/buddy.css";
+import "./styles/branches.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

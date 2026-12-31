@@ -5,7 +5,7 @@ import { createVault } from "./redact";
 import { BUDDY_ID, buddyHistory, buddyStory } from "./buddyStory";
 import { cartStory } from "./story";
 import type { ApprovalResult, StoryContext, StoryFn } from "./storyContext";
-import type { AgentBridge, AppEvent, ModeChange, Modes, BrowserState, BuddyState, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
+import type { AgentBridge, AppEvent, Branch, ModeChange, Modes, BrowserState, BuddyState, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
 import { APPROVE_PLAN } from "./types";
 
 const WORKSPACES = ["~/projects/demo-shop", "~/projects/notes-cli", "~/projects/ledger-tools"];
@@ -249,6 +249,57 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     this.modes.set(id, modes);
     this.push(id, { type: "modes", turnId: `turn-${Math.max(1, this.turnSeq)}`, modes });
   }
+  private branchEvents = new Map<string, StoredEvent[]>();
+  private branchStops = new Set<string>();
+  async loadBranch(_id: string, branch: string): Promise<StoredEvent[]> { return [...(this.branchEvents.get(branch) ?? [])]; }
+  async stopBranch(_id: string, branch: string): Promise<void> { this.branchStops.add(branch); }
+  /** 演示：三个子智能体同时去查，快慢不同。 */
+  private async delegated(id: string, content: string): Promise<void> {
+    const pick = (zh: string, en: string) => (this.settings.language === "en" ? en : zh);
+    const turnId = `turn-${++this.turnSeq}`;
+    const callId = `call-${++this.callSeq}`;
+    this.push(id, { type: "user", turnId, content });
+    await delay(200);
+    this.push(id, { type: "tool_started", turnId, callId, name: "delegate", args: {} });
+    this.push(id, { type: "tool_decided", turnId, callId, decision: "allow" });
+    const work = [
+      { title: pick("登录流程", "Sign-in flow"), files: ["src/auth/login.ts", "src/auth/session.ts"], report: pick("登录成功后，会话 30 天不过期（`src/auth/session.ts:42`），比其他地方长很多。", "Sessions last 30 days after sign-in (`src/auth/session.ts:42`), much longer than elsewhere.") },
+      { title: pick("支付模块", "Payments"), files: ["src/pay/order.ts", "src/pay/refund.ts", "src/pay/notify.ts"], report: pick("退款没有检查重复请求（`src/pay/refund.ts:18`），连点两次会退两笔。", "Refunds do not check for repeats (`src/pay/refund.ts:18`): two quick clicks refund twice.") },
+      { title: pick("测试覆盖", "Test coverage"), files: ["tests/cart.test.js"], report: pick("只有购物车有测试，登录和支付都没有。", "Only the cart has tests. Sign-in and payments have none.") },
+    ];
+    await Promise.all(work.map(async ({ title, files, report }, index) => {
+      const branchId = `branch-${callId}-${index}`;
+      const startedAt = Date.now();
+      const stored: StoredEvent[] = [];
+      this.branchEvents.set(branchId, stored);
+      const tell = (event: AgentEvent) => {
+        const item = { ts: new Date().toISOString(), event };
+        stored.push(item);
+        for (const listener of this.listeners.get(branchId) ?? []) listener(item);
+      };
+      const show = (change: Partial<Branch>) => this.push(id, { type: "branch", turnId, callId, branch: { id: branchId, callId, title, status: "running", steps: 0, tokens: 0, startedAt, ...change } });
+      show({});
+      tell({ type: "user", turnId: "t1", content: pick(`看一遍“${title}”相关的代码，找出风险，给出文件和行号。`, `Read the code for “${title}”, find risks, and give files and lines.`) });
+      for (const [step, path] of files.entries()) {
+        await delay(500 + index * 260);
+        if (this.branchStops.has(branchId)) {
+          tell({ type: "turn_finished", turnId: "t1", status: "aborted", tokens: 0 });
+          return show({ status: "stopped", steps: step, tokens: step * 2400, endedAt: Date.now() });
+        }
+        tell({ type: "tool_started", turnId: "t1", callId: `c${step + 1}`, name: "read_file", args: { path } });
+        show({ steps: step + 1, tokens: (step + 1) * 2400, doing: "read_file " + path });
+        await delay(260);
+        tell({ type: "tool_finished", turnId: "t1", callId: `c${step + 1}`, content: "1\tconst value = 1;", isError: false, ms: 12 });
+      }
+      await delay(300);
+      tell({ type: "reply", turnId: "t1", content: report });
+      tell({ type: "turn_finished", turnId: "t1", status: "done", tokens: files.length * 2400 });
+      show({ status: "done", steps: files.length, tokens: files.length * 2400 + 600, endedAt: Date.now() });
+    }));
+    this.push(id, { type: "tool_finished", turnId, callId, content: "ok", isError: false, ms: 2400 });
+    this.push(id, { type: "reply", turnId, content: pick("三个分支都查完了，最急的是退款：连点两次会退两笔。登录会话也偏长，而且这两块都没有测试。", "All three branches are back. The refund bug is the most urgent: two quick clicks refund twice. Sign-in sessions are also long, and neither part has tests.") });
+    this.push(id, { type: "turn_finished", turnId, status: "done", tokens: 18_000 });
+  }
   /** 演示：目标推进两轮就完成。 */
   async setMode(id: string, change: ModeChange): Promise<void> {
     const modes = this.modes.get(id) ?? {};
@@ -362,6 +413,7 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
   async send(sessionId: string, text: string): Promise<void> {
     const record = this.sessions.get(sessionId);
     if (!record || text.trim().length === 0 || this.runs.has(sessionId)) return;
+    if (/分头|side by side/.test(text)) return this.delegated(sessionId, record.mask(text).masked);
     if (this.modes.get(sessionId)?.plan) return this.planned(sessionId, record.mask(text).masked);
 
     const run = new Run();

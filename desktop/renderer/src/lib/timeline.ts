@@ -1,4 +1,4 @@
-import type { AgentEvent, Modes, ApprovalAction, Decision, OutcomeStatus, StoredEvent } from "../bridge/types";
+import type { AgentEvent, Branch, Modes, ApprovalAction, Decision, OutcomeStatus, StoredEvent } from "../bridge/types";
 
 export interface ToolCall {
   callId: string;
@@ -18,6 +18,7 @@ export type Item =
   | { kind: "reply"; key: string; content: string }
   | { kind: "reads"; key: string; calls: ToolCall[] }
   | { kind: "call"; key: string; call: ToolCall }
+  | { kind: "branches"; key: string; call: ToolCall; branches: Branch[] }
   | { kind: "plan"; key: string; steps: PlanStep[] }
   | { kind: "notice"; key: string; status: OutcomeStatus; error?: string }
   | { kind: "warning"; key: string; text: string }
@@ -27,7 +28,7 @@ export type Item =
 export interface Turn { turnId: string; /** 开始的时间。 */ at: string; items: Item[] }
 
 export interface PendingQuestion { callId: string; question: string; options?: string[]; plan?: string }
-export interface PendingApproval { turnId: string; callId: string; action: ApprovalAction }
+export interface PendingApproval { turnId: string; callId: string; action: ApprovalAction; /** 哪个子智能体在问。 */ branch?: string }
 
 const READ_ONLY = new Set(["read_file", "read_document", "search"]);
 
@@ -85,6 +86,10 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
           break;
         }
         calls.set(event.callId, call);
+        if (event.name === "delegate") {
+          turn.items.push({ kind: "branches", key: itemKey(event.turnId, turn.items), call, branches: [] });
+          break;
+        }
         const last = turn.items[turn.items.length - 1];
         if (READ_ONLY.has(event.name) && last && last.kind === "reads") {
           last.calls.push(call);
@@ -135,6 +140,14 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
           });
         }
         break;
+      case "branch": {
+        const item = turn.items.find((entry) => entry.kind === "branches" && entry.call.callId === event.callId);
+        if (item?.kind !== "branches") break;
+        const at = item.branches.findIndex(({ id }) => id === event.branch.id);
+        if (at < 0) item.branches.push(event.branch);
+        else item.branches[at] = event.branch;
+        break;
+      }
       case "modes":
       case "question_requested":
       case "redacted":
@@ -166,7 +179,7 @@ export function pendingApproval(events: StoredEvent[]): PendingApproval | null {
   const finished = new Set<string>();
   for (const { event } of events) {
     if (event.type === "approval_requested") {
-      requested.set(event.callId, { turnId: event.turnId, callId: event.callId, action: event.action });
+      requested.set(event.callId, { turnId: event.turnId, callId: event.callId, action: event.action, ...(event.branch && { branch: event.branch }) });
     } else if (event.type === "tool_decided") {
       decided.add(event.callId);
     } else if (event.type === "turn_finished") {

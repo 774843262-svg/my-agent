@@ -4,6 +4,8 @@ import { compact, contextUsage, COMPACT_AT } from "../../src/context/compact.ts"
 import { persona, stamp, unstamp } from "../../src/buddy/prompt.ts";
 import { buddyStore } from "../../src/buddy/store.ts";
 import { taskTools } from "../../src/tools/tasks.ts";
+import { branchDir, branches, branchStore } from "../../src/agent/branches.ts";
+import type { Branch } from "../../src/agent/branches.ts";
 import { goalRound, guardedRegistry, MAX_ROUNDS, modeStore, modeTools, planned, unmarked } from "../../src/agent/modes.ts";
 import type { Modes } from "../../src/agent/modes.ts";
 import { exportSession } from "../../src/session/export.ts";
@@ -49,6 +51,8 @@ interface Live {
   undo(): void;
   context(): ContextUsage;
   compact(): Promise<void>;
+  helpers: ReturnType<typeof branches>;
+  told: Map<string, () => StoredEvent[]>;
   modes: Modes;
   setModes(modes: Modes): void;
   /** After a turn that was stopped, failed or cut off the goal waits for the user. */
@@ -74,7 +78,7 @@ export interface HostOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo"
+type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "loadBranch" | "stopBranch" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo"
   | "getNotebook" | "cancelReminder" | "forget">;
 
 export function titleFrom(text: string) {
@@ -83,7 +87,7 @@ export function titleFrom(text: string) {
 }
 
 function describe({ name, args, risk, preview, remember, restored = false, ...action }: Action, root: string): ApprovalAction {
-  const canRemember = rememberKey({ name, args, risk, ...action, ...(remember && { remember }) }) !== undefined;
+  const canRemember = rememberKey({ name, args, risk, restored, ...action, ...(remember && { remember }) }) !== undefined;
   if (name === "shell") return { kind: "shell", command: String(args.command), cwd: root, network: args.network === true, canRemember };
   if (name === "edit_file") {
     const oldText = String(args.old_string);
@@ -122,6 +126,12 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     const events = past?.events ?? [];
     let id = resume ?? "";
     let begun = false;
+    let callId = "";
+    let asking: Promise<unknown> = Promise.resolve();
+    let asked = 0;
+    /** What the window has been told about each helper, for a view that opens later. */
+    const told = new Map<string, () => StoredEvent[]>();
+    const now = () => new Date().toISOString();
     const turnId = () => begun ? convert.turnId() : convert.nextTurnId();
     function push(stored: StoredEvent) {
       events.push(stored);
@@ -131,9 +141,49 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     const convert = past?.convert ?? converter(push);
     past?.redirect(push);
     const before = events.length;
+    const answerable = client ?? { chat: request => createOpenAICompatClient(settings).chat(request) };
+    const helpers = branches({
+      dataDir: settings.dataDir, root, session: () => id, model: () => settings.model, client: answerable,
+      hooks: () => opened.base.hooks, registry: () => opened.base.registry, notes: () => (opened.base.system?.() ?? []).slice(2),
+      settings: () => ({ ...(agent.thinking && { thinking: agent.thinking }), ...(agent.contextTokens && { contextTokens: agent.contextTokens }) }),
+      callId: () => callId,
+      approver: branch => ({ approve: (action, signal) => approveFor(branch, action, signal) }),
+      watch(branch) {
+        const seen: StoredEvent[] = [];
+        const view = converter(stored => {
+          seen.push(stored);
+          emit(branch.id, stored);
+        });
+        told.set(branch.id, () => text ? [...seen, { ts: now(), event: { type: "reply_partial", turnId: view.turnId(), content: text } }] : [...seen]);
+        let text = "";
+        let waiting: NodeJS.Timeout | undefined;
+        const show = () => emit(branch.id, { ts: now(), event: { type: "reply_partial", turnId: view.turnId(), content: text } });
+        const partial = (next: string) => {
+          text = next;
+          if (text) waiting ??= setTimeout(() => { waiting = undefined; if (text) show(); }, PARTIAL_MS);
+          else { clearTimeout(waiting); waiting = undefined; }
+        };
+        return {
+          append(event) {
+            if (event.type === "assistant") partial("");
+            if (event.type !== "prune" && event.type !== "compaction") view.add({ v: 1, ts: now(), ...event });
+          },
+          tool: call => view.start(call, now()),
+          delta: next => partial(text + next),
+          restart: () => { partial(""); show(); },
+          changed(next) {
+            if (next.status !== "running") {
+              partial("");
+              view.finish(now(), { status: next.status === "done" ? "done" : next.status === "stopped" ? "aborted" : "error" });
+            }
+            emit(id, { ts: now(), event: { type: "branch", turnId: convert.turnId(), callId: next.callId, branch: next } });
+          },
+        };
+      },
+    });
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
-      client: client ?? { chat: request => createOpenAICompatClient(settings).chat(request) },
+      client: answerable, ...(!buddy && { delegate: helpers.tool }),
       model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(browser && { browser }), ...(buddy ? { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) } : { extraTools: modeTools({
         modes: () => session.modes,
         settle: (status, note) => session.setModes({ ...session.modes, goal: { ...session.modes.goal!, status, note } }),
@@ -149,10 +199,8 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       if (error) push({ ts: new Date().toISOString(), event: { type: "warning", turnId: convert.nextTurnId(), text: "MCP " + name + "：" + error } });
     }
     const { base } = opened;
-    const now = () => new Date().toISOString();
     const remembered = new Set<string>();
     const fileState = new Map<string, string>();
-    let callId = "";
     let timer: NodeJS.Timeout | undefined;
 
     function setPartial(text: string) {
@@ -175,10 +223,31 @@ export function createHost({ config, access, emit, attention, client, buddyName,
         const cancel = () => done(undefined);
         if (signal.aborted) return resolve(undefined);
         signal.addEventListener("abort", cancel, { once: true });
-        session.request = { callId, event, answer: done };
+        session.request = { callId: "callId" in event ? event.callId : callId, event, answer: done };
         emit(id, { ts: now(), event });
         attention?.(event.type === "question_requested" ? "question" : "approval", session.title, buddy);
       });
+    }
+    async function consent(action: Action, event: AgentEvent, signal: AbortSignal) {
+      const key = rememberKey(action);
+      if (key && remembered.has(key)) return { approved: true };
+      const answer = await request(event, signal);
+      if (!answer) return { approved: false };
+      if (answer.approved && answer.remember && key) remembered.add(key);
+      return { approved: answer.approved, ...(!answer.approved && answer.text && { reason: answer.text }) };
+    }
+    /** Helpers run side by side, but the user answers one question at a time. */
+    function approveFor(branch: Branch, action: Action, signal: AbortSignal) {
+      const mine = asking.then(async () => {
+        const call = "b" + ++asked;
+        const turn = convert.turnId();
+        const result = await consent(action, { type: "approval_requested", turnId: turn, callId: call, action: describe(action, root), branch: branch.title }, signal);
+        // Takes the question off the screen. The real call is recorded in the helper's own log.
+        emit(id, { ts: now(), event: { type: "tool_decided", turnId: turn, callId: call, decision: result.approved ? "user_approved" : "user_denied" } });
+        return result;
+      });
+      asking = mine.catch(() => {});
+      return mine;
     }
     const agent: Agent = {
       ...base, undo: undoHistory(), registry: guardedRegistry(base.registry, () => !!session.modes.plan),
@@ -196,12 +265,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       },
       approver: {
         async approve(action, signal) {
-          const key = rememberKey(action);
-          if (key && remembered.has(key)) return { approved: true };
-          const answer = await request({ type: "approval_requested", turnId: convert.turnId(), callId, action: describe(action, root) }, signal);
-          if (!answer) return { approved: false };
-          if (answer.approved && answer.remember && key) remembered.add(key);
-          return { approved: answer.approved, ...(!answer.approved && answer.text && { reason: answer.text }) };
+          return consent(action, { type: "approval_requested", turnId: convert.turnId(), callId, action: describe(action, root) }, signal);
         },
       },
       events: {
@@ -223,7 +287,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       },
     };
     const session: Live = {
-      id, root, events, partial: "", updatedAt: Date.now(),
+      id, root, events, helpers, told, partial: "", updatedAt: Date.now(),
       title: titleFrom(events.flatMap(({ event }) => event.type === "user" && event.content ? [event.content] : [])[0] ?? ""),
       // After a restart nothing continues by itself: the user resumes the goal.
       modes: rested(modeStore(settings.dataDir).get(resume ?? "")),
@@ -353,6 +417,13 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     }
     return resume(id);
   }
+  /** Puts the helpers of a stored session back at the calls that sent them out. */
+  function branchEvents(list: Branch[], events: StoredEvent[]): StoredEvent[] {
+    return list.flatMap(branch => {
+      const call = events.find(({ event }) => event.type === "tool_started" && event.callId === branch.callId);
+      return call ? [{ ts: new Date(branch.startedAt).toISOString(), event: { type: "branch" as const, turnId: call.event.turnId, callId: branch.callId, branch } }] : [];
+    });
+  }
   function memories(path: string | null) {
     // Without a project only the notes about the user matter.
     const store = memoryStore(config().dataDir, path ? permit(path) : "/");
@@ -370,11 +441,14 @@ export function createHost({ config, access, emit, attention, client, buddyName,
         const { dataDir } = config();
         const stored = history(readSession(dataDir, id), readMasks(dataDir, id)).events;
         const modes = rested(modeStore(dataDir).get(id));
+        // Nothing is running in a session that is not open.
+        stored.push(...branchEvents(branchStore(dataDir, id).list().map(branch => branch.status === "running" ? { ...branch, status: "stopped" as const, doing: undefined } : branch), stored));
         return modes.plan || modes.goal ? [...stored, { ts: new Date().toISOString(), event: { type: "modes", turnId: stored.at(-1)?.event.turnId ?? "t1", modes } }] : stored;
       }
       const ts = new Date().toISOString();
       const turnId = session.events.at(-1)?.event.turnId ?? "t1";
       return [...session.events, ...(session.modes.plan || session.modes.goal ? [{ ts, event: { type: "modes" as const, turnId, modes: session.modes } }] : []),
+        ...branchEvents(branchStore(config().dataDir, id).list(), session.events),
         ...(session.partial ? [{ ts, event: { type: "reply_partial" as const, turnId, content: session.partial } }] : []),
         ...(session.request ? [{ ts, event: session.request.event }] : [])];
     },
@@ -416,6 +490,14 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       if (change.goal === "pause" || change.goal === "clear") {
         if (session.pursuing) session.controller?.abort();
       } else if (!session.controller) await session.pursue();
+    },
+    async loadBranch(id, branch) {
+      const { dataDir } = config();
+      if (!branchStore(dataDir, find(id).id).list().some(item => item.id === branch)) throw Error("找不到这个分支");
+      return live.get(id)?.told.get(branch)?.() ?? history(readSession(branchDir(dataDir, id), branch), []).events;
+    },
+    async stopBranch(id, branch) {
+      live.get(id)?.helpers.stop(branch);
     },
     async compactSession(id) {
       const session = await resume(id);
@@ -514,7 +596,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       const { dataDir } = config();
       sessionLabels(dataDir).set(id, undefined);
       modeStore(dataDir).set(id, undefined);
-      return [join(dataDir, "sessions", id + ".jsonl"), join(dataDir, "audit", id + ".jsonl")].filter(existsSync);
+      return [join(dataDir, "sessions", id + ".jsonl"), join(dataDir, "audit", id + ".jsonl"), branchDir(dataDir, id)].filter(existsSync);
     },
     /** The real path of a file in the session's folder. */
     file(id: string, path: string) {

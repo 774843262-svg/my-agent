@@ -1,8 +1,9 @@
-import { AppWindow, BadgeCheck, Feather, GraduationCap, ListChecks, Workflow, BarChart3, Bug, Frame, MessagesSquare, Network, NotebookPen, Palette, PenLine, Scissors, ShieldHalf, Stethoscope, CalendarCheck, Code2, FileSpreadsheet, FileText, FlaskConical, FolderTree, Globe, Hammer, Presentation, ScanText, SearchCode, Sparkles, type LucideIcon } from "lucide-react";
+import { AppWindow, GitBranch, BadgeCheck, Feather, GraduationCap, ListChecks, Workflow, BarChart3, Bug, Frame, MessagesSquare, Network, NotebookPen, Palette, PenLine, Scissors, ShieldHalf, Stethoscope, CalendarCheck, Code2, FileSpreadsheet, FileText, FlaskConical, FolderTree, Globe, Hammer, Presentation, ScanText, SearchCode, Sparkles, type LucideIcon } from "lucide-react";
 import type { FeatureId, Origin, SkillInfo } from "../bridge/types";
 import type { Lang, MessageKey } from "../i18n/messages";
 
 export const FEATURES: Record<FeatureId, { icon: LucideIcon; tone: string; title: MessageKey; hint: MessageKey; missing?: MessageKey }> = {
+  agents: { icon: GitBranch, tone: "violet", title: "featureAgents", hint: "featureAgentsHint" },
   documents: { icon: FileText, tone: "blue", title: "featureDocuments", hint: "featureDocumentsHint" },
   code: { icon: Code2, tone: "violet", title: "featureCode", hint: "featureCodeHint", missing: "featureCodeMissing" },
   browser: { icon: Globe, tone: "blue", title: "featureBrowser", hint: "featureBrowserHint" },

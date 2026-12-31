@@ -213,6 +213,7 @@ createInterface({ input: process.stdin }).on("line", line => {
     const action = { name: "computer_action", risk: "computer" as const, args: {}, remember: "computer:x" };
     for (const mode of ["ask", "auto", "full"] as const) expect(preapproved(mode, action)).toBe(false);
     expect(rememberKey(action)).toBe("computer:x");
+    expect(rememberKey({ ...action, restored: true })).toBeUndefined();
     expect(preapproved("auto", { name: "create_document", risk: "write", args: {} })).toBe(true);
     expect(preapproved("ask", { name: "run_code", risk: "exec", args: {} })).toBe(false);
   });

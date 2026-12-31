@@ -63,6 +63,8 @@ export interface OpenOptions {
   /** Speaks as this character instead of the plain assistant. */
   persona?: (model: string) => { intro: string; style: string };
   extraTools?: Tool[];
+  /** Sends out helpers. Left out when the user switched them off. */
+  delegate?: Tool;
   /** The browser beside the chat, in the desktop app. */
   browser?: Browser;
   /** Used for remote MCP servers. */
@@ -82,7 +84,7 @@ export interface OpenedAgent {
 }
 
 /** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
-export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, persona, extraTools = [], browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
+export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, persona, extraTools = [], delegate, browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
   // Problems in the MCP file should not leave an empty session behind.
   const external = mcpConfig(config.dataDir, root);
   const store = openSession(config.dataDir, root, config.model, resume);
@@ -118,7 +120,7 @@ export async function openAgent({ config, root, resume, reminders, client, model
     id: store.id, memory, servers, skills: skills.map(s => s.name), hasNotes: notes.length > 0,
     base: {
       client: client ?? createOpenAICompatClient(config),
-      registry: registry([...coreTools, ...extras, ...reminderTools(reminders), ...memoryTools(memory), ...extraTools, ...servers.flatMap(s => s.tools)]),
+      registry: registry([...coreTools, ...extras, ...reminderTools(reminders), ...memoryTools(memory), ...extraTools, ...(delegate && on("agents") ? [delegate] : []), ...servers.flatMap(s => s.tools)]),
       hooks, contextTokens: config.contextTokens, thinking: config.thinking,
       store, system, history: store.history,
     },

@@ -54,7 +54,7 @@ function FormDialog({ opener, title, fields, onOpen, onSubmit }: {
   return (
     <>
       <button type="button" className={onOpen ? "btn btn--ghost btn--sm" : "btn btn--sm"} onClick={() => { void Promise.resolve(onOpen?.()).then(() => dialog.current?.showModal(), (reason: unknown) => setError(message(reason))); }}>{opener}</button>
-      <dialog ref={dialog} className="settings formdialog" aria-label={title} onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+      <dialog ref={dialog} className="settings formdialog" aria-label={title} onMouseDown={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
         <form className="form" onSubmit={submit}>
           <h2>{title}</h2>
           {fields.map(({ name, label, hint, pattern, long, type = "text", value }) => (

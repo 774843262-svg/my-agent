@@ -5,6 +5,7 @@ import { splitFiles } from "../lib/files";
 import { formatDuration, formatTokens } from "../lib/format";
 import type { Item, PlanStep, ToolCall, Turn } from "../lib/timeline";
 import { CopyButton } from "./CodeBlock";
+import { BranchTree } from "./Branches";
 import { Logo } from "./Logo";
 import { Markdown } from "./Markdown";
 import { Notice, OutcomeNotice, type OutcomeActions } from "./Notice";
@@ -107,6 +108,7 @@ function TimelineItem({ item, actions }: { item: Exclude<Block, { kind: "steps" 
       );
     }
     case "reply": return <Reply content={item.content} />;
+    case "branches": return item.branches.length > 0 ? <BranchTree branches={item.branches} /> : <div className="toolgroup"><ToolCallView call={item.call} /></div>;
     case "plan": return <Plan steps={item.steps} />;
     case "call": return <div className="toolgroup"><ToolCallView call={item.call} /></div>;
     case "warning": return <Notice title={t("warningTitle")} detail={item.text} />;

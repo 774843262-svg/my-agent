@@ -81,6 +81,14 @@ async function tour(open, theme, options = {}, english = false) {
   await page.locator(".goalbar--active").waitFor();
   await page.waitForTimeout(1100);
   await shot("goal");
+  await page.getByRole("button", { name: /^(新建任务|New task)$/ }).click();
+  await send(page, english ? "Check the code side by side" : "分头检查一遍代码");
+  await page.locator(".branch--done").first().waitFor();
+  await shot("branches");
+  await page.getByText(/三个分支都查完了|All three branches/).waitFor();
+  await page.locator(".branch__card").nth(1).click();
+  await page.locator(".branchpanel .msg--agent").waitFor();
+  await shot("branches-open");
   await page.locator(".navitem--buddy").click();
   await page.locator(".chat__due").waitFor();
   await shot("buddy");

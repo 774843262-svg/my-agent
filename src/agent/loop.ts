@@ -25,6 +25,8 @@ export interface Agent {
   contextTokens?: number;
   thinking?: "enabled" | "disabled";
   cachedTokens?: number;
+  /** Requests in one turn, 100 unless set. */
+  maxSteps?: number;
   registry: Registry;
   hooks: Hooks;
   approver: Approver;
@@ -97,7 +99,7 @@ async function turn(agent: Agent, input: string, ctx: ToolContext): Promise<Outc
     tokens += usage?.totalTokens ?? 0;
     agent.cachedTokens = (agent.cachedTokens ?? 0) + (usage?.cachedTokens ?? 0);
   }
-  for (let step = 0; step < 100; step++) {
+  for (let step = 0; step < (agent.maxSteps ?? 100); step++) {
     try {
       account(await compact(agent, signal, forced));
     } catch (error) {

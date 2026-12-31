@@ -479,6 +479,32 @@ const cases = {
     assert.ok(Math.abs(off) < 4, "偏了 " + off);
   },
 
+  async "子智能体：分支图实时更新，点开看过程，能单独停一个"(page) {
+    await send(page, "分头检查一遍代码");
+    const tree = page.getByRole("region", { name: "子智能体" });
+    await tree.getByText("分出 3 个分支").waitFor();
+    await tree.getByText("src/pay/order.ts").waitFor();
+    await button(tree, "查看分支 支付模块").click();
+    const panel = page.getByRole("complementary", { name: "子智能体" });
+    await panel.getByText("src/pay/order.ts").waitFor();
+    assert.equal(await panel.getByRole("tab").count(), 3);
+    await button(panel, "停止这个分支").click();
+    await tree.locator(".branch--stopped", { hasText: "支付模块" }).waitFor();
+    await panel.getByRole("tab", { name: "登录流程" }).click();
+    await panel.getByText("会话 30 天不过期").waitFor();
+    assert.equal(await button(tree, "查看分支 登录流程").getAttribute("aria-pressed"), "true");
+    await tree.getByText("已汇总回主线").waitFor();
+    await page.getByText("三个分支都查完了").waitFor();
+    assert.equal(await tree.locator(".branch--done").count(), 2);
+    await button(panel, "收起分支").click();
+    await panel.waitFor({ state: "detached" });
+    // 切走再回来，分支图还在。
+    await page.getByRole("button", { name: "写接口说明文档" }).click();
+    await page.locator(".notice").waitFor();
+    await page.locator(".sessionrow").first().click();
+    await tree.locator(".branch--done").first().waitFor();
+  },
+
   async "附件能拖进来、移除，发出后显示成标签"(page) {
     const drop = (type) => page.evaluate((name) => {
       const dataTransfer = new DataTransfer();

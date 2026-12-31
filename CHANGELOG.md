@@ -2,6 +2,36 @@
 
 Newest first. Each entry is one upload.
 
+## 31 December 2026
+
+### Add helpers that work side by side, with a graph of their branches
+
+**Helpers**
+
+- The agent can split a large task among up to four helpers that work at the same time and report back (src/agent/branches.ts). Each has at most 12 rounds. When those are used up it still has to hand in a report with what it found.
+- Helpers can read, search and use skills. They cannot change files, run commands or operate apps. Outside connections still ask first.
+- They share the placeholders of the main conversation, so masked data means the same thing everywhere and stays masked.
+- Their logs are kept beside the session, go into the export and are moved to the trash with it.
+
+**Interface**
+
+- A graph in the conversation shows every branch leaving the main line, what it is doing, its steps, time and tokens, and where the reports come together (Branches.tsx, branches.css).
+- A click on a branch opens everything it did in a panel on the right. A single branch can be stopped while the others go on.
+- When several helpers need an approval, one question is shown at a time, with the name of the branch that asks.
+- Helpers can be switched off on the plugins page.
+
+**Permissions**
+
+- "Do not ask again" no longer covers an action that hands over real personal data. That asks every time (src/security/approval.ts).
+
+**Fixes**
+
+- Pressing the mouse inside a form and letting go outside no longer closes the form (PluginsPage.tsx).
+
+**Tests**
+
+- tests/unit/branches.test.ts, a new interface test, and two helpers with one approval and one refusal in the real app.
+
 ## 30 December 2026, second upload
 
 ### Add a menu with goals, plan mode, feedback and export

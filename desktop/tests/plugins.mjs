@@ -41,9 +41,18 @@ const steps = [
   () => call("computer_read", { app: "Terminal" }),
   () => call("mcp__echo__echo", { text: "你好" }),
   () => ({ content: "全部做完了。看 `页面.html` 和 `报告.pdf`，配置在 `/etc/hosts.txt`。" }),
+  () => call("delegate", { tasks: [{ title: "问甲", prompt: "问一下甲" }, { title: "问乙", prompt: "问一下乙" }] }),
+  ...Array.from({ length: 4 }, () => helper),
+  () => ({ content: "两边都问到了" }),
   () => ({ content: "别急着答应。\n\n先问清楚条件。" }),
   () => ({ content: "看过了，没有新的。" }),
 ];
+// 两个子智能体的请求谁先到不一定，按它自己的内容回答。
+function helper() {
+  const { messages } = JSON.parse(seen());
+  const who = messages.find((m) => m.role === "user").content.at(-1);
+  return messages.at(-1).role === "tool" ? { content: `${who} 的报告：${messages.at(-1).content}` } : call("mcp__echo__echo", { text: who });
+}
 const { model, bodies } = await fakeModel(steps);
 const env = {
   ...process.env, MY_AGENT_PROFILE: profile, MY_AGENT_DATA_DIR: data, MY_AGENT_MODEL: "fake",
@@ -168,6 +177,28 @@ try {
   await button(page, "撤销这些改动").click();
   await page.getByText("已撤销 报告.pdf").waitFor();
   assert.equal(existsSync(join(project, "报告.pdf")), false);
+  // 子智能体：两个同时要用外部工具，一次只问一个，说明是谁在问；拒绝一个不影响另一个。
+  await box.fill("分头问问");
+  await box.press("Enter");
+  const panel = page.locator(".approval");
+  await panel.locator(".approval__branch").waitFor();
+  const asking = await panel.locator(".approval__branch").innerText();
+  assert.equal(await panel.count(), 1);
+  await shot(page, "branch-approval");
+  await button(page, "允许这一次").click();
+  await panel.locator(".approval__branch", { hasText: asking === "问甲" ? "问乙" : "问甲" }).waitFor();
+  await button(page, "拒绝").click();
+  await page.keyboard.press("Enter");
+  await page.getByText("两边都问到了").waitFor();
+  assert.deepEqual(received.slice(1), [{ text: asking.at(-1) }]);
+  const report = JSON.parse(seen()).messages.at(-1).content;
+  assert.match(report, /## 问甲[\s\S]*## 问乙/);
+  assert.match(report, new RegExp(`${asking.at(-1)} 的报告：[\\s\\S]*回声 ${asking.at(-1)}`));
+  assert.match(report, /Denied by user/);
+  assert.equal(await page.locator(".branch--done").count(), 2);
+  await button(page, "查看分支 " + asking).click();
+  await page.locator(".branchpanel").getByText("的报告").waitFor();
+  await button(page, "收起分支").click();
   // 会话改名、置顶、删除。
   const row = page.locator(".sessionrow").first();
   const act = async (name) => { await row.hover(); await row.getByRole("button", { name: "更多操作" }).click(); await row.getByRole("button", { name, exact: true }).click(); };
@@ -181,7 +212,7 @@ try {
   await act("删除");
   await box.waitFor();
   await page.locator(".home").waitFor();
-  assert.deepEqual((await electron.evaluate(() => globalThis.trashed)).map((path) => path.split("/").at(-2)), ["sessions", "audit"]);
+  assert.deepEqual((await electron.evaluate(() => globalThis.trashed)).map((path) => path.split("/").at(-2)), ["sessions", "audit", "branches"]);
   // 头像：缩成小图存在应用自己的文件夹里。
   await electron.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, new URL("../../docs/images/home.png", import.meta.url).pathname);
   await page.locator(".sidebar__me").click();

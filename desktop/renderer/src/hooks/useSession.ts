@@ -24,7 +24,7 @@ export function appendEvent(events: StoredEvent[], stored: StoredEvent): StoredE
 }
 
 // 先订阅再读取存档：读取期间到达的事件不会丢，合并时去掉重复的。
-export function useSession(bridge: AgentBridge, id: string, lang: Lang, onChange: () => void) {
+export function useSession(bridge: Pick<AgentBridge, "loadSession" | "subscribe">, id: string, lang: Lang, onChange: () => void) {
   const [state, setState] = useState<SessionState>({ events: [], status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
