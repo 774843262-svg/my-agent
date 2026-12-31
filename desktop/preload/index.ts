@@ -6,7 +6,7 @@ import type { Reply } from "../main/ipc.ts";
 const methods = [
   "listSessions", "loadSession", "createSession", "renameSession", "pinSession", "deleteSession", "getContext", "compactSession", "showProject", "setMode", "loadBranch", "stopBranch", "askSide", "queueMessages", "runCode", "stopCode", "openTerminal", "restartTerminal", "closeTerminal", "placeTerminal", "terminalSelection", "exportSession", "sendFeedback", "pickWorkspace", "send", "cancel", "resolveApproval", "answerQuestion",
   "undo", "listModels", "getSettings", "saveSettings", "pickAvatar", "saveApiKey", "changeDataDir", "getNotebook", "cancelReminder", "forget",
-  "readPicture", "peekMasked", "revealMasked", "improvePrompt", "openFile", "getPlugins", "setPlugin", "testServer", "addServer", "removeServer", "readSkill", "saveSkill", "importSkill", "removeSkill", "allowComputer",
+  "readPicture", "peekMasked", "revealMasked", "trustOrigin", "improvePrompt", "openFile", "getPlugins", "setPlugin", "testServer", "addServer", "removeServer", "readSkill", "saveSkill", "importSkill", "removeSkill", "allowComputer",
   "getBuddy", "openBuddy", "saveBuddyTask", "changeBuddyTask", "setBuddyCheckIn", "seeBuddy", "getBrowser", "browse", "placeBrowser", "clearBrowser",
 ] as const satisfies (keyof AgentBridge)[];
 

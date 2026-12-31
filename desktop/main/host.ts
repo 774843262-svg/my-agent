@@ -28,6 +28,7 @@ import { token } from "../../src/redact/vault.ts";
 import { reminderStore } from "../../src/reminders/store.ts";
 import { rememberKey } from "../../src/security/approval.ts";
 import type { Access } from "../../src/security/approval.ts";
+import { originTracker } from "../../src/security/origins.ts";
 import { guardedPath } from "../../src/security/workspace-guard.ts";
 import { listSessions, readSession } from "../../src/session/jsonl-store.ts";
 import { sessionLabels } from "../../src/session/labels.ts";
@@ -61,6 +62,7 @@ interface Live {
   compact(): Promise<void>;
   helpers: ReturnType<typeof branches>;
   privacy: Hooks["privacy"];
+  origins: Hooks["origins"];
   told: Map<string, () => StoredEvent[]>;
   /** Messages the user lined up while it was working. */
   queue: string[];
@@ -92,7 +94,7 @@ export interface HostOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "loadBranch" | "stopBranch" | "askSide" | "queueMessages" | "runCode" | "stopCode" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo" | "improvePrompt" | "peekMasked" | "revealMasked"
+type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "loadBranch" | "stopBranch" | "askSide" | "queueMessages" | "runCode" | "stopCode" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo" | "improvePrompt" | "peekMasked" | "revealMasked" | "trustOrigin"
   | "getNotebook" | "cancelReminder" | "forget">;
 
 export function titleFrom(text: string) {
@@ -106,9 +108,10 @@ function head(token: string, value: string) {
   return [...value].slice(0, value.length >= 7 ? 3 : 1).join("");
 }
 
-function describe({ name, args, risk, preview, remember, restored = false, ...action }: Action, root: string): ApprovalAction {
-  const canRemember = rememberKey({ name, args, risk, restored, ...action, ...(remember && { remember }) }) !== undefined;
-  if (name === "shell") return { kind: "shell", command: String(args.command), cwd: root, network: args.network === true, canRemember };
+function describe({ name, args, risk, preview, remember, restored = false, concern, ...action }: Action, root: string): ApprovalAction {
+  const canRemember = rememberKey({ name, args, risk, restored, ...action, ...(concern && { concern }), ...(remember && { remember }) }) !== undefined;
+  const why = concern && { concern: { effect: concern.effect, origins: concern.origins } };
+  if (name === "shell") return { kind: "shell", command: String(args.command), cwd: root, network: args.network === true, canRemember, ...why };
   if (name === "edit_file") {
     const oldText = String(args.old_string);
     let startLine = 1;
@@ -118,10 +121,10 @@ function describe({ name, args, risk, preview, remember, restored = false, ...ac
     } catch {
       // A new file starts at line 1.
     }
-    return { kind: "edit", path: String(args.path), oldText, newText: String(args.new_string), startLine };
+    return { kind: "edit", path: String(args.path), oldText, newText: String(args.new_string), startLine, ...why };
   }
   const external = risk === "external";
-  return { kind: "tool", name, detail: preview ?? JSON.stringify(args, null, 2), external, sensitive: restored, canRemember };
+  return { kind: "tool", name, detail: preview ?? JSON.stringify(args, null, 2), external, sensitive: restored, canRemember, ...why };
 }
 
 export function createHost({ config, access, emit, attention, client, buddyName, browser, renderPdf, renderPicture, fetch }: HostOptions) {
@@ -209,7 +212,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
       client: answerable, ...(!buddy && { delegate: helpers.tool }),
-      model: () => settings.model, instructions: () => settings.instructions, guard: () => config().guard, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(renderPicture && { renderPicture }), ...(browser && { browser }), ...(buddy ? { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) } : { extraTools: modeTools({
+      model: () => settings.model, instructions: () => settings.instructions, guard: () => config().guard, onOrigins: () => { if (live.has(id)) emit(id, { ts: now(), event: { type: "origins", turnId: turnId(), items: opened.base.hooks.origins.list() } }); }, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(renderPicture && { renderPicture }), ...(browser && { browser }), ...(buddy ? { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) } : { extraTools: modeTools({
         modes: () => session.modes,
         settle: (status, note) => session.setModes({ ...session.modes, goal: { ...session.modes.goal!, status, note } }),
         leavePlan: () => session.setModes({ ...session.modes, plan: undefined }),
@@ -259,7 +262,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       const answer = await request(event, signal);
       if (!answer) return { approved: false };
       if (answer.approved && answer.remember && key) remembered.add(key);
-      return { approved: answer.approved, ...(!answer.approved && answer.text && { reason: answer.text }) };
+      return { approved: answer.approved, ...(answer.approved && answer.remember && action.concern && { trust: true }), ...(!answer.approved && answer.text && { reason: answer.text }) };
     }
     /** Helpers and side conversations run beside the main one, but the user answers one question at a time. */
     function queued<T>(ask: () => Promise<T>): Promise<T> {
@@ -315,7 +318,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       },
     };
     const session: Live = {
-      id, root, events, helpers, told, privacy: base.hooks.privacy, partial: "", updatedAt: Date.now(),
+      id, root, events, helpers, told, privacy: base.hooks.privacy, origins: base.hooks.origins, partial: "", updatedAt: Date.now(),
       title: titleFrom(events.flatMap(({ event }) => event.type === "user" && event.content ? [event.content] : [])[0] ?? ""),
       // After a restart nothing continues by itself: the user resumes the goal.
       modes: rested(modeStore(settings.dataDir).get(resume ?? "")),
@@ -498,6 +501,9 @@ export function createHost({ config, access, emit, attention, client, buddyName,
         const { dataDir } = config();
         const stored = history(readSession(dataDir, id), readMasks(dataDir, id)).events;
         const modes = rested(modeStore(dataDir).get(id));
+        const origins = originTracker();
+        origins.replay(readSession(dataDir, id));
+        if (origins.list().length) stored.push({ ts: new Date().toISOString(), event: { type: "origins", turnId: stored.at(-1)?.event.turnId ?? "t1", items: origins.list() } });
         stored.push(...branchEvents(branchesOf(id), stored));
         return modes.plan || modes.goal ? [...stored, { ts: new Date().toISOString(), event: { type: "modes", turnId: stored.at(-1)?.event.turnId ?? "t1", modes } }] : stored;
       }
@@ -505,6 +511,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       const turnId = session.events.at(-1)?.event.turnId ?? "t1";
       return [...session.events, ...(session.modes.plan || session.modes.goal ? [{ ts, event: { type: "modes" as const, turnId, modes: session.modes } }] : []),
         ...branchEvents(branchesOf(id), session.events),
+        ...(session.origins.list().length ? [{ ts, event: { type: "origins" as const, turnId, items: session.origins.list() } }] : []),
         ...(session.queue.length ? [{ ts, event: { type: "queue" as const, turnId, items: session.queue } }] : []),
         ...(session.partial ? [{ ts, event: { type: "reply_partial" as const, turnId, content: session.partial } }] : []),
         ...(session.request ? [{ ts, event: session.request.event }] : [])];
@@ -642,6 +649,9 @@ export function createHost({ config, access, emit, attention, client, buddyName,
         const value = privacy?.original(token);
         return value === undefined ? null : head(token, value);
       });
+    },
+    async trustOrigin(id, key, on) {
+      live.get(id)?.origins.trust([key], on);
     },
     async revealMasked(id, token) {
       return live.get(id)?.privacy.original(token) ?? null;

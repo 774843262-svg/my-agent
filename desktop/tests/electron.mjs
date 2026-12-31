@@ -53,7 +53,7 @@ try {
   await shot("e2e-empty");
 
   // 页面拿不到 Node，也出不去。
-  assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.myAgent).length]), ["undefined", "undefined", 66]);
+  assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.myAgent).length]), ["undefined", "undefined", 67]);
   assert.equal(await page.evaluate(() => fetch("https://example.com").then(() => "通", () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => fetch("app://my-agent/..%2fmain.js").then((r) => r.status, () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => String(window.open("https://example.com"))), "null");
@@ -124,7 +124,14 @@ try {
   await button(page, "权限：全部自动").waitFor();
   await box().fill("再写一次");
   await box().press("Enter");
+  // 前面那条联网命令读过外面的内容，所以全部自动也要问这一次。
+  await approval(page).getByText("数据可能被带走").waitFor();
+  assert.equal(content(), "二");
+  await button(page, "允许，并信任这些来源").click();
   await page.getByText("没有问你").waitFor();
+  await button(page, "来源 1").click();
+  assert.ok(await page.locator("#origins-menu input").isChecked());
+  await page.keyboard.press("Escape");
   assert.equal(content(), "三");
   await shot("e2e-full");
   const last = JSON.parse(bodies.at(-1));

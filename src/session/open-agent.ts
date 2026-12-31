@@ -20,6 +20,7 @@ import { DEFAULT_GUARD } from "../redact/guard.ts";
 import type { Guard } from "../redact/guard.ts";
 import type { ReminderStore } from "../reminders/store.ts";
 import type { Access } from "../security/approval.ts";
+import { originFiles, originTracker } from "../security/origins.ts";
 import { listSkills } from "../skills/store.ts";
 import { pluginState } from "../plugins/state.ts";
 import { toolCache } from "../mcp/tool-cache.ts";
@@ -37,7 +38,7 @@ import { useSkill } from "../tools/use-skill.ts";
 import { memoryTools } from "../tools/memory.ts";
 import { coreTools, registry } from "../tools/registry.ts";
 import { reminderTools } from "../tools/reminders.ts";
-import { openSession } from "./jsonl-store.ts";
+import { openSession, readSession } from "./jsonl-store.ts";
 
 export function workspace(path: string) {
   let root: string;
@@ -71,6 +72,8 @@ export interface OpenOptions {
   persona?: (model: string) => { intro: string; style: string };
   /** What is masked, asked before every check. */
   guard?: () => Guard | undefined;
+  /** The list of origins changed. */
+  onOrigins?: () => void;
   /** Standing wishes of the user, read before every request. */
   instructions?: () => string | undefined;
   extraTools?: Tool[];
@@ -101,7 +104,7 @@ const wishes = (text: string | undefined): Message[] => text ? [{
 }] : [];
 
 /** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
-export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, renderPicture, persona, instructions = () => config.instructions, guard = () => config.guard, extraTools = [], delegate, browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
+export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, renderPicture, persona, instructions = () => config.instructions, guard = () => config.guard, onOrigins, extraTools = [], delegate, browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
   // Problems in the MCP file should not leave an empty session behind.
   const external = mcpConfig(config.dataDir, root);
   const store = openSession(config.dataDir, root, config.model, resume);
@@ -109,7 +112,8 @@ export async function openAgent({ config, root, resume, reminders, client, model
   const hooks = pipeline(root, event => {
     log(event);
     onAudit?.(event);
-  }, access, () => guard() ?? DEFAULT_GUARD);
+  }, access, () => guard() ?? DEFAULT_GUARD, originTracker(originFiles(config.dataDir, root), onOrigins));
+  if (resume) hooks.origins.replay(readSession(config.dataDir, resume));
   const notes = projectNotes(root, hooks);
   const memory = memoryStore(config.dataDir, root);
   memory.all();

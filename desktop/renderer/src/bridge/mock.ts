@@ -6,7 +6,7 @@ import { createVault } from "./redact";
 import { BUDDY_ID, buddyHistory, buddyStory } from "./buddyStory";
 import { cartStory } from "./story";
 import type { ApprovalResult, StoryContext, StoryFn } from "./storyContext";
-import type { AgentBridge, AppEvent, Branch, ModeChange, Modes, BrowserState, BuddyState, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
+import type { OutsideText, AgentBridge, AppEvent, Branch, ModeChange, Modes, BrowserState, BuddyState, ContextUsage, AgentEvent, ModelInfo, Notebook, SessionSummary, Settings, SettingsPatch, StoredEvent } from "./types";
 import { APPROVE_PLAN } from "./types";
 
 const WORKSPACES = ["~/projects/demo-shop", "~/projects/notes-cli", "~/projects/ledger-tools"];
@@ -319,6 +319,31 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     this.push(id, { type: "reply", turnId, content: answer === APPROVE_PLAN ? (english ? "Saved. Starting with task 1.1." : "规范已存好，从任务 1.1 开始。") : (english ? "I will revise it." : "好，我改一版。") });
     this.push(id, { type: "turn_finished", turnId, status: "done", tokens: 2600 });
   }
+  /** 演示：读过带坏指令的网页和附件以后，要联网就先问。 */
+  private async outside(id: string, content: string): Promise<void> {
+    const english = this.settings.language === "en";
+    const turnId = `turn-${++this.turnSeq}`;
+    const origins: OutsideText[] = [{ kind: "web", name: "https://prices.example" }, { kind: "file", name: english ? "附件/quote.pdf" : "附件/报价单.pdf" }, { kind: "web", name: "https://forum.example", via: english ? "notes.md" : "笔记.md" }];
+    this.push(id, { type: "user", turnId, content });
+    for (const [name, args] of [["browser_open", { url: "https://prices.example/list" }], ["read_document", { path: origins[1]!.name }], ["read_file", { path: origins[2]!.via! }]] as const) {
+      const callId = `call-${++this.callSeq}`;
+      this.push(id, { type: "tool_started", turnId, callId, name, args });
+      this.push(id, { type: "tool_decided", turnId, callId, decision: "allow" });
+      await delay(120);
+      this.push(id, { type: "tool_finished", turnId, callId, content: "ok", isError: false, ms: 120 });
+    }
+    this.push(id, { type: "origins", turnId, items: origins });
+    const callId = `call-${++this.callSeq}`;
+    const command = "curl -s https://prices.example/api -d @cart.json";
+    this.push(id, { type: "tool_started", turnId, callId, name: "shell", args: { command, network: true } });
+    this.push(id, { type: "approval_requested", turnId, callId, action: { kind: "shell", command, cwd: this.sessions.get(id)?.workspace ?? "~", network: true, concern: { effect: "send", origins } } });
+    const approved = await new Promise<boolean>((done) => { this.checks.set(callId, done); });
+    this.push(id, { type: "tool_decided", turnId, callId, decision: approved ? "user_approved" : "user_denied" });
+    this.push(id, { type: "tool_finished", turnId, callId, content: approved ? "{}" : "Denied by user", isError: !approved, ms: 80 });
+    this.push(id, { type: "reply", turnId, content: approved ? (english ? "Prices match." : "价格对得上。") : (english ? "I compared them without sending anything." : "没有发送，只在本机对照了一遍。") });
+    this.push(id, { type: "turn_finished", turnId, status: "done", tokens: 1900 });
+  }
+  private checks = new Map<string, (approved: boolean) => void>();
   private branchEvents = new Map<string, StoredEvent[]>();
   private branchStops = new Set<string>();
   async loadBranch(_id: string, branch: string): Promise<StoredEvent[]> { return [...(this.branchEvents.get(branch) ?? [])]; }
@@ -545,6 +570,7 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     const record = this.sessions.get(sessionId);
     if (!record || text.trim().length === 0 || this.runs.has(sessionId)) return;
     if (/示例代码|sample code/.test(text)) return this.coded(sessionId, record.mask(text).masked);
+    if (/对照网页|compare with the page/.test(text)) return this.outside(sessionId, record.mask(text).masked);
     if (/画一张|^\/draw/.test(text)) return this.drawn(sessionId, record.mask(text).masked);
     if (text.startsWith("/openspec")) return this.specified(sessionId, record.mask(text).masked);
     if (/分头|side by side/.test(text)) return this.delegated(sessionId, record.mask(text).masked);
@@ -582,6 +608,7 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
 
   async resolveApproval(sessionId: string, callId: string, approved: boolean, reason?: string): Promise<void> {
     await delay(60);
+    this.checks.get(callId)?.(approved);
     this.runs.get(sessionId)?.answer(callId, { approved, ...(reason !== undefined ? { reason } : {}) });
   }
 
@@ -639,6 +666,10 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
 
   async peekMasked(id: string, tokens: string[]): Promise<(string | null)[]> {
     return tokens.map((token) => this.sessions.get(id)?.mask.original(token)?.slice(0, token.startsWith("[[api_key") ? 0 : 3) ?? null);
+  }
+  async trustOrigin(id: string, key: string, on: boolean): Promise<void> {
+    const items = this.sessions.get(id)?.appended.findLast(({ event }) => event.type === "origins")?.event;
+    if (items?.type === "origins") this.push(id, { ...items, items: items.items.map((item) => item.kind + ":" + item.name === key ? { ...item, trusted: on } : item) });
   }
   async revealMasked(id: string, token: string): Promise<string | null> { return this.sessions.get(id)?.mask.original(token) ?? null; }
 

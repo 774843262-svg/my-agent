@@ -24,6 +24,7 @@ import { GoalBar } from "./GoalBar";
 import { Notice } from "./Notice";
 import { PictureReader } from "./Picture";
 import { FloatingSpeech, stopSpeaking } from "./Speech";
+import { OriginsButton } from "./Origins";
 import { PlanPanel } from "./PlanPanel";
 import { MaskSource } from "./Redact";
 import { PrivacyPage } from "./PrivacyPage";
@@ -64,7 +65,8 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   const { id } = session;
   const { events: all, status, reload } = useSession(bridge, id, lang, onChange);
   // 支线和排队的变化不算主线的动静。
-  const events = useMemo(() => all.filter(({ event }) => event.type !== "side" && event.type !== "queue"), [all]);
+  const events = useMemo(() => all.filter(({ event }) => event.type !== "side" && event.type !== "queue" && event.type !== "origins"), [all]);
+  const origins = useMemo(() => all.flatMap(({ event }) => event.type === "origins" ? [event.items] : []).at(-1) ?? [], [all]);
   const sides = useMemo(() => sideList(all), [all]);
   const queue = useMemo(() => all.flatMap(({ event }) => event.type === "queue" ? [event.items] : []).at(-1) ?? [], [all]);
   const [quotes, setQuotes] = useState<Quote[]>(() => QUOTES.get(id) ?? []);
@@ -209,6 +211,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
           {question && !question.plan && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} onClose={() => run(bridge.cancel(id))} />}
           <div className="abovecomposer">
             <FloatingSpeech />
+            <OriginsButton bridge={bridge} sessionId={id} origins={origins} />
             {sides.length > 0 && !shown && <button type="button" className="btn btn--sm" onClick={() => { setSelected(sides.at(-1)!.id); setDrawer(true); }}><MessagesSquare size={13} aria-hidden />{t("sideCount", sides.length)}</button>}
           </div>
           {queue.length > 0 && (

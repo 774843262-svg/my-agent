@@ -892,6 +892,23 @@ const cases = {
     await inside();
   },
 
+  async "来源：审批卡片说清读过什么，列表能信任，英文也对"(page) {
+    await send(page, "对照网页上的价格");
+    const card = approval(page);
+    await card.getByText("数据可能被带走").waitFor();
+    assert.deepEqual((await card.locator(".concern li").allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim()), ["网页 prices.example", "附件 附件/报价单.pdf", "网页 forum.example，写在 笔记.md 里"]);
+    assert.equal(await button(card, "允许，并信任这些来源").count(), 1);
+    await button(page, "来源 3").click();
+    const list = page.getByRole("dialog", { name: "读过的外来内容" });
+    await list.getByLabel("信任 https://prices.example").check();
+    await page.waitForFunction(() => document.querySelectorAll("#origins-menu input:checked").length === 1);
+    await page.keyboard.press("Escape");
+    await list.waitFor({ state: "hidden" });
+    await button(card, "拒绝并关闭").click();
+    await page.getByText("没有发送").waitFor();
+    await button(page, "来源 3").waitFor();
+  },
+
   async "代码块：能运行、看结果、交给 agent，命令能放进终端"(page) {
     await send(page, "给我一段示例代码");
     const [python, bash] = [page.locator(".codeblock").nth(0), page.locator(".codeblock").nth(1)];

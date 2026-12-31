@@ -57,6 +57,7 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   readPicture: z.tuple([id, path]),
   peekMasked: z.tuple([id, z.array(mark).max(500)]),
   revealMasked: z.tuple([id, mark]),
+  trustOrigin: z.tuple([id, z.string().regex(/^(web|tool|file|command|app):/).max(600), z.boolean()]),
   improvePrompt: z.tuple([z.string().trim().min(1).max(20_000), id.nullable()]),
   openFile: z.tuple([id, path, z.boolean()]),
   getPlugins: z.tuple([]),

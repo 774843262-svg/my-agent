@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Decision } from "../audit/log.ts";
 import type { ToolCall } from "../llm/types.ts";
+import { originKey } from "../security/origins.ts";
 import { AuditFailure } from "../redact/hooks.ts";
 import { Refusal } from "../redact/vault.ts";
 import { failure } from "../tools/types.ts";
@@ -55,21 +56,26 @@ export async function invoke(agent: Agent, call: ToolCall, ctx: ToolContext, tru
       ctx.signal.throwIfAborted();
       if (invalid) return invalid;
     }
-    if (policy === "ask") {
+    const page = name === "browser_action" ? tool.remember?.(args)?.replace(/^browser:/, "") : undefined;
+    const concern = policy === "deny" ? undefined : hooks.origins.concern(name, args, page);
+    if (policy === "ask" || concern) {
       const preview = tool.preview?.(args);
       const remember = tool.remember ? tool.remember(args) : tool.risk === "external" ? name : undefined;
-      const answer = await approver.approve({ ...action, ...(preview !== undefined && { preview }),
+      const answer = await approver.approve({ ...action, ...(preview !== undefined && { preview }), ...(concern && { concern }),
         // Restored private values are confirmed every time.
         ...(remember && !(leaves && argsRewritten) && { remember }) }, ctx.signal);
       ctx.signal.throwIfAborted();
       record(answer.approved ? "user_approved" : "user_denied");
+      if (answer.approved && answer.trust && concern) hooks.origins.trust(concern.origins.map(originKey));
       if (!answer.approved) return failure("Denied by user" + (answer.reason ? ": " + answer.reason : ""));
     } else if (policy === "allow") {
       record("allow");
     } else {
       return failure("Denied by policy: path is outside the workspace or protected");
     }
-    return tool.execute(args, ctx);
+    const result = await tool.execute(args, ctx);
+    hooks.origins.saw(name, args, result);
+    return result;
   }
 
   let result: ToolResult;

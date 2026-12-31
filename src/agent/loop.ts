@@ -84,6 +84,7 @@ async function turn(agent: Agent, input: string, ctx: ToolContext): Promise<Outc
     history.splice(0, history.findIndex(m => m.role !== "system") >>> 0, ...structuredClone(system));
     agent.systemUsed = system;
   }
+  hooks.origins.typed(input);
   const content = await hooks.onUserInput.run((agent.undo?.note() ?? "") + input).catch(() => null);
   if (signal.aborted) return { status: "aborted", tokens };
   if (content === null) return { status: "rejected", tokens };

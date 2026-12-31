@@ -8,6 +8,7 @@ import { shortPath } from "../lib/format";
 import { reason as reasonOf } from "../lib/reason";
 import { countHidden } from "../lib/visibleText";
 import { DiffView } from "./DiffView";
+import { ConcernNote } from "./Origins";
 import { SafeText } from "./Text";
 
 const TITLES: Record<string, MessageKey> = {
@@ -103,6 +104,7 @@ export function ApprovalPanel({ action, branch, onDecide }: ApprovalPanelProps) 
         <dt>{t(label)}</dt>
         <dd className="mono"><SafeText text={value} /></dd>
       </dl>
+      {action.concern && <ConcernNote concern={action.concern} />}
       <div ref={body} className="approval__body" tabIndex={0} onScroll={measure}>
         {action.kind === "edit"
           ? <DiffView oldText={action.oldText} newText={action.newText} startLine={action.startLine} />
@@ -136,6 +138,7 @@ export function ApprovalPanel({ action, branch, onDecide }: ApprovalPanelProps) 
         <div className="approval__actions">
           <button type="button" className="btn btn--primary" disabled={busy} onClick={() => decide(true)}>{t("approvalAllow")}</button>
           {canRemember && <button type="button" className="btn" disabled={busy} onClick={() => decide(true, true)}>{t("approvalAlways")}</button>}
+          {action.concern && <button type="button" className="btn" disabled={busy} onClick={() => decide(true, true)}>{t("approvalTrust")}</button>}
           <button ref={denyButton} type="button" className="btn" disabled={busy} onClick={() => setDenying(true)}>{t("approvalDeny")}</button>
           <span className="approval__hint">{t("approvalWaitHint")}</span>
         </div>

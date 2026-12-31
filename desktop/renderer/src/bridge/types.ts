@@ -6,11 +6,16 @@ export type HookPoint =
   | "user_input" | "model_request" | "model_reply" | "tool_args" | "tool_call" | "tool_result" | "tool_spec";
 export type RedactionAction = "masked" | "restored" | "blocked";
 
+/** 不是用户也不是项目写的内容，从哪来。via 是带进来的那个项目文件。 */
+export interface OutsideText { kind: "web" | "tool" | "file" | "command" | "app"; name: string; via?: string | undefined; trusted?: boolean }
+/** 读过外来内容以后要做的事，可能出什么问题：数据带出去、替用户操作、留到以后。 */
+export interface Concern { effect: "send" | "act" | "keep"; origins: OutsideText[] }
+
 // 审批里显示的是真实内容，让用户看清楚要批准什么。决定之后界面只留下带占位符的版本。
 export type ApprovalAction =
-  | { kind: "shell"; command: string; cwd: string; network?: boolean; canRemember?: boolean }
-  | { kind: "edit"; path: string; oldText: string; newText: string; startLine: number }
-  | { kind: "tool"; name: string; detail: string; external?: boolean; sensitive?: boolean; canRemember?: boolean };
+  | { kind: "shell"; command: string; cwd: string; network?: boolean; canRemember?: boolean; concern?: Concern }
+  | { kind: "edit"; path: string; oldText: string; newText: string; startLine: number; concern?: Concern }
+  | { kind: "tool"; name: string; detail: string; external?: boolean; sensitive?: boolean; canRemember?: boolean; concern?: Concern };
 
 // 文本中被遮住的位置用 [[phone:1]]、[[api_key:1]] 这样的占位符表示，界面渲染成遮盖条
 export type AgentEvent =
@@ -23,6 +28,8 @@ export type AgentEvent =
   /** branch 是哪个子智能体在问。 */
   | { type: "approval_requested"; turnId: string; callId: string; action: ApprovalAction; branch?: string }
   /** 子智能体的进展，每次都带完整的样子，后面的取代前面的。 */
+  /** 这个会话读过哪些外来的内容，每次都带完整的一份。 */
+  | { type: "origins"; turnId: string; items: OutsideText[] }
   | { type: "queue"; turnId: string; /** 排着队等这一轮做完再发的消息。 */ items: string[] }
   | { type: "side"; turnId: string; /** 用户自己开的支线对话。 */ branch: Branch }
   | { type: "branch"; turnId: string; callId: string; branch: Branch }
@@ -206,6 +213,8 @@ export interface AgentBridge {
   peekMasked(sessionId: string, tokens: string[]): Promise<(string | null)[]>;
   /** 用户点了小眼睛，要看原文。只从本机取。 */
   revealMasked(sessionId: string, token: string): Promise<string | null>;
+  /** key 是“类型:名字”。只在这次运行的这个会话里有效。 */
+  trustOrigin(sessionId: string, key: string, on: boolean): Promise<void>;
   /** 把写得粗的要求改清楚。sessionId 为空表示在首页。 */
   improvePrompt(text: string, sessionId: string | null): Promise<string>;
   openFile(sessionId: string, path: string, reveal: boolean): Promise<void>;

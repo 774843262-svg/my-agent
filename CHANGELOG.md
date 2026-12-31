@@ -2,6 +2,22 @@
 
 Newest first. Each entry is one upload.
 
+## 1 January 2027
+
+### Remember where text came from, and ask before it can do harm
+
+**Permissions**
+
+- A session remembers what it has read from elsewhere: web pages, outside tools, attachments, network commands and other apps (security/origins.ts).
+- Afterwards, actions that send something out, act on another site or app, or stay for later sessions always ask, and the card names those sources. This holds in full auto too, and overrides "Don't ask again".
+- Files that the agent wrote from such content keep their sources, so a later session still knows.
+- "Allow and trust these sources" stops the questions about them for the rest of the run. A list above the input shows all sources and which are trusted.
+- Links opened exactly as they were read, web research before any of your files were read, and package installs do not ask.
+
+**Tests**
+
+- New checks in which the model follows a hidden instruction completely: sending a file away, putting data into an address, acting on a remembered site, writing to memory and AGENTS.md, and across sessions and helpers.
+
 ## 31 December 2026, tenth upload
 
 ### Let the streaming check pass on slower machines

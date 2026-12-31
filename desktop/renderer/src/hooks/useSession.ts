@@ -7,7 +7,7 @@ interface SessionState { events: StoredEvent[]; status: "loading" | "ready" | "f
 const keyOf = (stored: StoredEvent) => stored.ts + JSON.stringify(stored.event);
 
 const EMPTY = { kind: "tool", name: "", detail: "" } as const;
-const TEMPORARY = new Set(["reply_partial", "approval_requested", "question_requested", "modes", "queue"]);
+const TEMPORARY = new Set(["reply_partial", "approval_requested", "question_requested", "modes", "queue", "origins"]);
 
 // 审批里有真实内容，决定之后就从界面的记录里抹掉。正在生成的文字只保留最新一份。
 export function appendEvent(events: StoredEvent[], stored: StoredEvent): StoredEvent[] {

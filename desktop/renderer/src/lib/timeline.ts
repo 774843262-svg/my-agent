@@ -56,8 +56,8 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
   const finishedTurns = new Set<string>();
 
   for (const { ts, event } of events) {
-    // 这两种不属于哪一轮。
-    if (event.type === "side" || event.type === "queue") continue;
+    // 这几种不属于哪一轮。
+    if (event.type === "side" || event.type === "queue" || event.type === "origins") continue;
     let turn = turns.get(event.turnId);
     if (!turn) {
       turn = { turnId: event.turnId, at: ts, items: [] };
