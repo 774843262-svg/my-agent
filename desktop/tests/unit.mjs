@@ -9,6 +9,7 @@ const { parseMarkdown } = await server.ssrLoadModule("/src/lib/markdown.ts");
 const { diffLines } = await server.ssrLoadModule("/src/lib/diff.ts");
 const { splitVisible } = await server.ssrLoadModule("/src/lib/visibleText.ts");
 
+const { advance, pieces, tidy } = await server.ssrLoadModule("/src/lib/stream.ts");
 const { createSpeaker, sentences, spoken } = await server.ssrLoadModule("/src/lib/speech.ts");
 
 const kinds = (source) => parseMarkdown(source).map((block) => block.kind);
@@ -80,4 +81,31 @@ test("换速度和暂停都从念到的地方接着来，念完自己停", () =>
   assert.equal(said.at(-1).voice.name, "Samantha");
   said.at(-1).onerror();
   assert.equal(speaker.get().now.problem, true);
+});
+
+test("写到一半的格式先补全，看不出是什么的先不显示", () => {
+  const cases = { "a **b": "a **b**", "a **": "a ", "a *": "a ", "a **b*": "a **b**", "用 `x": "用 `x`", "用 `": "用 ", "a\n- ": "a\n", "a\n1": "a\n", "a\n##": "a\n", "| 甲 | 乙": "", "| 甲 |\n| -": "| 甲 |\n| -", "见 [说明](https://a": "见 说明", "电话 [[phone:1:a": "电话 ", "a\n``": "a\n", "```js\nx = `1": "```js\nx = `1", "```js\nx\n``": "```js\nx\n", "`**` 和": "`**` 和", "2 * 3": "2 * 3" };
+  for (const [from, to] of Object.entries(cases)) assert.equal(tidy(from), to, from);
+});
+
+test("流式显示：每一步只往前，格式符号不闪，分段前面不变", () => {
+  const text = "## 结论\n\n这是 **重点** 和 `code`，见 [说明](https://a.example)。\n\n| 甲 | 乙 |\n| --- | --- |\n| 1 | **2** |\n\n1. 一\n2. *二*\n\n```js\nlet a = 1;\n```\n";
+  const plain = (source) => JSON.stringify(parseMarkdown(source));
+  for (let at = 0; at <= text.length; at++) assert.doesNotMatch(plain(tidy(text.slice(0, at))), /\*|`|\]\(|#/, text.slice(0, at));
+  const line = "先看 agent 的动作，然后 check it";
+  for (let at = 1; at < line.length; at++) { const [a, b] = [pieces(line.slice(0, at)), pieces(line)]; assert.equal(a.join(""), line.slice(0, at)); assert.deepEqual(a.slice(0, -1), b.slice(0, a.length - 1)); }
+  let shown = 0, frames = 0;
+  while (shown < 400) { const next = advance(shown, 400, 16, false); assert.ok(next > shown); shown = next; frames++; }
+  assert.ok(frames > 10 && frames < 60, String(frames));
+});
+
+test("内置能力详情里的工具和真正的工具一致", async () => {
+  const { FEATURE_NOTES } = await server.ssrLoadModule("/src/lib/plugins.ts");
+  const from = async (file) => import(new URL("../../src/tools/" + file + ".ts", import.meta.url));
+  const names = (list) => list.map((tool) => tool.name).sort();
+  const real = {
+    draw: [(await from("draw")).drawTool(async () => ({ error: "" }))], spec: (await from("spec")).specTools(), documents: (await from("documents")).documentTools(async () => {}),
+    code: [(await from("run-code")).runCode("")], browser: (await from("browser")).browserTools({}), computer: (await from("computer")).computerTools(),
+  };
+  for (const [id, tools] of Object.entries(real)) assert.deepEqual(FEATURE_NOTES[id].tools.map(([name]) => name).sort(), names(tools), id);
 });

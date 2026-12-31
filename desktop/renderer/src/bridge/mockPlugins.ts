@@ -34,7 +34,7 @@ export function mockPlugins(): Methods {
     },
     async testServer(name) {
       if (name === "files") throw new Error("Connection closed");
-      return ["web_search_exa", "web_fetch_exa"];
+      return [{ name: "web_search_exa", description: "Search the web and get clean text from the results." }, { name: "web_fetch_exa", description: "Read the full text of a page." }];
     },
     async addServer(name, url) {
       if (plugins.servers.some((s) => s.name === name)) throw new Error("已经有同名的连接：" + name);
@@ -45,7 +45,7 @@ export function mockPlugins(): Methods {
     async removeServer(name) { plugins.servers = plugins.servers.filter((s) => s.name !== name); },
     async readSkill(name) {
       const item = plugins.skills.find((s) => s.name === name);
-      return { description: item?.description ?? "", body: bodies.get(name) ?? "# " + (item?.title ?? name), files: [] };
+      return { description: item?.description ?? "", body: bodies.get(name) ?? `# ${item?.title ?? name}\n\n先用 update_plan 列出步骤，做完一步更新一步。\n\n1. **重现**：找到能稳定触发问题的命令。\n2. **定位**：一次验证一个猜想，说出证据。\n3. **验证**：运行 \`npm test\`。`, files: name === "frontend-design" ? ["examples/landing.html"] : [], };
     },
     async saveSkill({ name, description, body }, replace) {
       bodies.set(name, body);

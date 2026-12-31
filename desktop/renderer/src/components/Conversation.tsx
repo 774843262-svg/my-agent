@@ -1,6 +1,8 @@
 import { Check, ChevronRight, CircleDashed, Target, Undo2 } from "lucide-react";
-import { Fragment, memo, useContext, useState, type ReactNode } from "react";
+import { Fragment, memo, useContext, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
+import { useStream } from "../hooks/useStream";
+import { tidy } from "../lib/stream";
 import { splitFiles } from "../lib/files";
 import { splitQuotes } from "../lib/quotes";
 import { formatDuration, formatTokens } from "../lib/format";
@@ -20,16 +22,20 @@ import { FileCard, ReadGroup, refused, ToolCallView } from "./ToolCall";
 const Reply = memo(function Reply({ content, partial }: { content: string; partial?: true | undefined }) {
   const { t } = useI18n();
   const runner = useContext(CodeRunner);
+  const shown = useStream(content, !!partial);
+  const writing = !!partial || shown < content.length;
+  // 写完以后不换掉，正选着的文字才不会丢。
+  const live = useRef(writing).current;
   return (
     <div className="msg msg--agent">
       <span className="sr-only">{t("agentLabel")}</span>
       {/* 没写完的代码不能运行。 */}
-      <CodeRunner value={partial ? undefined : runner}><Markdown source={content} /></CodeRunner>
+      <CodeRunner value={writing ? undefined : runner}><Markdown source={writing ? tidy(content.slice(0, shown)) : content} live={live} /></CodeRunner>
     </div>
   );
 });
 
-/** 进度卡片：一句说明，下面是每一步。做的时候一直跟在最新内容后面。 */
+/** 进度卡片：一句说明，下面是每一步。一直在第一次出现的地方，只更新内容。 */
 function Plan({ intro, steps, finished }: { intro?: string | undefined; steps: PlanStep[]; /** 顺利结束后，最后一步也打勾。 */ finished: boolean }) {
   const { t } = useI18n();
   const shown = steps.map((step) => finished && step.status === "doing" ? { ...step, status: "done" as const } : step);
@@ -160,19 +166,16 @@ interface ConversationProps { turns: Turn[]; thinking: boolean; running: boolean
 
 export function Conversation({ turns, thinking, running, actions }: ConversationProps) {
   const { t } = useI18n();
-  /** 正在做的那一轮，进度卡片单独放在最下面。 */
-  const live = (index: number) => running && index === turns.length - 1 ? turns[index]!.items.find((item) => item.kind === "plan") : undefined;
   return (
     <div role="log" aria-label={t("ariaConversation")}>
       {turns.map((turn, index) => (
         <div key={turn.turnId} className="turn">
           {/* 只有最后一轮的提示带按钮，旧的只留记录。 */}
-          <Blocks items={turn.items.filter((item) => item !== live(index))} settled={!(running && index === turns.length - 1)} actions={index === turns.length - 1 ? actions : undefined} />
+          <Blocks items={turn.items} settled={!(running && index === turns.length - 1)} actions={index === turns.length - 1 ? actions : undefined} />
           {(index < turns.length - 1 || actions) && <CopyReply item={turn.items.at(-1)} />}
           {thinking && index === turns.length - 1 && (
             <div className="thinking"><span className="swim"><Logo size={26} /></span><span className="shimmer">{t("thinking")}</span></div>
           )}
-          {live(index) && <Blocks items={[live(index)!]} settled={false} />}
         </div>
       ))}
     </div>

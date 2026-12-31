@@ -37,7 +37,7 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 /** 打开 agent 生成的文件。 */
-export const FileOpener = createContext<(path: string, reveal: boolean) => void>(() => {});
+export const FileOpener = createContext<((path: string, reveal: boolean) => void) | undefined>(undefined);
 
 // 一行摘要，点开看完整内容。没有可看的内容时这一行不能点。
 function Row({ icon, running, summary, meta, error, children }: {
@@ -122,8 +122,8 @@ export function FileCard({ call }: { call: ToolCall }) {
     <div className="filecard">
       <span className={`tile tile--${tone}`}><Icon size={20} aria-hidden /></span>
       <span className="filecard__name"><SafeText text={path.split("/").at(-1) ?? path} /><small>{kind.toUpperCase()}</small></span>
-      <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFile(path, true)}>{t("fileReveal")}</button>
-      <button type="button" className="btn btn--sm" onClick={() => openFile(path, false)}>{t("fileOpen")}</button>
+      <button type="button" className="btn btn--ghost btn--sm" onClick={() => openFile?.(path, true)}>{t("fileReveal")}</button>
+      <button type="button" className="btn btn--sm" onClick={() => openFile?.(path, false)}>{t("fileOpen")}</button>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { ArrowUp, Check, ChevronRight, CornerUpLeft, MessagesSquare, Plus, CircleStop, Fish, GitBranch, GitMerge, Square, TriangleAlert, X } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentBridge, Branch, StoredEvent } from "../bridge/types";
+import { useFollow } from "../hooks/useFollow";
 import { useSession } from "../hooks/useSession";
 import { useI18n } from "../i18n/I18nContext";
 import { formatDuration, formatTokens } from "../lib/format";
@@ -82,6 +83,8 @@ export function sideList(events: StoredEvent[]): Branch[] {
   return [...all.values()];
 }
 
+const WIDTH = "panel-width";
+
 /** 正要开的支线：引用的那段，还没有问。 */
 export const NEW_SIDE = "new";
 
@@ -93,9 +96,24 @@ export function BranchPanel({ bridge, sessionId, groups, sides, quote, onBring, 
   const all = [...groups.flatMap(({ branches }) => branches), ...sides];
   const fresh = selected === NEW_SIDE;
   const current = fresh ? undefined : all.find(({ id }) => id === selected) ?? all.at(-1);
+  const panel = useRef<HTMLElement>(null);
+  const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH)) || 0);
+  /** 0 是恢复原来的宽度。太宽太窄由样式挡住，这里记下真正能用的范围。 */
+  const resize = (next: number) => {
+    const value = next && Math.round(Math.min(Math.max(next, 280), window.innerWidth));
+    setWidth(value);
+    localStorage.setItem(WIDTH, String(value));
+  };
   const title = t(fresh || current?.kind === "side" ? "sideTitle" : "branchesTitle");
   return (
-    <aside className="branchpanel" aria-label={title}>
+    <aside ref={panel} className="branchpanel" aria-label={title} style={width ? { "--panel": width + "px" } as React.CSSProperties : undefined}>
+      <div
+        className="branchpanel__edge" role="separator" aria-orientation="vertical" aria-label={t("panelResize")} title={t("panelResize")} tabIndex={0}
+        onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+        onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(panel.current!.getBoundingClientRect().right - event.clientX); }}
+        onDoubleClick={() => resize(0)}
+        onKeyDown={(event) => { const step = { ArrowLeft: 24, ArrowRight: -24 }[event.key]; if (step) { event.preventDefault(); resize(panel.current!.offsetWidth + step); } }}
+      />
       <div className="branchpanel__head">
         <h2>{fresh || current?.kind === "side" ? <MessagesSquare size={15} aria-hidden /> : <GitBranch size={15} aria-hidden />}{title}</h2>
         <button type="button" className="btn btn--sm" disabled={fresh} onClick={() => onSelect(NEW_SIDE)}><Plus size={13} aria-hidden />{t("sideNew")}</button>
@@ -157,13 +175,12 @@ function BranchView({ bridge, sessionId, branch }: { bridge: AgentBridge; sessio
   const turns = useMemo(() => buildTimeline(events), [events]);
   const running = useMemo(() => isRunning(events), [events]);
   const last = events.at(-1)?.event.type;
-  const scroller = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
-  useEffect(() => { const element = scroller.current; if (element && stick.current) element.scrollTop = element.scrollHeight; }, [events]);
+  const { scroller, follow, onScroll } = useFollow(true);
+  useEffect(follow, [events]);
   return (
-    <div ref={scroller} className="branchpanel__body" role="tabpanel" aria-label={branch.title} onScroll={(event) => { const element = event.currentTarget; stick.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40; }}>
+    <div ref={scroller} className="branchpanel__body" role="tabpanel" aria-label={branch.title} onScroll={onScroll}>
       {status === "failed" && <Notice bad title={t("loadFailed")}><button type="button" className="btn btn--sm" onClick={reload}>{t("noticeRetry")}</button></Notice>}
-      <Conversation turns={turns} thinking={running && last !== "tool_started" && last !== "reply_partial"} running={running} />
+      <div><Conversation turns={turns} thinking={running && last !== "tool_started" && last !== "reply_partial"} running={running} /></div>
     </div>
   );
 }

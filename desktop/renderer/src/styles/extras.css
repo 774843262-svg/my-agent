@@ -1,14 +1,14 @@
 /* 朗读。 */
 .msg__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
-.speech { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; padding: 3px 4px 3px 5px; border-radius: 999px; background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--border-strong); animation: rise 200ms ease-out; }
-.speech__play { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--blue); color: #fff; }
-.speech progress { width: 72px; height: 4px; overflow: hidden; border: none; border-radius: 999px; appearance: none; background: var(--accent-soft); }
+.speech { display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 8px; min-height: 34px; padding: 4px 5px; border-radius: 18px; background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--border-strong); animation: rise 200ms ease-out; }
+.speech__play { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--blue); color: #fff; }
+.speech progress { flex: 0 1 72px; min-width: 32px; height: 4px; overflow: hidden; border: none; border-radius: 999px; appearance: none; background: var(--accent-soft); }
 .speech progress::-webkit-progress-bar { background: var(--accent-soft); }
 .speech progress::-webkit-progress-value { border-radius: 999px; background: var(--blue); transition: width 300ms ease; }
 .speech__rates { display: flex; padding: 2px; border-radius: 999px; background: var(--accent-soft); }
 .speech__rates button { height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .speech__rates button[aria-checked="true"] { background: var(--bg-surface); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 3px rgb(20 40 80 / 0.16); }
-.speech__voice { max-width: 120px; height: 24px; border: none; background: none; font-size: 12px; color: var(--text-secondary); text-overflow: ellipsis; }
+.speech__voice { field-sizing: content; max-width: 110px; height: 24px; padding: 0 2px; border: none; background: none; font-size: 12px; color: var(--text-secondary); text-overflow: ellipsis; }
 .speech__problem { font-size: 12.5px; color: var(--danger); }
 .chat__speak { margin: -2px 0 0 -6px; }
 

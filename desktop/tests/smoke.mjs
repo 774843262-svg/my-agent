@@ -31,6 +31,35 @@ const cases = {
     assert.equal(await box(page).inputValue(), "/my-notes ");
   },
 
+  async "插件页：每张卡片都有详情，点开能看全"(page) {
+    await button(page, "插件").click();
+    const cards = page.locator(".plugin");
+    for (const tab of ["技能和工作流", "连接（MCP）", "内置能力"]) {
+      await page.getByRole("radio", { name: tab }).click();
+      assert.equal(await cards.getByRole("button", { name: /^详情 / }).count(), await cards.count(), tab);
+    }
+    await button(page, "详情 内置浏览器").click();
+    const browser = page.getByRole("dialog", { name: "内置浏览器" });
+    await browser.getByText("browser_action").waitFor();
+    await button(browser, "关闭").click();
+    await page.getByRole("radio", { name: "连接（MCP）" }).click();
+    await button(page, "详情 exa").click();
+    const exa = page.getByRole("dialog", { name: "exa" });
+    await exa.getByText("https://mcp.exa.ai/mcp").waitFor();
+    await button(exa, "测试连接").click();
+    await exa.getByText("Read the full text of a page.").waitFor();
+    await button(exa, "关闭").click();
+    await page.getByRole("radio", { name: "技能和工作流" }).click();
+    await button(page, "详情 设计界面").click();
+    await page.getByRole("dialog", { name: "设计界面" }).getByText("https://github.com/anthropics/skills").waitFor();
+    await page.keyboard.press("Escape");
+    await button(page, "详情 修复 bug").click();
+    const skill = page.getByRole("dialog", { name: "修复 bug" });
+    await skill.getByText("一次验证一个猜想").waitFor();
+    await button(skill, "使用").click();
+    assert.equal(await box(page).inputValue(), "/fix-bug ");
+  },
+
   async "输入 / 出现技能，键盘和鼠标都能选，回车不会误发"(page) {
     const list = page.getByRole("listbox", { name: "指令和技能" });
     await box(page).fill("/");
@@ -507,15 +536,16 @@ const cases = {
     await tree.locator(".branch--done").first().waitFor();
   },
 
-  async "进度卡片：做的时候跟在最下面，做完每步打勾"(page) {
+  async "进度卡片：一直在上面，只更新内容，做完每步打勾"(page) {
     await send(page, "分头检查一遍代码");
     const card = page.getByRole("region", { name: "进度" });
     await card.getByText("先分三路把代码看一遍").waitFor();
     await page.locator(".branch").first().waitFor();
     assert.equal(await card.locator('[aria-current="step"]').innerText().then((text) => text.includes("分头检查")), true);
-    const below = await page.evaluate(() => document.querySelector(".plan").getBoundingClientRect().top - document.querySelector(".branches").getBoundingClientRect().bottom);
-    assert.ok(below >= 0, "进度卡片应该在分支图下面");
+    const above = () => page.evaluate(() => document.querySelector(".plan").getBoundingClientRect().bottom <= document.querySelector(".branches").getBoundingClientRect().top);
+    assert.ok(await above(), "进度卡片应该在分支图上面");
     await page.getByText("三个分支都查完了").waitFor();
+    assert.ok(await above(), "做完也不挪位置");
     assert.equal(await card.locator(".plan__step--done").count(), 3);
     assert.equal(await card.count(), 1);
   },
@@ -682,6 +712,60 @@ const cases = {
     assert.ok(moved && Math.abs((await bar.boundingBox()).y - before.y) <= 31);
     await button(bar, "引用").click();
     assert.match(await page.getByRole("dialog", { name: "引用" }).locator("blockquote").innerText(), /title \| string \| 是 \| 标题/);
+  },
+
+  async "流式输出：字一点点出来，不露格式符号，页面平滑往下走"(page) {
+    await page.setViewportSize({ width: 960, height: 520 });
+    await send(page, "给我一段示例代码");
+    await button(page, "朗读").waitFor();
+    await page.evaluate(() => {
+      window.seen = []; window.tops = [];
+      const look = () => {
+        const text = [...document.querySelectorAll(".turn")].slice(1).at(-1)?.querySelector(".md")?.innerText;
+        if (text !== undefined && text !== seen.at(-1)) seen.push(text);
+        const scroller = document.querySelector(".main__scroll");
+        if (scroller && scroller.scrollTop !== tops.at(-1)) tops.push(scroller.scrollTop);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await send(page, "给我一段示例代码");
+    await page.locator(".codeblock").nth(3).getByText("npm test").waitFor();
+    await button(page, "朗读").nth(1).waitFor();
+    await page.waitForTimeout(600);
+    const { seen, tops, left } = await page.evaluate(() => { const node = document.querySelector(".main__scroll"); return { seen, tops, left: node.scrollHeight - node.scrollTop - node.clientHeight }; });
+    assert.ok(seen.length > 25, "一共只变了 " + seen.length + " 次");
+    assert.deepEqual(seen.filter((text) => text.includes("\x60")), []);
+    assert.ok(tops.length > 8 && left < 2, JSON.stringify([tops, left]));
+    assert.ok(tops.every((top, at) => !at || top >= tops[at - 1]), "往回跳了：" + tops.map(Math.round).join());
+  },
+
+  async "支线面板：引用再长也不撑破，能调宽度、记住、关掉"(page) {
+    await send(page, "给我一段示例代码");
+    await button(page, "朗读").waitFor();
+    await page.locator(".msg--agent .md").evaluate((node) => { node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); getSelection().selectAllChildren(node); node.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
+    await button(page, "在支线对话中提问").click();
+    const panel = page.getByRole("complementary", { name: "支线对话" });
+    const inside = async () => {
+      const box = await panel.boundingBox();
+      for (const part of [button(panel, "收起分支"), panel.locator(".sideinput__card"), button(panel, "发送到支线")]) { const at = await part.boundingBox(); assert.ok(at.x >= box.x && at.x + at.width <= box.x + box.width + 0.5, JSON.stringify([at, box])); }
+      return box;
+    };
+    await page.waitForTimeout(400);
+    const before = await inside();
+    await page.mouse.move(before.x, 300);
+    await page.mouse.down();
+    await page.mouse.move(before.x + 70, 300, { steps: 4 });
+    await page.mouse.up();
+    const after = await inside();
+    assert.ok(Math.abs(before.width - after.width - 70) < 6, JSON.stringify([before, after]));
+    await button(panel, "收起分支").click();
+    await panel.waitFor({ state: "detached" });
+    await page.setViewportSize({ width: 820, height: 700 });
+    await page.locator(".msg--agent p", { hasText: "判断改成" }).click({ clickCount: 3 });
+    await button(page, "在支线对话中提问").click();
+    await page.waitForTimeout(400);
+    await inside();
   },
 
   async "代码块：能运行、看结果、交给 agent，命令能放进终端"(page) {

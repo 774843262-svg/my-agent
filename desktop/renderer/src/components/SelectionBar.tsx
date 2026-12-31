@@ -31,8 +31,10 @@ export function SelectionBar({ area, onQuote, onSide }: SelectionBarProps) {
     const check = () => {
       if (busy.current) return;
       const selection = window.getSelection();
-      const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
-      if (!range || range.collapsed || !element.contains(range.commonAncestorContainer)) return close();
+      const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined;
+      if (!range || range.collapsed || !element.contains(range.startContainer)) return close();
+      // 连点三下选最后一段，选区会伸到外面的下一块，只算里面的。
+      if (!element.contains(range.endContainer)) range.setEnd(element, element.childNodes.length);
       const text = selectedText(range);
       const box = range.getBoundingClientRect();
       const frame = element.getBoundingClientRect();

@@ -49,7 +49,7 @@ function Player({ mine }: { mine: Speaking }) {
           {voices.map(({ voiceURI, name }) => <option key={voiceURI} value={voiceURI}>{name}</option>)}
         </select>
       )}
-      <button type="button" className="btn btn--ghost btn--sm" onClick={speaker.stop}><Square size={10} fill="currentColor" aria-hidden /><span>{t("speakStop")}</span></button>
+      <button type="button" className="iconbtn speech__stop" aria-label={t("speakStop")} title={t("speakStop")} onClick={speaker.stop}><Square size={10} fill="currentColor" aria-hidden /></button>
     </div>
   );
 }

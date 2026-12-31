@@ -13,6 +13,11 @@
 .msg__actions { margin: -8px 0 0 -8px; }
 
 .md { display: grid; gap: 12px; line-height: 1.75; }
+/* 正在写的字淡入，不是一下蹦出来。 */
+.fresh, .md--live li, .md--live tr, .md--live > :is(.codeblock, .md__table-wrap, hr) { animation: fresh 280ms ease-out; }
+/* 和“思考中”那行一样高，换成正文时页面不跳。 */
+.md--live { min-height: 28px; }
+@keyframes fresh { from { opacity: 0; } }
 .md h1 { font-size: 19px; font-weight: 600; }
 .md h2 { font-size: 16.5px; font-weight: 600; }
 .md h3 { font-size: 15px; font-weight: 600; }

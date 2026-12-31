@@ -22,6 +22,9 @@ export interface PluginOptions {
 
 type Methods = Pick<Required<AgentBridge>, "getPlugins" | "setPlugin" | "testServer" | "addServer" | "removeServer" | "readSkill" | "saveSkill" | "importSkill" | "removeSkill" | "allowComputer">;
 
+/** What the page shows of a tool. The text comes from the service. */
+const brief = ({ name, description }: { name: string; description?: string | undefined }) => ({ name: name.slice(0, 100), description: (description ?? "").replace(/\s+/g, " ").trim().slice(0, 400) });
+
 /** Everything the plugin page does. Changes apply to tasks opened afterwards. */
 export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch }: PluginOptions): Methods {
   return {
@@ -29,6 +32,8 @@ export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch 
       const dir = dataDir();
       const { on } = pluginState(dir);
       const servers = readServers(dir);
+      const cache = toolCache(dir);
+      const known = (tools: { name: string; description?: string | undefined }[] | undefined) => tools && { tools: tools.map(brief) };
       const allowed = !on("computer") || await computerAllowed();
       return {
         features: features.map(id => ({ id, on: on(id), ready: id === "computer" ? allowed : id === "code" ? existsSync(join(dir, "python/pandas")) : true })),
@@ -36,7 +41,7 @@ export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch 
           name, title: source?.title ?? title, description: source?.description ?? description, workflow, builtin, on: on("skill:" + name), origin: source?.origin ?? (builtin ? "own" : "mine"),
           ...(source && { source: { by: source.by, license: source.license, url: source.url } }),
         })),
-        servers: Object.entries(servers).map(([name, config]) => ({ name, on: !config.disabled, ...("url" in config ? { url: config.url, known: catalog.some(item => item.name === name && item.url === config.url) } : { command: [config.command, ...config.args].join(" ") }) })),
+        servers: Object.entries(servers).map(([name, config]) => ({ name, on: !config.disabled, ...("url" in config ? { url: config.url, known: catalog.some(item => item.name === name && item.url === config.url), ...known(cache.get(name, config.url)) } : { command: [config.command, ...config.args].join(" ") }) })),
         catalog: catalog.filter(({ name }) => !servers[name]).map(({ name, url }) => ({ name, url })),
       };
     },
@@ -59,7 +64,7 @@ export function createPlugins({ dataDir, trash, pickSkill, confirmServer, fetch 
         const [server] = await connectServers(checkFolders({ [name]: config }), root, value => value, { cache: { get: () => undefined, set: cache.set }, ...(fetch && { fetch }) });
         await server!.close();
         if (server!.error) throw Error(server!.error.slice(0, 500));
-        return server!.tools.map(tool => tool.name.replace(/^mcp__.+?__/, ""));
+        return server!.tools.map(({ name, description }) => brief({ name: name.replace(/^mcp__.+?__/, ""), description }));
       } finally {
         rmSync(root, { recursive: true, force: true });
       }

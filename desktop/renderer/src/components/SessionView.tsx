@@ -1,6 +1,7 @@
 import { ArrowDown, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentBridge, ModeChange, SessionSummary, Settings, SkillInfo } from "../bridge/types";
+import { useFollow } from "../hooks/useFollow";
 import { useSession } from "../hooks/useSession";
 import { useI18n } from "../i18n/I18nContext";
 import type { CommandId } from "../lib/commands";
@@ -73,11 +74,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   }, []);
   const [sideQuote, setSideQuote] = useState("");
   const [sendError, setSendError] = useState<string>();
-  const [atEnd, setAtEnd] = useState(true);
-  const stick = useRef(true);
-  /** 上次停在底部时的位置。 */
-  const placed = useRef(0);
-  const scroller = useRef<HTMLDivElement>(null);
+  const { scroller, atEnd, toEnd, follow, onScroll } = useFollow(view !== "privacy");
   const composer = useRef<HTMLTextAreaElement>(null);
 
   const turns = useMemo(() => buildTimeline(events), [events]);
@@ -133,42 +130,11 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
     if (!pendingId && document.activeElement === document.body) composer.current?.focus();
   }, [pendingId]);
 
-  const measure = () => {
-    const element = scroller.current;
-    if (!element) return;
-    const end = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
-    stick.current = end;
-    if (end) placed.current = element.scrollTop;
-    setAtEnd(end);
-  };
-  const toEnd = () => {
-    const element = scroller.current;
-    if (!element) return;
-    element.scrollTop = element.scrollHeight;
-    placed.current = element.scrollTop;
-  };
-  const follow = () => {
-    const element = scroller.current;
-    // 滚动的通知要晚一点才到。位置已经变高，就是用户刚往上翻了。
-    if (element && element.scrollTop < placed.current - 1 && element.scrollHeight - element.scrollTop - element.clientHeight >= 40) stick.current = false;
-    if (stick.current) toEnd();
-  };
-  // 换了页面，滚动从头算。
-  useLayoutEffect(() => { placed.current = 0; }, [view]);
-
   // 停在底部时跟着新内容走；用户往上翻了就不动。自己发消息时总是回到底部。
   useLayoutEffect(() => {
     if (lastEvent?.type === "user") toEnd();
     else follow();
-    measure();
   }, [events, lastEvent, status, view]);
-  useLayoutEffect(() => {
-    if (!scroller.current) return;
-    const observer = new ResizeObserver(follow);
-    observer.observe(scroller.current);
-    return () => observer.disconnect();
-  }, [view]);
-
   if (view === "privacy") return <PrivacyPage events={events} />;
 
   const take = () => {
@@ -200,7 +166,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   return (
     <div className={shown ? "split split--open" : "split"}>
     <main className="main">
-      <div ref={scroller} onLoadCapture={follow} className="main__scroll" onScroll={measure} onTransitionEnd={measure}>
+      <div ref={scroller} onLoadCapture={follow} className="main__scroll" onScroll={onScroll} onTransitionEnd={follow}>
         <div className="main__inner">
           {status === "loading" && events.length === 0 && (
             <div className="loading" role="status">

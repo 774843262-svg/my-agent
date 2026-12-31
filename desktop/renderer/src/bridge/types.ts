@@ -108,7 +108,8 @@ export interface SkillInfo {
   source?: { by: string; license: string; url: string };
 }
 /** url 是别人托管的服务，command 是在本机沙箱里运行的程序。 */
-export interface ServerInfo { name: string; on: boolean; url?: string; command?: string; /** 地址和推荐列表里的一致。 */ known?: boolean }
+export interface ServerInfo { name: string; on: boolean; url?: string; command?: string; /** 地址和推荐列表里的一致。 */ known?: boolean; /** 上次连上时它提供的工具。 */ tools?: ToolInfo[] }
+export interface ToolInfo { name: string; description: string }
 export interface Plugins {
   /** ready 为 false 表示还差一步：操作电脑要系统授权，运行代码没有装数据分析库。 */
   features: { id: FeatureId; on: boolean; ready: boolean }[];
@@ -204,7 +205,7 @@ export interface AgentBridge {
   /** 开关从下一个新任务开始生效。 */
   setPlugin(kind: "feature" | "skill" | "server", name: string, on: boolean): Promise<void>;
   /** 真的连一次，返回它提供的工具名。 */
-  testServer(name: string): Promise<string[]>;
+  testServer(name: string): Promise<ToolInfo[]>;
   /** 返回 false 表示用户没有同意。 */
   addServer(name: string, url: string): Promise<boolean>;
   removeServer(name: string): Promise<void>;

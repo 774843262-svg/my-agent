@@ -132,7 +132,12 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     const turnId = `turn-${++this.turnSeq}`;
     this.push(id, { type: "user", turnId, content });
     await delay(300);
-    this.push(id, { type: "reply", turnId, content: english ? "An order of exactly 300 gets the 50 off when the check uses `>=`.\n\n```python\ntotal = 300\nprint(total - 50 if total >= 300 else total)\n```\n\nThen run the tests:\n\n```bash\nnpm test\n```" : "判断改成 `>=` 以后，正好 300 元的订单也能减 50。\n\n```python\ntotal = 300\nprint(total - 50 if total >= 300 else total)\n```\n\n再跑一遍测试：\n\n```bash\nnpm test\n```" });
+    const reply = english ? "An order of exactly 300 gets the 50 off when the check uses `>=`.\n\n```python\ntotal = 300\nprint(total - 50 if total >= 300 else total)\n```\n\nThen run the tests:\n\n```bash\nnpm test\n```" : "判断改成 `>=` 以后，正好 300 元的订单也能减 50。\n\n```python\ntotal = 300\nprint(total - 50 if total >= 300 else total)\n```\n\n再跑一遍测试：\n\n```bash\nnpm test\n```";
+    for (let at = 9; at < reply.length; at += 9) {
+      this.push(id, { type: "reply_partial", turnId, content: reply.slice(0, at) });
+      await delay(40);
+    }
+    this.push(id, { type: "reply", turnId, content: reply });
     this.push(id, { type: "turn_finished", turnId, status: "done", tokens: 900 });
   }
 

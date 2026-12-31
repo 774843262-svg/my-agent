@@ -100,6 +100,9 @@ try {
   await button(page, "保存").click();
   await button(page, "测试连接").click();
   await page.getByText("能用，1 个工具").waitFor();
+  await button(page, "详情 echo").click();
+  await page.getByRole("dialog", { name: "echo" }).locator(".details__tools code").waitFor();
+  await page.keyboard.press("Escape");
   await shot(page, "plugins-servers");
   await page.getByRole("radio", { name: "内置能力" }).click();
   await shot(page, "plugins-features");

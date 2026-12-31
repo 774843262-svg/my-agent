@@ -31,8 +31,8 @@ export function Picture({ call }: { call: ToolCall }) {
         : <div className="picture__blank">{missing && <><ImageOff size={18} aria-hidden />{t("pictureMissing")}</>}</div>}
       <figcaption>
         <span>{name}</span>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => open(path.replace(/png$/, "svg"), true)}><Download size={13} aria-hidden />{t("pictureSvg")}</button>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => open(path, true)}><FolderOpen size={13} aria-hidden />{t("fileReveal")}</button>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => open?.(path.replace(/png$/, "svg"), true)}><Download size={13} aria-hidden />{t("pictureSvg")}</button>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => open?.(path, true)}><FolderOpen size={13} aria-hidden />{t("fileReveal")}</button>
       </figcaption>
       <dialog ref={dialog} className="lightbox" aria-label={name} onClick={() => dialog.current?.close()}>
         {source && <img src={source} alt={name} />}

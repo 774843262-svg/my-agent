@@ -45,7 +45,7 @@ function planSteps(args: Record<string, unknown>): PlanStep[] {
 }
 
 function itemKey(turnId: string, items: Item[]): string {
-  // 计划会移动位置，不计入编号，别的块才不会跟着换键。
+  // 计划有自己的键，不计入编号。
   return turnId + "-" + items.filter((item) => item.kind !== "plan").length;
 }
 
@@ -82,12 +82,14 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
         };
         const steps = event.name === "update_plan" ? planSteps(event.args) : [];
         if (steps.length > 0) {
-          // 一轮只留一份计划，跟着最新的进度往下移。
+          // 一轮只留一份计划，留在原来的位置，只换内容。
           const key = event.turnId + "-plan";
           const old = turn.items.find((item) => item.key === key);
           // 后面的更新可以不再重复那句说明。
           const intro = typeof event.args.intro === "string" && event.args.intro.trim() || (old?.kind === "plan" && old.intro);
-          turn.items = [...turn.items.filter((item) => item !== old), { kind: "plan", key, steps, ...(intro && { intro }) }];
+          const plan: Item = { kind: "plan", key, steps, ...(intro && { intro }) };
+          if (old) turn.items[turn.items.indexOf(old)] = plan;
+          else turn.items.push(plan);
           break;
         }
         calls.set(event.callId, call);

@@ -77,3 +77,15 @@ export const SERVERS: Record<string, [zh: string, en: string]> = {
   gitmcp: ["读 GitHub 项目的说明文档", "Reads the docs of GitHub projects"],
   coingecko: ["查加密货币行情，只能看", "Cryptocurrency prices, read only"],
 };
+
+type Both = [zh: string, en: string];
+/** 内置能力的详情：什么时候先问，用哪些工具。名字和 src/tools 里的一致，有测试对着。 */
+export const FEATURE_NOTES: Record<FeatureId, { asks: Both; tools: [name: string, ...Both][] }> = {
+  agents: { asks: ["派出去不用批准，它们只能看。用到外部连接时，除了“全部自动”都先问你。", "Sending them out needs no approval, because they only read. Outside connections ask first, except in full auto."], tools: [["delegate", "派出 1 到 4 个小助手，收回它们的报告", "Sends out one to four helpers and collects their reports"]] },
+  draw: { asks: ["检查没问题的那一稿，保存前先给你看方案。选了“项目内自动”或“全部自动”就直接保存。", "You see the plan before the finished draft is saved. It is saved directly in the automatic modes."], tools: [["draw", "画一稿，检查，存成 PNG 和 SVG", "Paints a draft, checks it and saves PNG and SVG"]] },
+  spec: { asks: ["规范每次都要你批准，批准前不写任何文件。", "You approve every spec. Nothing is written before that."], tools: [["propose_spec", "写好规范，交给你批准", "Hands you a spec to approve"], ["update_spec", "做完一项勾一项", "Ticks off finished tasks"], ["finish_spec", "并入项目的规范，然后归档", "Merges the change into the project's specs and archives it"]] },
+  documents: { asks: ["读文件不问。生成文件先问你，选了“项目内自动”或“全部自动”就直接写。", "Reading does not ask. Creating files does, except in the automatic modes."], tools: [["create_document", "生成 Word 或 PDF", "Creates Word or PDF files"], ["create_spreadsheet", "生成带公式和图的 Excel", "Creates Excel files with formulas and charts"], ["create_slides", "生成 PPT", "Creates PowerPoint files"], ["read_document", "读 Word、Excel、PPT、PDF、RTF 和网页文件", "Reads Word, Excel, PowerPoint, PDF, RTF and HTML files"]] },
+  code: { asks: ["运行前先问你，选了“项目内自动”或“全部自动”就直接运行。", "Asks before running, except in the automatic modes."], tools: [["run_code", "运行一段 Python 或 JavaScript", "Runs a piece of Python or JavaScript"]] },
+  browser: { asks: ["除了“全部自动”，每个网站都先问你，可以选这次运行不再问。要填你的真实信息时每次都问。", "Except in full auto it asks for each site, and you can choose not to be asked again. Filling in your real details asks every time."], tools: [["browser_open", "打开网页", "Opens a page"], ["browser_read", "读当前网页", "Reads the open page"], ["browser_action", "在网页上点击、填写、选择", "Clicks, types and selects on the page"]] },
+  computer: { asks: ["读窗口和每一步操作都先问你，“全部自动”时也一样。", "Reading a window and every step ask first, even in full auto."], tools: [["list_apps", "看打开了哪些应用", "Lists open apps"], ["computer_read", "读一个应用的窗口", "Reads an app's windows"], ["computer_action", "点击、输入、按键", "Clicks, types and presses keys"]] },
+};

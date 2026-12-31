@@ -2,6 +2,39 @@
 
 Newest first. Each entry is one upload.
 
+## 31 December 2026, sixth upload
+
+### Smooth out replies, keep the progress card in place and add details to every plugin
+
+**Interface**
+
+- The progress card stays where it first appears. It used to sit below everything until the reply was finished, and moved with each update.
+- Replies flow in at an even pace and new words fade in, instead of arriving in blocks (hooks/useStream.ts, lib/stream.ts).
+- Half-written bold text, code, lists and tables no longer show their raw symbols first.
+- The page glides down with the text. Scrolling up stops it at once (hooks/useFollow.ts).
+
+**Side conversations**
+
+- A long quote no longer pushes the panel out of the window, which hid the close button and half of the input.
+- The panel can be dragged wider or narrower and remembers it. Double-click the edge to reset.
+
+**Reading aloud**
+
+- The player fits on one line. Stop is an icon now.
+
+**Plugins**
+
+- Every skill, connection and built-in ability has a Details button: when it is used, the full instructions, extra files, source and license, tools, where data goes and when you are asked first.
+- Testing a connection lists its tools with their descriptions.
+
+**Quotes**
+
+- Triple-clicking the last paragraph of a conversation shows the bar again.
+
+**Tests**
+
+- New checks for all of the above, also run on a simulated slow machine. The tools named in the details are compared with the real ones.
+
 ## 31 December 2026, fifth upload
 
 ### Fix the selection bar and scrolling, found on a slower machine

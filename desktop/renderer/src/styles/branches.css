@@ -34,9 +34,13 @@
 
 /* 右边的分支抽屉。 */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
-.split--open { grid-template-columns: minmax(0, 1fr) minmax(340px, 42%); }
-.branchpanel { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--bg-surface); animation: drawer 260ms var(--ease); }
+.split--open { grid-template-columns: minmax(0, 1fr) auto; }
+/* 列宽写死成 minmax(0, 1fr)，里面有多长的字都撑不开。--panel 是用户拖出来的宽度。 */
+.branchpanel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); width: clamp(320px, var(--panel, 42cqw), calc(100cqw - 360px)); min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--bg-surface); animation: drawer 260ms var(--ease); }
 @keyframes drawer { from { opacity: 0; transform: translateX(18px); } }
+.branchpanel__edge { position: absolute; z-index: 2; inset: 0 auto 0 -4px; width: 8px; cursor: col-resize; touch-action: none; }
+.branchpanel__edge::after { content: ""; position: absolute; inset: 0 3px; border-radius: 2px; background: var(--blue); opacity: 0; transition: opacity 150ms; }
+.branchpanel__edge:is(:hover, :active, :focus-visible)::after { opacity: 0.7; }
 .branchpanel__head { display: flex; align-items: center; gap: 6px; padding: 12px 10px 10px 16px; }
 .branchpanel__head h2 { display: flex; flex: 1; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .branchpanel__head h2 svg { color: var(--blue); }
@@ -54,7 +58,7 @@
 @container pane (max-width: 880px) {
   .split { position: relative; }
   .split--open { grid-template-columns: minmax(0, 1fr); }
-  .branchpanel { position: absolute; z-index: 3; inset: 0 0 0 auto; width: min(440px, 94%); box-shadow: -12px 0 32px rgb(20 40 80 / 0.14); }
+  .branchpanel { position: absolute; z-index: 3; inset: 0 0 0 auto; width: clamp(280px, var(--panel, 440px), 94cqw); box-shadow: -12px 0 32px rgb(20 40 80 / 0.14); }
 }
 .approval__branch { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; padding: 1px 9px; border-radius: 999px; background: var(--accent-soft); font-size: 12px; font-weight: 500; color: var(--text-secondary); }
 @media (prefers-reduced-motion: reduce) { .branches *, .branchpanel { animation: none !important; } }
