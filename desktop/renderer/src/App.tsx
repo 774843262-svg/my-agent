@@ -222,6 +222,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
           sidebarOpen={sidebarOpen}
           onSidebar={() => setSidebarOpen(true)}
           onShowProject={(id) => bridge.showProject(id)}
+          onBack={view === "chat" ? undefined : () => setView("chat")}
           terminal={terminal}
           onTerminal={(id) => { (terminal ? bridge.closeTerminal() : bridge.openTerminal(id)).catch(report); }}
         />}

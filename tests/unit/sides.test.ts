@@ -157,3 +157,13 @@ test("放进终端的文字不能自己按回车，也不藏东西", () => {
   expect(pasteable("a\u202eb\u200bc\u0007\u0085d")).toBe("abcd");
   expect(pasteable("echo 你好 👩‍💻\tx")).toContain("你好");
 });
+
+test("关掉提问就停下这一轮，agent 不会自己接着做", async () => {
+  const t = await setup(() => ({ tool_calls: [{ id: "q", type: "function", function: { name: "ask_user", arguments: JSON.stringify({ question: "做什么？", options: ["甲", "乙"] }) } }] }));
+  const turn = t.host.send(t.id, "/openspec");
+  await until(() => t.events.some(({ event }) => event.type === "question_requested"));
+  await t.host.cancel(t.id);
+  await turn;
+  expect(t.requests).toHaveLength(1);
+  expect(t.events.at(-1)!.event).toMatchObject({ type: "turn_finished", status: "aborted" });
+});

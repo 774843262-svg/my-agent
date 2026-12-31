@@ -159,5 +159,5 @@
 
 .stat dd small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 
-.settings.feedback { width: min(480px, calc(100vw - 40px)); height: auto; padding: 22px; }
+.settings.feedback { width: min(480px, calc(100vw - 40px)); height: fit-content; padding: 22px; }
 .feedback h1 { font-size: 16px; font-weight: 600; }

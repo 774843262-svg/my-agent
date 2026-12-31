@@ -204,8 +204,8 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
               onDecide={(approved, reason, remember) => bridge.resolveApproval(id, pending.callId, approved, reason, remember)}
             />
           )}
-          {question?.plan && <PlanPanel key={question.callId} plan={question.plan} pages={question.pages} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
-          {question && !question.plan && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
+          {question?.plan && <PlanPanel key={question.callId} plan={question.plan} pages={question.pages} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} onClose={() => run(bridge.cancel(id))} />}
+          {question && !question.plan && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} onClose={() => run(bridge.cancel(id))} />}
           <div className="abovecomposer">
             <FloatingSpeech />
             {sides.length > 0 && !shown && <button type="button" className="btn btn--sm" onClick={() => { setSelected(sides.at(-1)!.id); setDrawer(true); }}><MessagesSquare size={13} aria-hidden />{t("sideCount", sides.length)}</button>}

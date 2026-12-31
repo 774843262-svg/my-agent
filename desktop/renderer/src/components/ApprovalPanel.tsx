@@ -1,6 +1,7 @@
 import { GitBranch, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { ApprovalAction } from "../bridge/types";
+import { CloseCorner } from "./Close";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
 import { shortPath } from "../lib/format";
@@ -92,6 +93,7 @@ export function ApprovalPanel({ action, branch, onDecide }: ApprovalPanelProps) 
 
   return (
     <section className="approval" aria-label={t("ariaApproval")}>
+      <CloseCorner label={t("approvalClose")} disabled={busy} onClick={() => decide(false)} />
       <h2 ref={title} className="approval__title" tabIndex={-1}>
         <ShieldAlert size={16} aria-hidden />
         {t(heading)}

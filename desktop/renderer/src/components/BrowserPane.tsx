@@ -25,7 +25,8 @@ export function BrowserPane({ bridge, state, covered, onProblem }: BrowserPanePr
     };
     const check = () => {
       const box = page.current?.getBoundingClientRect();
-      place(shown && box && box.width > 0 ? { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) } : null);
+      // 任何弹窗打开时网页都让开，不然会盖住弹窗和它的叉号。
+      place(shown && !document.querySelector("dialog:modal") && box && box.width > 0 ? { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) } : null);
       frame = requestAnimationFrame(check);
     };
     check();

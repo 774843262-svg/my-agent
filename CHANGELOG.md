@@ -2,6 +2,22 @@
 
 Newest first. Each entry is one upload.
 
+## 31 December 2026, seventh upload
+
+### Give every dialog and card a close button
+
+**Interface**
+
+- The feedback, skill and connection dialogs and the reply box beside selected text have a close button (Close.tsx). Menus still close with their button or a click elsewhere.
+- Plugins, reminders and the privacy log have a Back button that returns to the conversation.
+- Closing a question or a plan stops the turn, so the agent does not carry on by guessing. Closing an approval denies it.
+- The built-in browser makes way for every dialog. It used to cover some of them, with their buttons.
+- Save and Cancel stay in view in long forms, and the feedback dialog is only as tall as its content.
+
+**Tests**
+
+- New checks that each of them closes, and that closing a question ends the turn without another request.
+
 ## 31 December 2026, sixth upload
 
 ### Smooth out replies, keep the progress card in place and add details to every plugin

@@ -1,4 +1,4 @@
-import { Ellipsis, FolderOpen, PanelLeft, PencilLine, Pin, PinOff, SquareTerminal, Trash2 } from "lucide-react";
+import { ArrowLeft, Ellipsis, FolderOpen, PanelLeft, PencilLine, Pin, PinOff, SquareTerminal, Trash2 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { SessionSummary } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
@@ -17,10 +17,12 @@ interface TitleBarProps {
   /** 终端开着没有。 */
   terminal: boolean;
   onTerminal(id: string): void;
+  /** 插件、提醒这些整页才有：回到对话。 */
+  onBack?: (() => void) | undefined;
 }
 
 /** 会话上面的一条：标题和它的菜单在左，打开项目文件夹在右。 */
-export function TitleBar({ session, actions, tail, sidebarOpen, onSidebar, onShowProject, terminal, onTerminal }: TitleBarProps) {
+export function TitleBar({ session, actions, tail, sidebarOpen, onSidebar, onShowProject, terminal, onTerminal, onBack }: TitleBarProps) {
   const { t } = useI18n();
   const menu = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string>();
@@ -37,6 +39,7 @@ export function TitleBar({ session, actions, tail, sidebarOpen, onSidebar, onSho
       {!sidebarOpen && (
         <button type="button" className="iconbtn" aria-label={t("sidebarShow")} title={t("sidebarShow")} onClick={onSidebar}><PanelLeft size={16} aria-hidden /></button>
       )}
+      {onBack && <button type="button" className="topbar__project topbar__back" onClick={onBack}><ArrowLeft size={15} aria-hidden /><span>{t("pageBack")}</span></button>}
       {session && (
         <>
           {editing === session.id ? (

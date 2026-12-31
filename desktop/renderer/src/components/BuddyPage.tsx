@@ -205,7 +205,7 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
               )}
               {problem !== undefined && <Notice bad title={t("noticeErrorTitle")} detail={problem} />}
               {pending && <ApprovalPanel key={pending.callId} action={pending.action} onDecide={(approved, reason, remember) => bridge.resolveApproval(id, pending.callId, approved, reason, remember)} />}
-              {question && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
+              {question && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} onClose={() => run(bridge.cancel(id))} />}
               <div className="abovecomposer"><FloatingSpeech /></div>
               <SelectionBar area={scroller} onQuote={(text, reply) => { setQuotes((list) => [...list, { id: (list.at(-1)?.id ?? 0) + 1, text, reply }].slice(-8)); composer.current?.focus(); }} />
               <Composer

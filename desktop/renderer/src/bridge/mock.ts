@@ -572,6 +572,9 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
 
   async cancel(sessionId: string): Promise<void> {
     this.runs.get(sessionId)?.stop();
+    // 停在提问或计划上的演示，自己收尾。
+    const last = this.sessions.get(sessionId)?.appended.at(-1)?.event;
+    if (last?.type === "question_requested" && this.reviews.delete(last.callId)) this.push(sessionId, { type: "turn_finished", turnId: last.turnId, status: "aborted", tokens: 0 });
   }
 
   async resolveApproval(sessionId: string, callId: string, approved: boolean, reason?: string): Promise<void> {

@@ -60,6 +60,45 @@ const cases = {
     assert.equal(await box(page).inputValue(), "/fix-bug ");
   },
 
+  async "弹窗有叉号，整页能返回，菜单点别处就收起"(page) {
+    const shut = async (box) => { await box.waitFor(); await button(box, "关闭").click(); await box.waitFor({ state: "hidden" }); };
+    await box(page).fill("/feedback");
+    await page.keyboard.press("Enter");
+    // 光标先落在输入框里，不是叉号上。
+    await page.waitForFunction(() => document.activeElement?.tagName === "TEXTAREA" && document.activeElement.closest("dialog"));
+    await shut(page.getByRole("dialog", { name: "反馈" }));
+    await button(page, "插件").click();
+    await button(page, "新建技能").click();
+    await shut(page.getByRole("dialog", { name: "新建技能" }));
+    await button(page, "返回").click();
+    await box(page).waitFor();
+    await page.getByRole("button", { name: "写接口说明文档" }).click();
+    for (const id of ["model", "access", "context", "title"]) {
+      const menu = page.locator(`#${id}-menu`);
+      for (const close of [() => page.locator(`[popovertarget="${id}-menu"]`).click(), () => page.mouse.click(300, 400)]) {
+        await page.locator(`[popovertarget="${id}-menu"]`).click();
+        await menu.waitFor();
+        await close();
+        await menu.waitFor({ state: "hidden" });
+      }
+    }
+    for (const name of ["插件", "提醒和记忆", "隐私记录"]) { await button(page, name).click(); await button(page, "返回").click(); await page.locator(".notice").waitFor(); }
+  },
+
+  async "等你回应的卡片：叉号拒绝审批，关掉计划就停下这一轮"(page) {
+    await send(page, TASK);
+    await approval(page).waitFor();
+    await button(approval(page), "拒绝并关闭").click();
+    await page.locator(".decision").first().waitFor();
+    await button(page, "新建任务").click();
+    await box(page).fill("/plan 给购物车加优惠券");
+    await page.keyboard.press("Enter");
+    const plan = page.locator(".planreview");
+    await button(plan, "关闭，停下这一轮").click();
+    await plan.waitFor({ state: "detached" });
+    await page.getByText("已取消本轮").waitFor();
+  },
+
   async "输入 / 出现技能，键盘和鼠标都能选，回车不会误发"(page) {
     const list = page.getByRole("listbox", { name: "指令和技能" });
     await box(page).fill("/");
@@ -86,10 +125,10 @@ const cases = {
     await button(page, "文件夹：demo-shop").click();
     const menu = page.getByRole("dialog", { name: "选择文件夹" });
     await menu.waitFor();
-    assert.equal(await menu.getByRole("button").count(), 4);
+    assert.equal(await menu.locator(".modelmenu__item").count(), 4);
     await page.waitForFunction(() => document.activeElement?.matches(".menusearch input"));
     await page.keyboard.type("notes");
-    assert.equal(await menu.getByRole("button").count(), 2);
+    assert.equal(await menu.locator(".modelmenu__item").count(), 2);
     await menu.getByRole("button", { name: "notes-cli" }).click();
     await button(page, "文件夹：notes-cli").waitFor();
     const folder = page.locator(".sidebar").getByRole("button", { name: "demo-shop", exact: true });
@@ -114,7 +153,7 @@ const cases = {
     const menu = page.getByRole("dialog", { name: "执行操作前是否问我" });
     await button(page, "权限：逐项审批").click();
     await menu.waitFor();
-    assert.equal(await menu.getByRole("button").count(), 3);
+    assert.equal(await menu.locator(".accessitem").count(), 3);
     assert.equal(await button(page, "逐项审批").getAttribute("aria-pressed"), "true");
     const [a, b] = [await menu.boundingBox(), await button(page, "权限：逐项审批").boundingBox()];
     assert.ok(a.y >= b.y + b.height && a.y + a.height <= 820 && Math.abs(a.x - b.x) < 2, "菜单没有贴着按钮");
@@ -613,6 +652,7 @@ const cases = {
 
   async "选中文字：引用能就地回复，挂到输入框，跟着消息发出去"(page) {
     await send(page, "给我一段示例代码");
+    await button(page, "朗读").waitFor();
     const line = page.locator(".msg--agent p", { hasText: "判断改成" });
     await line.click({ clickCount: 3 });
     const bar = page.getByRole("toolbar", { name: "选中的文字" });

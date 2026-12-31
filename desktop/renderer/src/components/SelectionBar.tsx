@@ -1,5 +1,6 @@
 import { ArrowUp, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { CloseCorner } from "./Close";
 import { useI18n } from "../i18n/I18nContext";
 import { selectedText } from "../lib/quotes";
 import { speakText } from "./Speech";
@@ -70,6 +71,7 @@ export function SelectionBar({ area, onQuote, onSide }: SelectionBarProps) {
   if (quoting) {
     return (
       <div ref={bar} className="selreply" style={place} role="dialog" aria-label={t("quote")}>
+        <CloseCorner onClick={done} />
         <blockquote>{picked.text}</blockquote>
         <form onSubmit={(event) => { event.preventDefault(); onQuote(picked.text, reply); done(); }}>
           <input autoFocus value={reply} maxLength={4000} aria-label={t("quoteReply")} placeholder={t("quoteReply")} onChange={(event) => setReply(event.target.value)} onKeyDown={(event) => { if (event.nativeEvent.isComposing || event.keyCode === 229) event.stopPropagation(); }} />

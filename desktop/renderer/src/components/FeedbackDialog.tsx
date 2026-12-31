@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CloseCorner } from "./Close";
 import { useI18n } from "../i18n/I18nContext";
 import { reason } from "../lib/reason";
 
@@ -25,6 +26,8 @@ export function FeedbackDialog({ onSend, onClose }: { onSend(text: string): Prom
           <button type="button" className="btn btn--ghost" onClick={() => dialog.current?.close()}>{t("pluginsCancel")}</button>
         </div>
       </form>
+      {/* 放在后面，打开时光标才会先落在输入框里。 */}
+      <CloseCorner onClick={() => dialog.current?.close()} />
     </dialog>
   );
 }
