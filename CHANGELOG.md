@@ -2,6 +2,14 @@
 
 Newest first. Each entry is one upload.
 
+## 31 December 2026, tenth upload
+
+### Let the streaming check pass on slower machines
+
+**Tests**
+
+- The check that replies flow in evenly asked for more steps than a slow machine draws. It now asks for more steps than the reply arrives in, which is what it is meant to show.
+
 ## 31 December 2026, ninth upload
 
 ### Add switches for data protection, find personal names, and show originals behind an eye
