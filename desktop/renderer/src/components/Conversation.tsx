@@ -1,6 +1,7 @@
 import { Check, ChevronRight, CircleDashed, Target, Undo2 } from "lucide-react";
 import { Fragment, memo, useContext, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
+import { usePrefs } from "../hooks/usePrefs";
 import { useStream } from "../hooks/useStream";
 import { tidy } from "../lib/stream";
 import { splitFiles } from "../lib/files";
@@ -77,7 +78,8 @@ function Steps({ items, settled }: { items: StepItem[]; settled: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const calls = items.flatMap(callsOf);
-  const folds = settled && calls.length > 2;
+  const { foldSteps } = usePrefs();
+  const folds = foldSteps && settled && calls.length > 2;
   const failed = calls.filter((call) => call.finished?.isError).length;
   const total = calls.reduce((sum, call) => sum + (call.finished?.ms ?? 0), 0);
   return (

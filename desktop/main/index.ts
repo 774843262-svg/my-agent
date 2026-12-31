@@ -123,8 +123,9 @@ function openAt(view: Extract<AppEvent, { type: "open" }>["view"]) {
   else go();
 }
 
+let quiet = () => false;
 function notify(title: string, body: string, click = show) {
-  const notice = new Notification({ title, body: sanitize(body) });
+  const notice = new Notification({ title, body: sanitize(body), silent: quiet() });
   notice.on("click", click);
   notice.show();
 }
@@ -153,6 +154,8 @@ function start() {
   });
   const applyTheme = () => { nativeTheme.themeSource = settings.get().appearance; };
   applyTheme();
+  quiet = () => !settings.get().sound;
+  terminal.setFont(settings.get().codeSize);
 
   // Electron's own requests follow the system proxy.
   const fetch: typeof globalThis.fetch = (input, init) => net.fetch(input instanceof URL ? input.href : input, init);
@@ -175,10 +178,11 @@ function start() {
     config: settings.config, access: settings.access, browser: browser.agent, buddyName: () => settings.get().buddyName, renderPdf, renderPicture, fetch,
     emit: (id, event) => window?.webContents.send("agent:event", id, event),
     attention(kind, title, isBuddy) {
-      if (window?.isFocused()) return;
+      const { notifyDone, notifyAsk, buddyName } = settings.get();
+      if (window?.isFocused() || !(kind === "done" ? notifyDone : notifyAsk)) return;
       if (isBuddy) {
         const text = { approval: "有件事等你点头", question: "有个问题想问你", done: title.replace(token, "〔已遮住〕").replace(/\s+/g, " ").slice(0, 120) }[kind];
-        if (text) notify(settings.get().buddyName, text, () => openAt("buddy"));
+        if (text) notify(buddyName, text, () => openAt("buddy"));
         return;
       }
       const text = { approval: "等你批准", question: "有个问题要问你", done: "这一轮结束了" }[kind];
@@ -314,6 +318,7 @@ function start() {
       }
       settings.save(patch);
       applyTheme();
+      if (patch.codeSize !== undefined) terminal.setFont(patch.codeSize);
       if (patch.buddyName !== undefined) setMenus();
       return settings.get();
     },

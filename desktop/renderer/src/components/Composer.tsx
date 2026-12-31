@@ -1,6 +1,7 @@
 import { ArrowUp, ClipboardList, CornerUpLeft, LoaderCircle, Plus, WandSparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { SkillInfo } from "../bridge/types";
+import { usePrefs } from "../hooks/usePrefs";
 import { useI18n } from "../i18n/I18nContext";
 import { skillText } from "../lib/plugins";
 import { reason } from "../lib/reason";
@@ -100,6 +101,7 @@ export function Composer({ ref, placeholder, value, onChange, onSend, onStop, ru
     return () => window.removeEventListener("pointerdown", away);
   }, [plus]);
 
+  const { sendWith } = usePrefs();
   const latest = useRef(value);
   latest.current = value;
   const [improving, setImproving] = useState(false);
@@ -170,7 +172,7 @@ export function Composer({ ref, placeholder, value, onChange, onSend, onStop, ru
       else if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) choose(picked);
       if (step || ["Escape", "Tab", "Enter"].includes(event.key)) { event.preventDefault(); return; }
     }
-    if (event.key !== "Enter" || event.shiftKey) return;
+    if (event.key !== "Enter" || event.shiftKey || (sendWith === "mod" && !event.metaKey && !event.ctrlKey)) return;
     event.preventDefault();
     submit(event.metaKey || event.ctrlKey);
   };

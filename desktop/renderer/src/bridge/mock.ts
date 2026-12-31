@@ -1,5 +1,6 @@
 import type { Lang } from "../i18n/messages";
 import { HISTORIES, buildHistorySession, type HistoryDef } from "./histories";
+import { DEFAULTS } from "../lib/prefs";
 import { mockPlugins } from "./mockPlugins";
 import { createVault } from "./redact";
 import { BUDDY_ID, buddyHistory, buddyStory } from "./buddyStory";
@@ -71,6 +72,7 @@ export function createMockBridge(): AgentBridge {
 
 class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugins>> {
   private settings: Settings = {
+    ...DEFAULTS,
     contextTokens: 1_000_000,
     buddyName: "小鲨",
     baseURL: "https://api.example.com/v1",

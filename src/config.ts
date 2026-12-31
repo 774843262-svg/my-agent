@@ -14,6 +14,8 @@ export interface AgentConfig {
   /** Left out, the service picks its own default. */
   effort?: Effort;
   dataDir: string;
+  /** What the user wants in every conversation, in their own words. */
+  instructions?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AgentConfig {

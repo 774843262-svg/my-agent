@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { calm } from "../lib/motion";
 
 type Draw = (ctx: CanvasRenderingContext2D, time: number, dt: number) => void;
 
@@ -28,7 +29,7 @@ export function runFrames(paint: (time: number, dt: number) => void): () => void
   let frame = 0;
   let last = 0;
   let time = 0;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (calm()) {
     for (let i = 0; i < 30; i++) paint(time += 1 / 30, 1 / 30);
     return () => {};
   }

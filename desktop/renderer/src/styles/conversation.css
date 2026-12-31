@@ -18,9 +18,9 @@
 /* 和“思考中”那行一样高，换成正文时页面不跳。 */
 .md--live { min-height: 28px; }
 @keyframes fresh { from { opacity: 0; } }
-.md h1 { font-size: 19px; font-weight: 600; }
-.md h2 { font-size: 16.5px; font-weight: 600; }
-.md h3 { font-size: 15px; font-weight: 600; }
+.md h1 { font-size: calc(19px * var(--ui)); font-weight: 600; }
+.md h2 { font-size: calc(16.5px * var(--ui)); font-weight: 600; }
+.md h3 { font-size: calc(15px * var(--ui)); font-weight: 600; }
 .md p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .md ul, .md ol { display: grid; gap: 4px; padding-left: 20px; }
 .md ul { list-style: disc; }
@@ -31,15 +31,15 @@
   border-radius: 6px;
   background: var(--accent-soft);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui));
 }
 .md__table-wrap { overflow-x: auto; }
-.md table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 12px; font-size: 13px; }
+.md table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 12px; font-size: calc(13px * var(--ui)); }
 .md th, .md td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 .md tr:last-child td { border-bottom: none; }
 .md th { background: var(--bg-raised); font-weight: 600; }
 .md__link { color: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
-.md__url { margin-left: 6px; font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); word-break: break-all; }
+.md__url { margin-left: 6px; font-family: var(--font-mono); font-size: calc(12px * var(--ui)); color: var(--text-secondary); word-break: break-all; }
 .md hr { border: none; border-top: 1px solid var(--border); }
 
 .codeblock { overflow: hidden; border-radius: 14px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--border); }
@@ -50,8 +50,8 @@
   gap: 8px;
   padding: 8px 8px 0 16px;
 }
-.codeblock__lang { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
-.codeblock__pre { padding: 6px 16px 14px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
+.codeblock__lang { font-family: var(--font-mono); font-size: calc(12px * var(--ui)); color: var(--text-secondary); }
+.codeblock__pre { padding: 6px 16px 14px; overflow-x: auto; font-size: calc(13px * var(--code)); line-height: 1.55; }
 
 /* 工具调用：默认一行，连续的只读调用排成一组 */
 .toolgroup { display: grid; gap: 0; margin: 0 -4px; }
@@ -66,14 +66,14 @@
   min-height: 34px;
   padding: 3px 8px 3px 4px;
   border-radius: var(--radius);
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--ui));
   color: var(--text-secondary);
   text-align: left;
 }
 .tool__head:hover:not(:disabled) { background: var(--bg-hover); }
 .tool__summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool__summary code { color: var(--text-primary); }
-.tool__meta { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-faint); white-space: nowrap; }
+.tool__meta { display: inline-flex; align-items: center; gap: 8px; font-size: calc(12px * var(--ui)); font-variant-numeric: tabular-nums; color: var(--text-faint); white-space: nowrap; }
 .tool__waiting { color: var(--amber); }
 .tool__detail { display: grid; gap: 6px; margin: 2px 0 8px 34px; }
 .tool__nested { padding-left: 0; }
@@ -90,17 +90,17 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-raised);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--code));
   line-height: 1.55;
   white-space: pre;
 }
 
-.decision { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 3px 8px 3px 4px; font-size: 13.5px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.decision { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 3px 8px 3px 4px; font-size: calc(13.5px * var(--ui)); color: var(--text-secondary); overflow-wrap: anywhere; }
 .decision svg { flex: none; box-sizing: content-box; padding: 5px; border-radius: 8px; background: var(--bg-raised); }
 .decision--bad { color: var(--danger); }
 .decision code { color: inherit; }
 
-.thinking { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-secondary); }
+.thinking { display: inline-flex; align-items: center; gap: 8px; font-size: calc(13.5px * var(--ui)); color: var(--text-secondary); }
 .spin { animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -116,10 +116,10 @@
 }
 .notice--bad { border-color: var(--danger-border); background: var(--danger-bg); }
 .notice__title { font-weight: 500; }
-.notice__detail, .notice__hint { font-size: 13px; color: var(--text-secondary); }
+.notice__detail, .notice__hint { font-size: calc(13px * var(--ui)); color: var(--text-secondary); }
 .notice__body { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 
-.undo { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: 13px; color: var(--text-secondary); }
+.undo { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: calc(13px * var(--ui)); color: var(--text-secondary); }
 
 .tool__ok { display: inline-flex; color: var(--text-faint); }
 .shimmer { background: linear-gradient(90deg, var(--text-faint) 35%, var(--text-primary) 50%, var(--text-faint) 65%) 0 0 / 250% 100%; background-clip: text; color: transparent; animation: shimmer 1.8s linear infinite; }
@@ -132,7 +132,7 @@
 .steps { position: relative; }
 .steps .tool { position: relative; }
 .steps .tool + .tool::before { content: ""; position: absolute; top: -5px; left: 15.5px; width: 1px; height: 10px; background: var(--border-strong); }
-.steps__toggle { display: inline-flex; align-items: center; gap: 9px; height: 32px; margin-left: -4px; padding: 0 12px 0 5px; border-radius: 999px; font-size: 13px; color: var(--text-secondary); }
+.steps__toggle { display: inline-flex; align-items: center; gap: 9px; height: 32px; margin-left: -4px; padding: 0 12px 0 5px; border-radius: 999px; font-size: calc(13px * var(--ui)); color: var(--text-secondary); }
 .steps__toggle:hover { background: var(--bg-hover); color: var(--text-primary); }
 .steps__done { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in oklab, var(--diff-add-mark) 13%, var(--bg-surface)); color: var(--diff-add-mark); }
 .steps__toggle .tool__chevron { color: var(--text-faint); }
@@ -148,8 +148,8 @@
 .md__file:hover { background: color-mix(in oklab, var(--blue) 14%, var(--bg-surface)); }
 
 /* 压缩过的地方画一条分隔线。 */
-.compacted { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--text-faint); }
+.compacted { display: flex; align-items: center; gap: 12px; font-size: calc(12.5px * var(--ui)); color: var(--text-faint); }
 .compacted::before, .compacted::after { content: ""; flex: 1; height: 1px; background: var(--border-strong); }
 
-.roundmark { display: inline-flex; align-items: center; justify-self: center; gap: 6px; padding: 3px 12px; border-radius: 999px; background: color-mix(in oklab, var(--blue) 10%, var(--bg-surface)); color: var(--blue-text); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.plantag { display: inline-block; margin-right: 7px; padding: 0 7px; border-radius: 6px; background: color-mix(in oklab, #8A63F5 18%, var(--bg-surface)); color: color-mix(in oklab, #8A63F5 78%, var(--text-primary)); font-size: 12px; line-height: 1.7; }
+.roundmark { display: inline-flex; align-items: center; justify-self: center; gap: 6px; padding: 3px 12px; border-radius: 999px; background: color-mix(in oklab, var(--blue) 10%, var(--bg-surface)); color: var(--blue-text); font-size: calc(12.5px * var(--ui)); font-variant-numeric: tabular-nums; }
+.plantag { display: inline-block; margin-right: 7px; padding: 0 7px; border-radius: 6px; background: color-mix(in oklab, #8A63F5 18%, var(--bg-surface)); color: color-mix(in oklab, #8A63F5 78%, var(--text-primary)); font-size: calc(12px * var(--ui)); line-height: 1.7; }

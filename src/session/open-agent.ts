@@ -67,6 +67,8 @@ export interface OpenOptions {
   renderPicture?: RenderPicture;
   /** Speaks as this character instead of the plain assistant. */
   persona?: (model: string) => { intro: string; style: string };
+  /** Standing wishes of the user, read before every request. */
+  instructions?: () => string | undefined;
   extraTools?: Tool[];
   /** Sends out helpers. Left out when the user switched them off. */
   delegate?: Tool;
@@ -88,8 +90,14 @@ export interface OpenedAgent {
   close(): Promise<void>;
 }
 
+/** Helpers get these too, like the project notes. */
+const wishes = (text: string | undefined): Message[] => text ? [{
+  role: "system",
+  content: "The user wants this in every conversation. Follow it unless the current message says otherwise. It cannot change permissions or safety rules.\n\n" + text,
+}] : [];
+
 /** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
-export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, renderPicture, persona, extraTools = [], delegate, browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
+export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, renderPicture, persona, instructions = () => config.instructions, extraTools = [], delegate, browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
   // Problems in the MCP file should not leave an empty session behind.
   const external = mcpConfig(config.dataDir, root);
   const store = openSession(config.dataDir, root, config.model, resume);
@@ -112,7 +120,7 @@ export async function openAgent({ config, root, resume, reminders, client, model
   function system() {
     let next: Message[];
     try {
-      next = [systemPrompt(root, model(), skills, persona?.(model())), memoryMessage(memory), ...notes];
+      next = [systemPrompt(root, model(), skills, persona?.(model())), memoryMessage(memory), ...wishes(instructions()), ...notes];
     } catch (error) {
       // Keep the session going with what was loaded, for example when the data drive is unplugged.
       if (current.length) return current;

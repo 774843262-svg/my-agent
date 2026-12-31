@@ -23,13 +23,13 @@
 :root:has(:popover-open) .topbar { -webkit-app-region: no-drag; }
 .topbar--titled { padding: 0 10px 0 20px; border-bottom: 1px solid var(--border); }
 .topbar--titled.topbar--lights { padding-left: 84px; }
-.topbar__title { min-width: 0; font-size: 14px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topbar__edit { width: min(420px, 46%); height: 28px; margin-left: -8px; padding: 0 8px; border: none; border-radius: 8px; outline: 2px solid var(--blue); outline-offset: -2px; background: var(--bg-surface); font-size: 14px; font-weight: 550; }
+.topbar__title { min-width: 0; font-size: calc(14px * var(--ui)); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar__edit { width: min(420px, 46%); height: 28px; margin-left: -8px; padding: 0 8px; border: none; border-radius: 8px; outline: 2px solid var(--blue); outline-offset: -2px; background: var(--bg-surface); font-size: calc(14px * var(--ui)); font-weight: 550; }
 .topbar__space { flex: 1; }
-.topbar__project { display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: 220px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text-secondary); }
+.topbar__project { display: inline-flex; flex: none; align-items: center; gap: 6px; max-width: 220px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: calc(13px * var(--ui)); color: var(--text-secondary); }
 .topbar__project:hover { background: var(--bg-hover); color: var(--text-primary); }
 .topbar__project span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topbar__gone { min-width: 0; overflow: hidden; margin-right: 6px; font-size: 12.5px; color: var(--danger); text-overflow: ellipsis; white-space: nowrap; }
+.topbar__gone { min-width: 0; overflow: hidden; margin-right: 6px; font-size: calc(12.5px * var(--ui)); color: var(--danger); text-overflow: ellipsis; white-space: nowrap; }
 .topbar__project svg { flex: none; }
 .iconbtn {
   display: inline-grid;
@@ -64,7 +64,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--bg-surface);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui));
 }
 .sidebar__list {
   flex: 1;
@@ -73,9 +73,9 @@
   padding: 0 8px 20px;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
-.sidebar__empty { padding: 4px 6px; font-size: 13px; color: var(--text-secondary); }
+.sidebar__empty { padding: 4px 6px; font-size: calc(13px * var(--ui)); color: var(--text-secondary); }
 section + .sidebar__label { margin-top: 8px; }
-.sidebar__label { padding: 8px 8px 4px; font-size: 13px; font-weight: 400; color: var(--text-faint); }
+.sidebar__label { padding: 8px 8px 4px; font-size: calc(13px * var(--ui)); font-weight: 400; color: var(--text-faint); }
 
 .navitem, .folder__name, .session {
   display: flex;
@@ -84,7 +84,7 @@ section + .sidebar__label { margin-top: 8px; }
   height: 31px;
   padding: 0 8px;
   border-radius: var(--radius);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui));
   text-align: left;
 }
 .navitem { gap: 9px; }
@@ -112,7 +112,7 @@ section + .sidebar__label { margin-top: 8px; }
 .sidebar__foot { display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 12px 4px 8px; }
 .sidebar__me { display: flex; flex: 1; align-items: center; gap: 9px; min-width: 0; height: 32px; padding: 0 8px; border-radius: var(--radius); text-align: left; }
 .sidebar__me:hover { background: rgb(60 90 150 / 0.08); }
-.sidebar__name { min-width: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar__name { min-width: 0; overflow: hidden; font-size: calc(13px * var(--ui)); text-overflow: ellipsis; white-space: nowrap; }
 .avatar { flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px var(--border-strong); user-select: none; }
 
 /* 内容区像一张浮在底色上的纸。标题栏和左边的红黄绿按钮对齐。 */
@@ -137,15 +137,15 @@ section + .sidebar__label { margin-top: 8px; }
 .browser { --bar-h: 46px; display: grid; grid-template-rows: var(--bar-h) auto minmax(0, 1fr); min-width: 0; min-height: 0; margin: 6px 6px 6px 0; overflow: hidden; border-radius: 16px; background: var(--bg-surface); box-shadow: var(--pane-shadow); }
 .browser__bar { position: relative; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); }
 .browser__bar .iconbtn:disabled { opacity: 0.35; }
-.browser__address { flex: 1; min-width: 0; height: 30px; margin: 0 6px; padding: 0 12px; border: none; border-radius: 999px; background: var(--accent-soft); font-size: 13px; text-overflow: ellipsis; }
+.browser__address { flex: 1; min-width: 0; height: 30px; margin: 0 6px; padding: 0 12px; border: none; border-radius: 999px; background: var(--accent-soft); font-size: calc(13px * var(--ui)); text-overflow: ellipsis; }
 .browser__address:focus { outline: 2px solid var(--blue); outline-offset: -2px; background: var(--bg-surface); }
 .browser__loading { position: absolute; inset: auto 0 -1px; height: 2px; overflow: hidden; }
 .browser__loading::after { content: ""; display: block; width: 40%; height: 100%; background: var(--flow); animation: browser-loading 1.1s ease-in-out infinite; }
 @keyframes browser-loading { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
-.browser__note { padding: 8px 14px; background: var(--bg-raised); font-size: 12.5px; color: var(--text-secondary); }
+.browser__note { padding: 8px 14px; background: var(--bg-raised); font-size: calc(12.5px * var(--ui)); color: var(--text-secondary); }
 .browser__page { grid-row: 3; min-height: 0; }
-.browser__empty { display: grid; justify-items: center; align-content: center; gap: 10px; height: 100%; padding: 24px; color: var(--text-secondary); font-size: 13px; text-align: center; }
-.browser__empty code { font-size: 12px; color: var(--text-faint); }
+.browser__empty { display: grid; justify-items: center; align-content: center; gap: 10px; height: 100%; padding: 24px; color: var(--text-secondary); font-size: calc(13px * var(--ui)); text-align: center; }
+.browser__empty code { font-size: calc(12px * var(--ui)); color: var(--text-faint); }
 /* 窄的时候标题栏的按钮只留图标。 */
 @container pane (max-width: 480px) {
   .main__scroll { padding-inline: 16px; }
@@ -200,7 +200,7 @@ section + .sidebar__label { margin-top: 8px; }
 .logo { flex: none; user-select: none; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .home__title, .home__composer { animation: rise 500ms 60ms ease-out backwards; }
-.home__title { margin: 0 0 32px; font-size: 30px; font-weight: 650; line-height: 1.35; letter-spacing: -0.01em; text-align: center; text-wrap: balance; text-shadow: 0 0 3px var(--bg-surface), 0 0 10px var(--bg-surface), 0 0 20px var(--bg-surface); }
+.home__title { margin: 0 0 32px; font-size: calc(30px * var(--ui)); font-weight: 650; line-height: 1.35; letter-spacing: -0.01em; text-align: center; text-wrap: balance; text-shadow: 0 0 3px var(--bg-surface), 0 0 10px var(--bg-surface), 0 0 20px var(--bg-surface); }
 .home__composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: var(--column); }
 
 /* 会话右边的“更多”，悬停或键盘聚焦时出现。 */

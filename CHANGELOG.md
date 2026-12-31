@@ -2,6 +2,23 @@
 
 Newest first. Each entry is one upload.
 
+## 31 December 2026, eighth upload
+
+### Fill out the settings: text sizes, conversation habits, notifications and shortcuts
+
+**Settings**
+
+- Appearance: separate text sizes for the interface, replies, and code with the terminal, shown at once in a sample. Also wrapping long lines of code, a wider conversation and less motion. One button restores the defaults.
+- Conversation: standing instructions that go with every conversation, side conversations and helpers included, with private values masked. Send with Return or ⌘ Return. Keep finished steps open or fold them.
+- Notifications: separate switches for approvals and questions, finished tasks, and sound.
+- Data: clear the sign-ins and history of the built-in browser.
+- Shortcuts: a list of the keys that work.
+- Ranges and defaults are in one place (lib/prefs.ts).
+
+**Tests**
+
+- New checks for sizes on every settings page at the largest setting, the terminal's text size, saving instructions when the window closes, and masking in them.
+
 ## 31 December 2026, seventh upload
 
 ### Give every dialog and card a close button

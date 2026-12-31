@@ -167,3 +167,15 @@ test("关掉提问就停下这一轮，agent 不会自己接着做", async () =>
   expect(t.requests).toHaveLength(1);
   expect(t.events.at(-1)!.event).toMatchObject({ type: "turn_finished", status: "aborted" });
 });
+
+test("长期要求每次都带上，支线也听，里面的号码照样遮住", async () => {
+  const t = await setup(() => ({ content: "好" }));
+  await t.host.send(t.id, "一");
+  Object.assign(t.settings, { instructions: "回答先说结论，有事打 " + phone });
+  await t.host.send(t.id, "二");
+  await t.host.askSide(t.id, null, "三");
+  await until(() => t.sides()[0]?.status === "done");
+  const wishes = t.requests.map(({ messages }) => messages.filter(message => message.role === "system" && message.content!.includes("回答先说结论")).length);
+  expect(wishes).toEqual([0, 1, 1]);
+  expect(JSON.stringify(t.requests)).not.toContain(phone);
+});

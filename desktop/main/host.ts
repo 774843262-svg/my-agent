@@ -202,7 +202,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
       client: answerable, ...(!buddy && { delegate: helpers.tool }),
-      model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(renderPicture && { renderPicture }), ...(browser && { browser }), ...(buddy ? { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) } : { extraTools: modeTools({
+      model: () => settings.model, instructions: () => settings.instructions, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(renderPicture && { renderPicture }), ...(browser && { browser }), ...(buddy ? { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) } : { extraTools: modeTools({
         modes: () => session.modes,
         settle: (status, note) => session.setModes({ ...session.modes, goal: { ...session.modes.goal!, status, note } }),
         leavePlan: () => session.setModes({ ...session.modes, plan: undefined }),

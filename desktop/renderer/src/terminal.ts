@@ -12,6 +12,7 @@ interface TerminalBridge {
   onReset(listener: (value: string) => void): void;
   onPaste(listener: (value: string) => void): void;
   onSelect(listener: () => void): void;
+  onFont(listener: (size: number) => void): void;
 }
 const bridge = (globalThis as unknown as { terminal: TerminalBridge }).terminal;
 
@@ -53,6 +54,7 @@ bridge.onReset((past) => {
   term.write(past, () => { replaying--; });
   term.focus();
 });
+bridge.onFont((size) => { term.options.fontSize = size - 0.5; fit.fit(); });
 bridge.onSelect(() => bridge.selection(term.getSelection()));
 
 /** 有了“整段粘贴”的标记，多行也只是停在提示符后面，等用户按回车。shell 刚打开时要等它准备好。 */

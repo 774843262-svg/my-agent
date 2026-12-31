@@ -467,6 +467,64 @@ const cases = {
     await pane.waitFor({ state: "detached" });
   },
 
+  async "设置：字号、换行、动画改了马上生效，能恢复默认"(page) {
+    await send(page, "给我一段示例代码");
+    await button(page, "朗读").waitFor();
+    const sizes = () => page.evaluate(() => [".navitem", ".msg--agent p", ".msg--agent pre", ".composer textarea"].map((name) => parseFloat(getComputedStyle(document.querySelector(name)).fontSize)));
+    const before = await sizes();
+    await button(page, "设置").click();
+    const dialog = page.getByRole("dialog", { name: "设置" });
+    await button(dialog, "外观").click();
+    for (const name of ["界面字号", "回复字号", "回复字号", "回复字号", "代码和终端字号", "代码和终端字号"]) await button(dialog, "加大 " + name).click();
+    await dialog.getByRole("group", { name: "回复字号" }).getByText("17").waitFor();
+    await page.waitForTimeout(400);
+    const after = await sizes();
+    assert.ok(after[0] > before[0] && after[3] > before[3], JSON.stringify([before, after]));
+    assert.deepEqual([after[1], after[2]].map(Math.round), [17, 15]);
+    await dialog.getByRole("switch", { name: "减少动画" }).click();
+    await dialog.getByRole("switch", { name: "代码自动换行" }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.motion === "less" && getComputedStyle(document.querySelector(".msg--agent pre")).whiteSpace === "pre-wrap");
+    for (let i = 0; i < 12 && await button(dialog, "加大 界面字号").isEnabled(); i++) await button(dialog, "加大 界面字号").click();
+    // 最大的字号下，哪一页都不能横着撑破。
+    for (const name of ["通用", "外观", "对话", "通知", "模型", "数据", "快捷键"]) {
+      await button(dialog, name).click();
+      assert.ok(await dialog.evaluate((node) => [node, ...node.querySelectorAll(".settings__body, .settings__nav")].every((part) => part.scrollWidth <= part.clientWidth)), name);
+    }
+    await button(dialog, "外观").click();
+    await button(dialog, "恢复默认").click();
+    await button(dialog, "恢复默认").waitFor({ state: "detached" });
+    assert.deepEqual(await sizes(), before);
+  },
+
+  async "设置：改成 ⌘ 回车发送后，单按回车是换行；步骤可以不收起"(page) {
+    await button(page, "设置").click();
+    const dialog = page.getByRole("dialog", { name: "设置" });
+    await button(dialog, "对话").click();
+    await dialog.getByRole("switch", { name: "收起做完的步骤" }).click();
+    await dialog.locator("label", { hasText: "⌘ 回车" }).click();
+    await dialog.getByLabel("给 agent 的长期要求").fill("回答先说结论");
+    await button(dialog, "通知").click();
+    await button(dialog, "对话").click();
+    assert.equal(await dialog.getByLabel("给 agent 的长期要求").inputValue(), "回答先说结论");
+    await dialog.getByLabel("给 agent 的长期要求").press("End");
+    await page.keyboard.type("，再解释");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    await button(page, "设置").click();
+    await button(dialog, "对话").click();
+    assert.equal(await dialog.getByLabel("给 agent 的长期要求").inputValue(), "回答先说结论，再解释");
+    await page.keyboard.press("Escape");
+    await box(page).fill("一");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("二");
+    assert.equal(await box(page).inputValue(), "一\n二");
+    await page.keyboard.press("Meta+Enter");
+    await page.locator(".msg--user").waitFor();
+    await button(page, "购物车折扣算错了").click();
+    await page.locator(".tool").nth(3).waitFor();
+    assert.equal(await page.locator(".steps__toggle").count(), 0);
+  },
+
   async "保存模型设置后真的连一次，说出结果"(page) {
     await button(page, "设置").click();
     await button(page, "模型").click();

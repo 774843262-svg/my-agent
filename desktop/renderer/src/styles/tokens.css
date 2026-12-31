@@ -61,6 +61,10 @@
   --bar-h: 58px;
   --sidebar-w: 256px;
   --column: 710px;
+  /* 字号的倍数，设置里改。 */
+  --ui: 1;
+  --reply: 1;
+  --code: 1;
 }
 
 :root[data-theme="dark"] {

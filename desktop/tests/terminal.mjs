@@ -104,6 +104,14 @@ try {
   assert.doesNotMatch(await screen(), /1;2c/, "重放时往 shell 里打了字");
   await line("stty size");
   await until(async () => (await screen()).split("\n").some((row) => row.trim() === size), "第一个终端跟上大小 " + size);
+  // 代码字号也管终端。
+  const tall = () => inView('document.querySelector(".xterm-rows > div").getBoundingClientRect().height');
+  const height = await tall();
+  await button(page, "设置").click();
+  await button(page, "外观").click();
+  for (let i = 0; i < 4; i++) await button(page, "加大 代码和终端字号").click();
+  await page.keyboard.press("Escape");
+  await until(async () => await tall() > height + 2, "终端字号变大");
   await line("exit");
   await page.getByRole("region", { name: "终端" }).waitFor({ state: "detached" });
   console.log("终端、运行代码和支线对话端到端检查全部通过");

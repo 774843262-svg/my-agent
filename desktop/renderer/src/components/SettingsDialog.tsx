@@ -1,19 +1,25 @@
-import { Camera, Check, Cpu, HardDrive, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
+import { Bell, Camera, Check, Cpu, HardDrive, Keyboard, MessageSquareText, Minus, Palette, Plus, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AgentBridge, Settings } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import type { MessageKey } from "../i18n/messages";
 import { shortPath } from "../lib/format";
+import { DEFAULTS, MAX_INSTRUCTIONS, SIZES, type Prefs } from "../lib/prefs";
 import { reason } from "../lib/reason";
 import { Avatar } from "./Logo";
+import { Markdown } from "./Markdown";
 
-export type SettingsSection = "general" | "model" | "data";
+export type SettingsSection = "general" | "look" | "chat" | "notice" | "model" | "data" | "keys";
 interface SettingsDialogProps { bridge: AgentBridge; settings: Settings; initial: SettingsSection; onSaved(settings: Settings): void; onClose(): void }
 
 const SECTIONS: readonly { id: SettingsSection; icon: LucideIcon; label: MessageKey }[] = [
   { id: "general", icon: SlidersHorizontal, label: "settingsGeneral" },
+  { id: "look", icon: Palette, label: "settingsAppearance" },
+  { id: "chat", icon: MessageSquareText, label: "settingsChat" },
+  { id: "notice", icon: Bell, label: "settingsNotice" },
   { id: "model", icon: Cpu, label: "modelLabel" },
   { id: "data", icon: HardDrive, label: "settingsData" },
+  { id: "keys", icon: Keyboard, label: "settingsKeys" },
 ];
 
 const LANGUAGES = [["zh", "langZh"], ["en", "langEn"]] as const;
@@ -37,6 +43,54 @@ function Segmented<T extends string>({ name, label, options, value, onChange }: 
         </div>
       </div>
     </div>
+  );
+}
+
+const SEND = [["enter", "sendEnter"], ["mod", "sendMod"]] as const;
+const LOOK = ["uiSize", "replySize", "codeSize", "wrapCode", "wide", "calm"] as const satisfies (keyof Prefs)[];
+const KEYS: readonly (readonly [MessageKey, string])[] = [
+  ["newSession", "⌘ N"], ["keySearch", "⌘ K"], ["keyBuddy", "⌘ J"], ["settingsTitle", "⌘ ,"], ["keyQueue", "⌘ ⏎"], ["keyLine", "⇧ ⏎"], ["slashMenu", "/"], ["keyClose", "Esc"],
+];
+
+/** 一行一个开关。 */
+function Toggle({ label, hint, on, onChange }: { label: string; hint?: string; on: boolean; onChange(on: boolean): void }) {
+  return (
+    <label className="field field--row">
+      <span><span className="field__label">{label}</span>{hint && <span className="field__hint">{hint}</span>}</span>
+      <span className="switch"><input type="checkbox" role="switch" aria-label={label} checked={on} onChange={(event) => onChange(event.target.checked)} /><i /></span>
+    </label>
+  );
+}
+
+/** 字号：减、加，中间是现在的大小。 */
+function Size({ name, label, value, onChange }: { name: keyof typeof SIZES; label: string; value: number; onChange(value: number): void }) {
+  const { t } = useI18n();
+  const [min, max] = SIZES[name];
+  // 连着点的时候，不等上一次存好。
+  const [shown, setShown] = useState(value);
+  useEffect(() => setShown(value), [value]);
+  const change = (next: number) => { setShown(next); onChange(next); };
+  return (
+    <div className="field field--row" role="group" aria-label={label}>
+      <span className="field__label">{label}</span>
+      <span className="stepper">
+        <button type="button" className="iconbtn" aria-label={`${t("sizeDown")} ${label}`} title={t("sizeDown")} disabled={shown <= min} onClick={() => change(shown - 1)}><Minus size={14} aria-hidden /></button>
+        <output aria-live="polite">{shown}</output>
+        <button type="button" className="iconbtn" aria-label={`${t("sizeUp")} ${label}`} title={t("sizeUp")} disabled={shown >= max} onClick={() => change(shown + 1)}><Plus size={14} aria-hidden /></button>
+      </span>
+    </div>
+  );
+}
+
+/** 给 agent 的长期要求。 */
+function Instructions({ value, onChange, onSave }: { value: string; onChange(text: string): void; onSave(): void }) {
+  const { t } = useI18n();
+  return (
+    <label className="field">
+      <span className="field__label">{t("settingsWishes")}</span>
+      <textarea className="field__input field__input--long" rows={5} maxLength={MAX_INSTRUCTIONS} value={value} placeholder={t("settingsWishesExample")} onChange={(event) => onChange(event.target.value)} onBlur={onSave} />
+      <span className="field__hint">{t("settingsWishesHint")}</span>
+    </label>
   );
 }
 
@@ -180,7 +234,21 @@ export function SettingsDialog({ bridge, settings, initial, onSaved, onClose }: 
 
   const { dataDir } = settings;
   const movable = dataDir && bridge.changeDataDir;
-  const sections = SECTIONS.filter(({ id }) => id !== "data" || movable);
+  const set = (patch: Parameters<AgentBridge["saveSettings"]>[0]) => { save(patch).catch(() => {}); };
+  const [cleared, setCleared] = useState(false);
+  const [wishes, setWishes] = useState(settings.instructions);
+  const written = useRef(wishes);
+  const stored = useRef(wishes);
+  /** 离开输入框或关掉窗口就存。 */
+  const keep = () => {
+    const instructions = written.current.trim();
+    if (instructions === stored.current) return;
+    stored.current = instructions;
+    set({ instructions });
+  };
+  const leave = useRef(keep);
+  leave.current = keep;
+  useEffect(() => () => leave.current(), []);
 
   return (
     <dialog ref={dialog} className="settings" aria-labelledby="settings-title" onClose={onClose} onMouseDown={(event) => { if (event.target === dialog.current) dialog.current.close(); }}>
@@ -190,7 +258,7 @@ export function SettingsDialog({ bridge, settings, initial, onSaved, onClose }: 
           <button type="button" className="iconbtn" aria-label={t("settingsClose")} title={t("settingsClose")} onClick={() => dialog.current?.close()}><X size={17} aria-hidden /></button>
         </header>
         <nav className="settings__nav" aria-label={t("settingsTitle")}>
-          {sections.map(({ id, icon: Icon, label }) => (
+          {SECTIONS.map(({ id, icon: Icon, label }) => (
             <button key={id} type="button" className="navitem" aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} aria-hidden />{t(label)}</button>
           ))}
         </nav>
@@ -199,10 +267,38 @@ export function SettingsDialog({ bridge, settings, initial, onSaved, onClose }: 
           {section === "general" && (
             <div>
               <Profile bridge={bridge} settings={settings} onSaved={onSaved} />
-              <ThemePicker value={settings.appearance} onChange={(appearance) => { save({ appearance }).catch(() => {}); }} />
               <Segmented name="language" label={t("settingsLanguage")} options={LANGUAGES} value={settings.language} onChange={(language) => { save({ language }).catch(() => {}); }} />
             </div>
           )}
+          {section === "look" && (
+            <div>
+              <ThemePicker value={settings.appearance} onChange={(appearance) => { set({ appearance }); }} />
+              <Size name="uiSize" label={t("settingsUiSize")} value={settings.uiSize} onChange={(uiSize) => set({ uiSize })} />
+              <Size name="replySize" label={t("settingsReplySize")} value={settings.replySize} onChange={(replySize) => set({ replySize })} />
+              <Size name="codeSize" label={t("settingsCodeSize")} value={settings.codeSize} onChange={(codeSize) => set({ codeSize })} />
+              <div className="sample msg" inert><Markdown source={t("settingsSample")} /></div>
+              <Toggle label={t("settingsWrap")} on={settings.wrapCode} onChange={(wrapCode) => set({ wrapCode })} />
+              <Toggle label={t("settingsWide")} hint={t("settingsWideHint")} on={settings.wide} onChange={(wide) => set({ wide })} />
+              <Toggle label={t("settingsCalm")} hint={t("settingsCalmHint")} on={settings.calm} onChange={(calm) => set({ calm })} />
+              {LOOK.some((name) => settings[name] !== DEFAULTS[name]) && <button type="button" className="btn settings__reset" onClick={() => set(Object.fromEntries(LOOK.map((name) => [name, DEFAULTS[name]])))}>{t("settingsReset")}</button>}
+            </div>
+          )}
+          {section === "chat" && (
+            <div>
+              <Instructions value={wishes} onChange={(text) => { setWishes(text); written.current = text; }} onSave={keep} />
+              <Segmented name="send" label={t("settingsSend")} options={SEND} value={settings.sendWith} onChange={(sendWith) => set({ sendWith })} />
+              <Toggle label={t("settingsFold")} hint={t("settingsFoldHint")} on={settings.foldSteps} onChange={(foldSteps) => set({ foldSteps })} />
+            </div>
+          )}
+          {section === "notice" && (
+            <div>
+              <p className="field__hint settings__intro">{t("settingsNoticeHint")}</p>
+              <Toggle label={t("settingsNotifyAsk")} hint={t("settingsNotifyAskHint")} on={settings.notifyAsk} onChange={(notifyAsk) => set({ notifyAsk })} />
+              <Toggle label={t("settingsNotifyDone")} on={settings.notifyDone} onChange={(notifyDone) => set({ notifyDone })} />
+              <Toggle label={t("settingsSound")} on={settings.sound} onChange={(sound) => set({ sound })} />
+            </div>
+          )}
+          {section === "keys" && <dl className="keys">{KEYS.map(([label, key]) => <div key={label}><dt>{t(label)}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>}
           {section === "model" && (
             <>
               <form className="form" onSubmit={submit}>
@@ -226,14 +322,21 @@ export function SettingsDialog({ bridge, settings, initial, onSaved, onClose }: 
               </div>
             </>
           )}
-          {section === "data" && dataDir && (
-            <div className="field">
+          {section === "data" && (
+            <div className="form">
+            {movable && <div className="field">
               <span className="field__label">{t("settingsDataDir")}</span>
               <div className="field__row">
                 <span className="field__status mono">{shortPath(dataDir)}</span>
                 <button type="button" className="btn" onClick={() => { void bridge.changeDataDir?.(); }}>{t("settingsDataDirChange")}</button>
               </div>
               <p className="field__hint">{t("settingsDataDirHint")}</p>
+            </div>}
+              <div className="field">
+                <span className="field__label">{t("browserTitle")}</span>
+                <div className="field__row"><button type="button" className="btn" onClick={() => { bridge.clearBrowser().then((done) => { if (done) setCleared(true); }, (error: unknown) => setFailed(reason(error))); }}>{t("browserClear")}</button>{cleared && <span className="field__status" role="status"><Check size={14} aria-hidden />{t("settingsCleared")}</span>}</div>
+                <p className="field__hint">{t("settingsBrowserHint")}</p>
+              </div>
             </div>
           )}
         </div>

@@ -11,7 +11,7 @@ body {
   background: var(--bg-window);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui));
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
   overflow: auto;
@@ -30,7 +30,14 @@ button:active:not(:disabled) { transform: scale(0.97); }
 ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background: var(--scroll) content-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--text-faint); }
 
-code, pre, kbd { font-family: var(--font-mono); font-size: 13px; }
+code, pre, kbd { font-family: var(--font-mono); font-size: calc(13px * var(--ui)); }
+pre { font-size: calc(13px * var(--code)); }
+pre code { font-size: inherit; }
+/* 对话里的字跟“回复字号”走，里面的标题、表格一起变。 */
+.msg, .bubble { --ui: var(--reply); font-size: calc(14px * var(--ui)); }
+[data-wrap] :is(.codeblock__pre, .tool__output) { white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-width="wide"] { --column: 1000px; }
+[data-motion="less"] :is(*, *::before, *::after) { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 
 :focus-visible {
   outline: 2px solid var(--blue);
@@ -38,7 +45,7 @@ code, pre, kbd { font-family: var(--font-mono); font-size: 13px; }
   border-radius: 3px;
 }
 
-.mono { font-family: var(--font-mono); font-size: 13px; }
+.mono { font-family: var(--font-mono); font-size: calc(13px * var(--ui)); }
 
 .sr-only {
   position: absolute;
@@ -59,7 +66,7 @@ code, pre, kbd { font-family: var(--font-mono); font-size: 13px; }
   border-radius: var(--radius);
   background: var(--bg-surface);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui));
   font-weight: 500;
   white-space: nowrap;
 }
@@ -77,7 +84,7 @@ code, pre, kbd { font-family: var(--font-mono); font-size: 13px; }
 .btn--ghost { background: transparent; border-color: transparent; color: var(--text-secondary); }
 .btn--ghost:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
 
-.btn--sm { height: 26px; padding: 0 10px; border-radius: 8px; font-size: 12px; }
+.btn--sm { height: 26px; padding: 0 10px; border-radius: 8px; font-size: calc(12px * var(--ui)); }
 
 /* 线条图标统一细一点。 */
 .lucide { stroke-width: 1.75; }
@@ -91,7 +98,7 @@ code, pre, kbd { font-family: var(--font-mono); font-size: 13px; }
   }
 }
 
-.toast { position: fixed; z-index: 20; bottom: 22px; left: 50%; display: flex; align-items: center; gap: 9px; max-width: min(560px, 90vw); padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--bg-menu); box-shadow: 0 0 0 1px var(--danger-border), 0 12px 36px rgb(0 0 0 / 0.2); font-size: 13px; transform: translateX(-50%); animation: rise-in 220ms ease-out; }
+.toast { position: fixed; z-index: 20; bottom: 22px; left: 50%; display: flex; align-items: center; gap: 9px; max-width: min(560px, 90vw); padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--bg-menu); box-shadow: 0 0 0 1px var(--danger-border), 0 12px 36px rgb(0 0 0 / 0.2); font-size: calc(13px * var(--ui)); transform: translateX(-50%); animation: rise-in 220ms ease-out; }
 .toast > svg { flex: none; color: var(--danger); }
 @keyframes rise-in { from { opacity: 0; translate: 0 10px; } }
 

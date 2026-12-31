@@ -1,3 +1,4 @@
+import { DEFAULTS } from "../../desktop/renderer/src/lib/prefs.ts";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -313,7 +314,12 @@ describe("桌面版设置", () => {
     store.save({ model: "mine" });
     store.saveKey(" secret-key ");
     expect(() => store.saveKey("two words")).toThrow();
+    expect(store.get()).toMatchObject(DEFAULTS);
+    store.save({ uiSize: 16, sendWith: "mod", instructions: " 先说结论 " });
+    expect(() => store.save({ codeSize: 99 })).toThrow();
     const again = settingsStore(dir, cipher, env);
+    expect(again.get()).toMatchObject({ uiSize: 16, codeSize: DEFAULTS.codeSize, sendWith: "mod", instructions: "先说结论" });
+    expect(again.config().instructions).toBe("先说结论");
     expect(again.config()).toMatchObject({ apiKey: "secret-key", model: "mine" });
     expect(again.get()).toMatchObject({ keyFromEnv: false });
     expect(JSON.stringify(again.get())).not.toContain("secret-key");

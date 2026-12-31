@@ -34,6 +34,7 @@ export function createTerminal({ window, changed, serve }: TerminalOptions) {
   /** The one whose output is in the view. */
   let shown: Shell | undefined;
   let size = { cols: 80, rows: 16 };
+  let font = 13;
 
   const send = (channel: string, value: unknown) => { if (view && !view.webContents.isDestroyed()) view.webContents.send("terminal:" + channel, value); };
   const report = () => changed({ open, root });
@@ -108,6 +109,7 @@ export function createTerminal({ window, changed, serve }: TerminalOptions) {
       if (root !== folder) return;
       const shell = shells.get(folder) ?? start(folder);
       resize(shell);
+      send("font", font);
       if (shown !== shell) {
         shown = shell;
         send("reset", shell.past);
@@ -126,6 +128,10 @@ export function createTerminal({ window, changed, serve }: TerminalOptions) {
       shells.delete(folder);
       old?.pty.kill();
       await this.show(folder);
+    },
+    setFont(next: number) {
+      font = next;
+      send("font", font);
     },
     setBounds(next: Rectangle | null) {
       bounds = next ?? undefined;

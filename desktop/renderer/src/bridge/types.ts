@@ -1,3 +1,4 @@
+import type { Prefs } from "../lib/prefs.ts";
 export type Decision = "allow" | "deny" | "user_approved" | "user_denied";
 export type OutcomeStatus = "done" | "aborted" | "limit" | "rejected" | "length" | "error" | "stuck";
 export type RedactionType = "phone" | "landline" | "id_card" | "passport" | "travel_permit" | "company_id" | "bank_card" | "fund_account" | "card_auth" | "otp" | "email" | "api_key";
@@ -64,7 +65,7 @@ export interface ContextUsage {
 }
 /** 上下文上限的几档，单位词元。 */
 export const CONTEXT_LIMITS = [200_000, 500_000, 1_000_000] as const;
-export interface Settings {
+export interface Settings extends Prefs {
   contextTokens: number;
   /** 左下角显示的名字，没填就用应用名。 */
   name?: string;
@@ -78,7 +79,7 @@ export interface Settings {
   keyFromEnv?: boolean;
   dataDir?: string;
 }
-export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance" | "contextTokens" | "name" | "buddyName">>;
+export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance" | "contextTokens" | "name" | "buddyName" | keyof Prefs>>;
 
 export type Repeat = "daily" | "weekdays" | "weekly" | "monthly";
 /** 没有 at 表示一次性的任务已经跑过。 */

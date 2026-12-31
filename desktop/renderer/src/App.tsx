@@ -23,6 +23,7 @@ import { Toast } from "./components/Toast";
 import { reason } from "./lib/reason";
 import type { CommandId } from "./lib/commands";
 import { withFiles } from "./lib/files";
+import { PrefsContext, useLook } from "./hooks/usePrefs";
 import { useTheme } from "./hooks/useTheme";
 import { I18nProvider, useI18n } from "./i18n/I18nContext";
 
@@ -30,6 +31,7 @@ export function App({ bridge }: { bridge: AgentBridge }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   useEffect(() => { void bridge.getSettings().then(setSettings); }, [bridge]);
   useTheme(settings?.appearance ?? "system");
+  useLook(settings ?? undefined);
 
   const language = settings?.language;
   useEffect(() => {
@@ -39,7 +41,7 @@ export function App({ bridge }: { bridge: AgentBridge }) {
   if (!settings) return null;
   return (
     <I18nProvider lang={settings.language}>
-      <Shell bridge={bridge} settings={settings} onSettings={setSettings} />
+      <PrefsContext value={settings}><Shell bridge={bridge} settings={settings} onSettings={setSettings} /></PrefsContext>
     </I18nProvider>
   );
 }

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { calm } from "../lib/motion";
 import { advance } from "../lib/stream";
 
-export const still = () => document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const still = () => document.hidden || calm();
 
 /** 打开时已经写了很多，就从那里接着来，不从头放一遍。 */
 const FRESH = 240;

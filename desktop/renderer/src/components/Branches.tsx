@@ -2,6 +2,7 @@ import { ArrowUp, Check, ChevronRight, CornerUpLeft, MessagesSquare, Plus, Circl
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentBridge, Branch, StoredEvent } from "../bridge/types";
 import { useFollow } from "../hooks/useFollow";
+import { usePrefs } from "../hooks/usePrefs";
 import { useSession } from "../hooks/useSession";
 import { useI18n } from "../i18n/I18nContext";
 import { formatDuration, formatTokens } from "../lib/format";
@@ -146,6 +147,7 @@ function SideInput({ quote, running, onAsk, onBring }: { quote: string; running:
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [quoted, setQuoted] = useState(quote);
+  const { sendWith } = usePrefs();
   const [problem, setProblem] = useState<string>();
   const ask = () => {
     if (running || !text.trim()) return;
@@ -159,7 +161,7 @@ function SideInput({ quote, running, onAsk, onBring }: { quote: string; running:
       {onBring && <button type="button" className="btn btn--ghost btn--sm sideinput__bring" onClick={onBring}><CornerUpLeft size={13} aria-hidden />{t("sideBring")}</button>}
       <div className="sideinput__card">
         {quoted && <div className="quotechip"><CornerUpLeft size={14} aria-hidden /><span>“<RichText text={quoted.replace(/\s+/g, " ")} plain />”</span><button type="button" className="iconbtn" aria-label={t("quoteRemove")} title={t("quoteRemove")} onClick={() => setQuoted("")}><X size={14} aria-hidden /></button></div>}
-        <textarea autoFocus rows={2} value={text} maxLength={20_000} aria-label={t("sidePlaceholder")} placeholder={t("sidePlaceholder")} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); ask(); } }} />
+        <textarea autoFocus rows={2} value={text} maxLength={20_000} aria-label={t("sidePlaceholder")} placeholder={t("sidePlaceholder")} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && (sendWith === "enter" || event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); ask(); } }} />
         <button type="submit" className="composer__send" aria-label={t("sideSend")} title={t("sideSend")} disabled={running || !text.trim()}><ArrowUp size={16} aria-hidden /></button>
       </div>
       {problem !== undefined && <p className="field__error" role="alert">{problem}</p>}

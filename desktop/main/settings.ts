@@ -7,8 +7,10 @@ import type { AgentConfig } from "../../src/config.ts";
 import { atomicWrite } from "../../src/fs/atomic-write.ts";
 import { efforts } from "../../src/llm/models.ts";
 import { accessModes } from "../../src/security/approval.ts";
+import { DEFAULTS, MAX_INSTRUCTIONS, SIZES } from "../renderer/src/lib/prefs.ts";
 import type { Settings, SettingsPatch } from "../renderer/src/bridge/types.ts";
 
+const size = (name: keyof typeof SIZES) => z.int().min(SIZES[name][0]).max(SIZES[name][1]);
 export const patchSchema = z.strictObject({
   baseURL: z.url({ protocol: /^https?$/ }).max(500), model: z.string().trim().min(1).max(200),
   thinking: z.enum(["off", ...efforts]),
@@ -17,6 +19,9 @@ export const patchSchema = z.strictObject({
   buddyName: z.string().trim().max(20),
   contextTokens: z.int().min(8000).max(2_000_000),
   language: z.enum(["zh", "en"]), appearance: z.enum(["system", "light", "dark"]),
+  uiSize: size("uiSize"), replySize: size("replySize"), codeSize: size("codeSize"),
+  wrapCode: z.boolean(), wide: z.boolean(), calm: z.boolean(), sendWith: z.enum(["enter", "mod"]), foldSteps: z.boolean(),
+  instructions: z.string().trim().max(MAX_INSTRUCTIONS), notifyDone: z.boolean(), notifyAsk: z.boolean(), sound: z.boolean(),
 }).partial();
 const fileSchema = patchSchema.extend({ dataDir: z.string().optional() });
 
@@ -62,6 +67,7 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
       ...(saved.dataDir && { MY_AGENT_DATA_DIR: saved.dataDir }),
       ...(saved.contextTokens && { MY_AGENT_CONTEXT_TOKENS: String(saved.contextTokens) }),
     });
+    if (saved.instructions) base.instructions = saved.instructions;
     if (!saved.thinking) return base;
     return saved.thinking === "off" ? { ...base, thinking: "disabled" } : { ...base, thinking: "enabled", effort: saved.thinking };
   }
@@ -72,8 +78,9 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
     get(): Settings {
       const { baseURL, model, dataDir, thinking, contextTokens, effort = "high" } = config();
       const fromEnv = !key && !!env.MY_AGENT_API_KEY?.trim();
+      const prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) => [name, saved[name as keyof typeof DEFAULTS] ?? value])) as unknown as typeof DEFAULTS;
       return {
-        baseURL, model, dataDir, contextTokens, thinking: thinking === "enabled" ? effort : "off", access: access(), hasApiKey: !!currentKey(), keyFromEnv: fromEnv,
+        ...prefs, baseURL, model, dataDir, contextTokens, thinking: thinking === "enabled" ? effort : "off", access: access(), hasApiKey: !!currentKey(), keyFromEnv: fromEnv,
         language: saved.language ?? "zh", appearance: saved.appearance ?? "system",
         ...(saved.name && { name: saved.name }), buddyName: saved.buddyName || (saved.language === "en" ? "Sharky" : BUDDY_NAME), ...(avatar && { avatar }),
       };
