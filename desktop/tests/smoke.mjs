@@ -219,7 +219,8 @@ const cases = {
     await send(page, "再说一遍");
     await page.locator(".msg--user").nth(1).waitFor();
     const scroller = page.locator(".main__scroll");
-    await scroller.evaluate((element) => { element.scrollTop = 0; });
+    // 刚往上翻，滚动的通知还没到，新内容就来了。
+    await scroller.evaluate((element) => { element.scrollTop = 0; element.dispatchEvent(new Event("load")); });
     await page.getByText("四个命令都写完了").waitFor({ state: "attached" });
     assert.equal(await scroller.evaluate((element) => element.scrollTop), 0);
     await button(page, "回到最新").click();
@@ -488,7 +489,8 @@ const cases = {
     const panel = page.getByRole("complementary", { name: "子智能体" });
     await panel.getByText("src/pay/order.ts").waitFor();
     assert.equal(await panel.getByRole("tab").count(), 3);
-    await button(panel, "停止这个分支").click();
+    // 内容一直在长，不等它停稳。
+    await button(panel, "停止这个分支").click({ force: true });
     await tree.locator(".branch--stopped", { hasText: "支付模块" }).waitFor();
     await panel.getByRole("tab", { name: "登录流程" }).click();
     await panel.getByText("会话 30 天不过期").waitFor();
@@ -671,7 +673,7 @@ const cases = {
     await page.getByRole("button", { name: "写接口说明文档" }).click();
     const table = page.locator(".msg--agent table").first();
     await table.scrollIntoViewIfNeeded();
-    await table.evaluate((node) => { getSelection().selectAllChildren(node); window.dispatchEvent(new PointerEvent("pointerup")); });
+    await table.evaluate((node) => { node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); getSelection().selectAllChildren(node); node.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); });
     const bar = page.getByRole("toolbar", { name: "选中的文字" });
     await bar.waitFor();
     // 滚一点，浮条跟着走，不收起。

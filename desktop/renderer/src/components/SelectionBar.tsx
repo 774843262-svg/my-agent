@@ -27,7 +27,7 @@ export function SelectionBar({ area, onQuote, onSide }: SelectionBarProps) {
   useEffect(() => {
     const element = area.current;
     if (!element) return;
-    const close = () => { setPicked(undefined); setQuoting(false); setReply(""); };
+    const close = () => { shown.current = false; setPicked(undefined); setQuoting(false); setReply(""); };
     const check = () => {
       if (busy.current) return;
       const selection = window.getSelection();
@@ -41,8 +41,14 @@ export function SelectionBar({ area, onQuote, onSide }: SelectionBarProps) {
       setPicked({ text: text.slice(0, 4000), x: Math.min(Math.max(box.left + box.width / 2, frame.left + half), Math.max(frame.left + half, frame.right - half)), top: Math.max(box.top, frame.top + 110), bottom: box.bottom, below: box.top < frame.top + 110 && box.bottom < frame.bottom - 130 });
     };
     // 松开鼠标才出现，拖着选的时候不挡。
-    const up = () => setTimeout(check, 0);
-    const down = (event: PointerEvent) => { if (!bar.current?.contains(event.target as Node)) close(); };
+    // 点标题栏这些地方，选中的文字还留着，不能因此又冒出来。
+    let inside = false;
+    const up = () => { if (inside) setTimeout(check, 0); };
+    const down = (event: PointerEvent) => {
+      if (bar.current?.contains(event.target as Node)) { inside = false; return; }
+      inside = element.contains(event.target as Node);
+      close();
+    };
     // 用输入法时按 Esc 是取消选字，不能连写了一半的回复一起关掉。
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) close(); };
     const key = (event: KeyboardEvent) => { if (event.shiftKey) check(); };

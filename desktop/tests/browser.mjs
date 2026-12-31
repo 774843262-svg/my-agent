@@ -10,6 +10,8 @@ export async function withApp(run) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: 2, locale: "zh-CN", ...options });
     const page = await context.newPage();
     page.problems = [];
+    // SLOW=6 模拟慢六倍的机器，用来找只在慢机器上出现的问题。
+    if (process.env.SLOW) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.SLOW) });
     page.on("console", (message) => { if (["error", "warning"].includes(message.type())) page.problems.push(message.text()); });
     page.on("pageerror", (error) => page.problems.push(String(error)));
     page.on("request", (request) => { if (![origin + "/", "data:", "blob:"].some((start) => request.url().startsWith(start))) page.problems.push("外部请求 " + request.url()); });

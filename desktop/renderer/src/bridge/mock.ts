@@ -402,6 +402,8 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
       tell({ type: "user", turnId: "t1", content: pick(`看一遍“${title}”相关的代码，找出风险，给出文件和行号。`, `Read the code for “${title}”, find risks, and give files and lines.`) });
       for (const [step, path] of files.entries()) {
         await delay(500 + index * 260);
+        // 支付这一路多看一会儿，慢的机器上也来得及点停止。
+        if (index === 1 && step === files.length - 1) for (let i = 0; i < 30 && !this.branchStops.has(branchId); i++) await delay(100);
         if (this.branchStops.has(branchId)) {
           tell({ type: "turn_finished", turnId: "t1", status: "aborted", tokens: 0 });
           return show({ status: "stopped", steps: step, tokens: step * 2400, endedAt: Date.now() });

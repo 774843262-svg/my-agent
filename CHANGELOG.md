@@ -2,6 +2,23 @@
 
 Newest first. Each entry is one upload.
 
+## 31 December 2026, fifth upload
+
+### Fix the selection bar and scrolling, found on a slower machine
+
+**Quotes**
+
+- Clicking the title bar puts the bar beside selected text away. It came back at once, because the text stays selected there.
+
+**Interface**
+
+- Scrolling up while a reply is being written is no longer undone when new text arrives in the same moment.
+
+**Tests**
+
+- The interface tests can imitate a slow machine: SLOW=6 pnpm desktop:ui. That is how both faults were reproduced.
+- The demo helper that gets stopped works a little longer, so there is time to press the button.
+
 ## 31 December 2026, fourth upload
 
 ### Fix the queue, the terminal and specs after a second look

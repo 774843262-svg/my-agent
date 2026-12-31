@@ -75,6 +75,8 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   const [sendError, setSendError] = useState<string>();
   const [atEnd, setAtEnd] = useState(true);
   const stick = useRef(true);
+  /** 上次停在底部时的位置。 */
+  const placed = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
 
@@ -136,21 +138,33 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
     if (!element) return;
     const end = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
     stick.current = end;
+    if (end) placed.current = element.scrollTop;
     setAtEnd(end);
   };
   const toEnd = () => {
     const element = scroller.current;
-    if (element) element.scrollTop = element.scrollHeight;
+    if (!element) return;
+    element.scrollTop = element.scrollHeight;
+    placed.current = element.scrollTop;
   };
+  const follow = () => {
+    const element = scroller.current;
+    // 滚动的通知要晚一点才到。位置已经变高，就是用户刚往上翻了。
+    if (element && element.scrollTop < placed.current - 1 && element.scrollHeight - element.scrollTop - element.clientHeight >= 40) stick.current = false;
+    if (stick.current) toEnd();
+  };
+  // 换了页面，滚动从头算。
+  useLayoutEffect(() => { placed.current = 0; }, [view]);
 
   // 停在底部时跟着新内容走；用户往上翻了就不动。自己发消息时总是回到底部。
   useLayoutEffect(() => {
-    if (stick.current || lastEvent?.type === "user") toEnd();
+    if (lastEvent?.type === "user") toEnd();
+    else follow();
     measure();
   }, [events, lastEvent, status, view]);
   useLayoutEffect(() => {
     if (!scroller.current) return;
-    const observer = new ResizeObserver(() => { if (stick.current) toEnd(); });
+    const observer = new ResizeObserver(follow);
     observer.observe(scroller.current);
     return () => observer.disconnect();
   }, [view]);
@@ -186,7 +200,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   return (
     <div className={shown ? "split split--open" : "split"}>
     <main className="main">
-      <div ref={scroller} onLoadCapture={() => { const element = scroller.current; if (element && stick.current) element.scrollTop = element.scrollHeight; }} className="main__scroll" onScroll={measure} onTransitionEnd={measure}>
+      <div ref={scroller} onLoadCapture={follow} className="main__scroll" onScroll={measure} onTransitionEnd={measure}>
         <div className="main__inner">
           {status === "loading" && events.length === 0 && (
             <div className="loading" role="status">
