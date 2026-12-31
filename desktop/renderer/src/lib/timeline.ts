@@ -15,7 +15,7 @@ export interface PlanStep { title: string; status: "todo" | "doing" | "done" }
 
 export type Item =
   | { kind: "user"; key: string; content: string; trigger?: Extract<AgentEvent, { type: "user" }>["trigger"]; plan?: true }
-  | { kind: "reply"; key: string; content: string }
+  | { kind: "reply"; key: string; content: string; /** 还在一个字一个字出来。 */ partial?: true }
   | { kind: "reads"; key: string; calls: ToolCall[] }
   | { kind: "call"; key: string; call: ToolCall }
   | { kind: "branches"; key: string; call: ToolCall; branches: Branch[] }
@@ -56,6 +56,8 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
   const finishedTurns = new Set<string>();
 
   for (const { ts, event } of events) {
+    // 这两种不属于哪一轮。
+    if (event.type === "side" || event.type === "queue") continue;
     let turn = turns.get(event.turnId);
     if (!turn) {
       turn = { turnId: event.turnId, at: ts, items: [] };
@@ -68,7 +70,7 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
         break;
       case "reply":
       case "reply_partial":
-        if (event.content) turn.items.push({ kind: "reply", key: itemKey(event.turnId, turn.items), content: event.content });
+        if (event.content) turn.items.push({ kind: "reply", key: itemKey(event.turnId, turn.items), content: event.content, ...(event.type === "reply_partial" && { partial: true }) });
         break;
       case "tool_started": {
         const call: ToolCall = {

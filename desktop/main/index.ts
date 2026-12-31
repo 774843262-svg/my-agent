@@ -17,6 +17,7 @@ import { createHost } from "./host.ts";
 import { calls } from "./ipc.ts";
 import { renderPdf } from "./pdf.ts";
 import { renderPicture } from "./studio.ts";
+import { createTerminal } from "./terminal.ts";
 import { createPlugins } from "./plugins.ts";
 import type { Reply } from "./ipc.ts";
 import { settingsStore } from "./settings.ts";
@@ -49,13 +50,19 @@ const browser = createBrowser({
   changed: state => window?.webContents.send("agent:app", { type: "browser", state } satisfies AppEvent),
 });
 
+const terminal = createTerminal({
+  window: () => window, serve,
+  changed: state => window?.webContents.send("agent:app", { type: "terminal", state } satisfies AppEvent),
+});
+
 async function serve(request: Request) {
   const url = new URL(request.url);
   const path = join(root, decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname));
   if (request.method !== "GET" || url.origin !== origin && url.host !== "my-agent" || !path.startsWith(root + sep)) return new Response(null, { status: 404 });
   try {
     return new Response(new Uint8Array(await readFile(path)), {
-      headers: { "content-type": types[extname(path)] ?? "application/octet-stream", "content-security-policy": policy, "x-content-type-options": "nosniff" },
+      headers: { "content-type": types[extname(path)] ?? "application/octet-stream", // The terminal page draws its own styles. It shows no text from the model and nothing can be loaded into it.
+        "content-security-policy": url.pathname === "/terminal.html" ? policy.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'") : policy, "x-content-type-options": "nosniff" },
     });
   } catch {
     return new Response(null, { status: 404 });
@@ -261,6 +268,15 @@ function start() {
       if (!settings.hasKey()) throw new Error("还没有填写 API 密钥，请到“设置”里填写。");
       return listModels(settings.config());
     },
+    openTerminal: (id, text) => terminal.show(host.folder(id), text),
+    restartTerminal: id => terminal.restart(host.folder(id)),
+    async closeTerminal() {
+      terminal.hide();
+    },
+    async placeTerminal(bounds) {
+      terminal.setBounds(bounds);
+    },
+    terminalSelection: () => terminal.selection(),
     async getBrowser() {
       return browser.state();
     },
@@ -369,6 +385,7 @@ function start() {
     event.preventDefault();
     stopReminders();
     buddy.stop();
+    terminal.close();
     const limit = new Promise(resolve => setTimeout(resolve, 5000));
     void Promise.race([host.close(), limit]).finally(() => app.exit(0));
   });

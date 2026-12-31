@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { rgPath } from "@vscode/ripgrep";
 import { build } from "vite";
@@ -13,11 +13,11 @@ const out = here("build/app/");
 await build({ configFile: here("vite.config.ts"), mode: mock ? "mock" : "production", logLevel: "warn" });
 if (!mock) {
   // The preload script runs in Electron's sandbox, which only loads CommonJS.
-  for (const [entry, file, format] of [["main/index.ts", "main.js", "es"], ["preload/index.ts", "preload.cjs", "cjs"]] as const) {
+  for (const [entry, file, format] of [["main/index.ts", "main.js", "es"], ["preload/index.ts", "preload.cjs", "cjs"], ["preload/terminal.ts", "terminal-preload.cjs", "cjs"]] as const) {
     await build({
       configFile: false, logLevel: "warn", publicDir: false,
       resolve: { alias: { "@vscode/ripgrep": here("main/rg.ts") } },
-      ssr: { noExternal: true, external: ["electron"] },
+      ssr: { noExternal: true, external: ["electron", "node-pty"] },
       build: { ssr: here(entry), target: "node24", outDir: out, emptyOutDir: false, minify: false, rollupOptions: { output: { entryFileNames: file, format, codeSplitting: false } } },
     });
   }
@@ -25,6 +25,11 @@ if (!mock) {
   copyFileSync(rgPath, out + "bin/rg");
   execFileSync("/usr/bin/swiftc", ["-O", "-o", out + "bin/mac-helper", here("../src/native/helper.swift")], { stdio: "inherit" });
   await installCua(out);
+  // The terminal library loads its own compiled files, so it stays as it is, for this kind of Mac only.
+  const pty = here("../node_modules/node-pty/");
+  const helper = `prebuilds/darwin-${process.arch}/`;
+  for (const part of ["package.json", "LICENSE", "lib", helper]) cpSync(pty + part, out + "node_modules/node-pty/" + part, { recursive: true, dereference: true, filter: path => !/\.(map|test\.js)$/.test(path) });
+  chmodSync(out + "node_modules/node-pty/" + helper + "spawn-helper", 0o755);
   cpSync(here("../src/skills/builtin/"), out + "skills", { recursive: true });
   cpSync(here("assets/"), out, { recursive: true, filter: path => !path.endsWith(".icns") && !path.endsWith(".svg") });
   writeFileSync(out + "package.json", JSON.stringify({ name: "my-agent", productName: "my-agent", version: VERSION, type: "module", main: "main.js" }, null, 2) + "\n");

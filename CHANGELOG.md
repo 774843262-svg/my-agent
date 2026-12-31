@@ -2,6 +2,40 @@
 
 Newest first. Each entry is one upload.
 
+## 31 December 2026, third upload
+
+### Add side conversations, quotes, runnable code, a terminal and queued messages
+
+**Selected text**
+
+- Selecting part of a reply shows a small bar: ask in a side conversation, quote or read aloud (SelectionBar.tsx).
+- A quote can get a remark on the spot. It waits above the input and goes out with the message. Masked values stay masked in quotes (lib/quotes.ts).
+
+**Side conversations**
+
+- They start from what the main conversation knows, run beside it, even while it works, and add nothing to it (src/agent/branches.ts). They can read and search, not change anything.
+- They have their own log, survive a restart and open in the panel on the right. An answer can be brought back as a quote (Branches.tsx).
+- Approvals from the main conversation, helpers and side conversations are asked one at a time.
+
+**Running code**
+
+- Code blocks in Python, JavaScript and shell have a run button once the reply is complete. They run in the offline sandbox of the agent, and the result can be handed to it (RunCode.tsx, desktop/main/host.ts).
+
+**Terminal**
+
+- The user's own shell, one per project folder, below the conversation (desktop/main/terminal.ts). It uses node-pty and xterm.js, both MIT.
+- It is drawn in an isolated view with its own messages. The main window can only paste into it. Control and invisible characters are removed, and nothing runs before the user presses Return.
+- Commands from a reply can be put at the prompt, and selected output can be handed to the agent.
+
+**Input**
+
+- Attachments show as cards with their type, name and folder (FileChip.tsx).
+- Cmd+Return lines up messages while the agent works. They can be edited or removed, and wait after a stop or an error.
+
+**Tests**
+
+- tests/unit/sides.test.ts, four new interface tests, and desktop/tests/terminal.mjs for the terminal, running code and side conversations in the real app.
+
 ## 31 December 2026, second upload
 
 ### Add drawing, spec-driven development, prompt improvement, reading aloud and a progress card

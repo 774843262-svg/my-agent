@@ -31,6 +31,8 @@ import type { Access } from "../../src/security/approval.ts";
 import { guardedPath } from "../../src/security/workspace-guard.ts";
 import { listSessions, readSession } from "../../src/session/jsonl-store.ts";
 import { sessionLabels } from "../../src/session/labels.ts";
+import { report, runSandboxed } from "../../src/sandbox/run.ts";
+import { runCode } from "../../src/tools/run-code.ts";
 import { openAgent, workspace } from "../../src/session/open-agent.ts";
 import type { Browser } from "../../src/tools/browser.ts";
 import type { RenderPicture } from "../../src/tools/draw.ts";
@@ -39,6 +41,8 @@ import type { AgentBridge, AgentEvent, ApprovalAction, ContextUsage, SessionSumm
 import { converter, fromMask, history } from "./convert.ts";
 
 const PARTIAL_MS = 40;
+/** For code blocks the user runs. */
+const RUN_SECONDS = 300;
 
 type Request = { callId: string; event: AgentEvent; answer(value: { text: string; approved: boolean; remember: boolean } | undefined): void };
 
@@ -57,6 +61,9 @@ interface Live {
   compact(): Promise<void>;
   helpers: ReturnType<typeof branches>;
   told: Map<string, () => StoredEvent[]>;
+  /** Messages the user lined up while it was working. */
+  queue: string[];
+  setQueue(items: string[]): void;
   modes: Modes;
   setModes(modes: Modes): void;
   /** After a turn that was stopped, failed or cut off the goal waits for the user. */
@@ -83,7 +90,7 @@ export interface HostOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "loadBranch" | "stopBranch" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo" | "improvePrompt"
+type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "loadBranch" | "stopBranch" | "askSide" | "queueMessages" | "runCode" | "stopCode" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo" | "improvePrompt"
   | "getNotebook" | "cancelReminder" | "forget">;
 
 export function titleFrom(text: string) {
@@ -153,12 +160,17 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       settings: () => ({ ...(agent.thinking && { thinking: agent.thinking }), ...(agent.contextTokens && { contextTokens: agent.contextTokens }) }),
       callId: () => callId,
       approver: branch => ({ approve: (action, signal) => approveFor(branch, action, signal) }),
-      watch(branch) {
-        const seen: StoredEvent[] = [];
-        const view = converter(stored => {
+      history: () => agent.history,
+      system: () => opened.base.system?.() ?? [],
+      watch(branch, resumed) {
+        const push = (stored: StoredEvent) => {
           seen.push(stored);
           emit(branch.id, stored);
-        });
+        };
+        const past = resumed ? history(readSession(branchDir(settings.dataDir, id), branch.id), []) : undefined;
+        const seen: StoredEvent[] = [...past?.events ?? []];
+        const view = past?.convert ?? converter(push);
+        past?.redirect(push);
         told.set(branch.id, () => text ? [...seen, { ts: now(), event: { type: "reply_partial", turnId: view.turnId(), content: text } }] : [...seen]);
         let text = "";
         let waiting: NodeJS.Timeout | undefined;
@@ -181,7 +193,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
               partial("");
               view.finish(now(), { status: next.status === "done" ? "done" : next.status === "stopped" ? "aborted" : "error" });
             }
-            emit(id, { ts: now(), event: { type: "branch", turnId: convert.turnId(), callId: next.callId, branch: next } });
+            emit(id, { ts: now(), event: next.kind === "side" ? { type: "side", turnId: turnId(), branch: next } : { type: "branch", turnId: convert.turnId(), callId: next.callId, branch: next } });
           },
         };
       },
@@ -241,18 +253,21 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       if (answer.approved && answer.remember && key) remembered.add(key);
       return { approved: answer.approved, ...(!answer.approved && answer.text && { reason: answer.text }) };
     }
-    /** Helpers run side by side, but the user answers one question at a time. */
+    /** Helpers and side conversations run beside the main one, but the user answers one question at a time. */
+    function queued<T>(ask: () => Promise<T>): Promise<T> {
+      const mine = asking.then(ask);
+      asking = mine.catch(() => {});
+      return mine;
+    }
     function approveFor(branch: Branch, action: Action, signal: AbortSignal) {
-      const mine = asking.then(async () => {
+      return queued(async () => {
         const call = "b" + ++asked;
-        const turn = convert.turnId();
+        const turn = turnId();
         const result = await consent(action, { type: "approval_requested", turnId: turn, callId: call, action: describe(action, root), branch: branch.title }, signal);
         // Takes the question off the screen. The real call is recorded in the helper's own log.
         emit(id, { ts: now(), event: { type: "tool_decided", turnId: turn, callId: call, decision: result.approved ? "user_approved" : "user_denied" } });
         return result;
       });
-      asking = mine.catch(() => {});
-      return mine;
     }
     const agent: Agent = {
       ...base, undo: undoHistory(), registry: guardedRegistry(base.registry, () => !!session.modes.plan),
@@ -270,7 +285,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       },
       approver: {
         async approve(action, signal) {
-          return consent(action, { type: "approval_requested", turnId: convert.turnId(), callId, action: describe(action, root) }, signal);
+          return queued(() => consent(action, { type: "approval_requested", turnId: convert.turnId(), callId, action: describe(action, root) }, signal));
         },
       },
       events: {
@@ -287,7 +302,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
           callId = convert.callId(call.id);
         },
         async ask({ question, options, plan, pages }, signal) {
-          return (await request({ type: "question_requested", turnId: convert.turnId(), callId, question, ...(options && { options }), ...(plan && { plan }), ...(pages && { pages }) }, signal))?.text;
+          return (await queued(() => request({ type: "question_requested", turnId: convert.turnId(), callId, question, ...(options && { options }), ...(plan && { plan }), ...(pages && { pages }) }, signal)))?.text;
         },
       },
     };
@@ -296,6 +311,11 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       title: titleFrom(events.flatMap(({ event }) => event.type === "user" && event.content ? [event.content] : [])[0] ?? ""),
       // After a restart nothing continues by itself: the user resumes the goal.
       modes: rested(modeStore(settings.dataDir).get(resume ?? "")),
+      queue: [],
+      setQueue(items) {
+        session.queue = items;
+        emit(id, { ts: now(), event: { type: "queue", turnId: turnId(), items } });
+      },
       setModes(modes) {
         session.modes = modes;
         modeStore(config().dataDir).set(id, modes);
@@ -365,6 +385,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       },
       async close() {
         session.controller?.abort();
+        helpers.stopAll();
         await opened.close();
       },
     };
@@ -424,7 +445,8 @@ export function createHost({ config, access, emit, attention, client, buddyName,
   }
   /** Puts the helpers of a stored session back at the calls that sent them out. */
   function branchEvents(list: Branch[], events: StoredEvent[]): StoredEvent[] {
-    return list.flatMap(branch => {
+    return list.flatMap((branch): StoredEvent[] => {
+      if (branch.kind === "side") return [{ ts: new Date(branch.startedAt).toISOString(), event: { type: "side" as const, turnId: events.at(-1)?.event.turnId ?? "t1", branch } }];
       const call = events.find(({ event }) => event.type === "tool_started" && event.callId === branch.callId);
       return call ? [{ ts: new Date(branch.startedAt).toISOString(), event: { type: "branch" as const, turnId: call.event.turnId, callId: branch.callId, branch } }] : [];
     });
@@ -435,6 +457,16 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     return { store, items: () => store.all().filter(m => path || m.scope === "user") };
   }
 
+  /** Code blocks the user is running, by session. */
+  const runs = new Map<string, AbortController>();
+  /** Sends what was lined up, one after the other. Whatever is left after a stop or an error waits for the user. */
+  async function drain(session: Live) {
+    while (session.queue.length && !session.controller) {
+      const [text, ...rest] = session.queue;
+      session.setQueue(rest);
+      if (!await session.send(session.modes.plan ? planned(text!) : text!, new AbortController())) return;
+    }
+  }
   const host: Host = {
     async listSessions() {
       const home = buddyRoot();
@@ -454,6 +486,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       const turnId = session.events.at(-1)?.event.turnId ?? "t1";
       return [...session.events, ...(session.modes.plan || session.modes.goal ? [{ ts, event: { type: "modes" as const, turnId, modes: session.modes } }] : []),
         ...branchEvents(branchStore(config().dataDir, id).list(), session.events),
+        ...(session.queue.length ? [{ ts, event: { type: "queue" as const, turnId, items: session.queue } }] : []),
         ...(session.partial ? [{ ts, event: { type: "reply_partial" as const, turnId, content: session.partial } }] : []),
         ...(session.request ? [{ ts, event: session.request.event }] : [])];
     },
@@ -504,6 +537,34 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     async stopBranch(id, branch) {
       live.get(id)?.helpers.stop(branch);
     },
+    async runCode(id, language, code) {
+      const root = permit(find(id).workspace);
+      if (runs.has(id)) throw Error("上一段还在运行，先停止");
+      const controller = new AbortController();
+      runs.set(id, controller);
+      const started = Date.now();
+      try {
+        const args = { workspaceRoot: root, fileState: new Map<string, string>(), signal: controller.signal };
+        // The same sandbox the agent uses: this project only, no network.
+        const { content, isError } = language === "bash"
+          ? report(await runSandboxed({ root, command: code, timeout: RUN_SECONDS, signal: controller.signal, limit: 60 * 1024 }))
+          : await runCode(join(config().dataDir, "python")).execute({ language, code, timeout_sec: RUN_SECONDS }, args);
+        return { output: content.replace(/^Exit code 0\n?/, "").trimEnd(), ok: !isError, ms: Date.now() - started };
+      } finally {
+        runs.delete(id);
+      }
+    },
+    async stopCode(id) {
+      runs.get(id)?.abort();
+    },
+    async askSide(id, side, text) {
+      const session = await resume(id);
+      if (session.root === buddyRoot()) throw Error("小鲨鱼的聊天里没有支线对话");
+      const question = text.split("\n").findLast(line => line.trim() && !line.startsWith(">")) ?? text;
+      const { id: started, done } = session.helpers.ask(side ?? undefined, text, titleFrom(question).slice(0, 40));
+      done.catch(() => {});
+      return started;
+    },
     async compactSession(id) {
       const session = await resume(id);
       if (session.controller) throw Error("等这一轮结束再压缩");
@@ -519,7 +580,17 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       if (buddy) return;
       // A message does not end the goal. Stopping its answer does pause it.
       if (!done) session.rest();
+      else await drain(session);
       await session.pursue();
+    },
+    async queueMessages(id, items) {
+      const session = await resume(id);
+      if (session.root === buddyRoot()) throw Error("小鲨鱼的聊天里不能排队");
+      session.setQueue(items);
+      if (!session.controller) {
+        await drain(session);
+        await session.pursue();
+      }
     },
     async cancel(id) {
       live.get(id)?.controller?.abort();
@@ -616,6 +687,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       return guardedPath(permit(info.workspace), path);
     },
     async close() {
+      for (const run of runs.values()) run.abort();
       await Promise.all([...live.values()].map(session => session.close()));
     },
   };

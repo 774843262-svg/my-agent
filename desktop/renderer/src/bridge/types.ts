@@ -22,6 +22,8 @@ export type AgentEvent =
   /** branch 是哪个子智能体在问。 */
   | { type: "approval_requested"; turnId: string; callId: string; action: ApprovalAction; branch?: string }
   /** 子智能体的进展，每次都带完整的样子，后面的取代前面的。 */
+  | { type: "queue"; turnId: string; /** 排着队等这一轮做完再发的消息。 */ items: string[] }
+  | { type: "side"; turnId: string; /** 用户自己开的支线对话。 */ branch: Branch }
   | { type: "branch"; turnId: string; callId: string; branch: Branch }
   | { type: "question_requested"; turnId: string; callId: string; question: string; options?: string[]; /** 要用户过目的计划。 */ plan?: string; /** 要用户过目的一份规范，plan 是它的名字。 */ pages?: { path: string; text: string }[] }
   /** 目标或计划模式变了，带着现在的样子。 */
@@ -39,7 +41,7 @@ export type AgentEvent =
 /** 一个子智能体。callId 是把它派出去的那次调用，doing 是正在用的工具。 */
 export interface Branch {
   id: string; callId: string; title: string; status: "running" | "done" | "failed" | "stopped";
-  steps: number; tokens: number; startedAt: number; endedAt?: number | undefined; doing?: string | undefined;
+  steps: number; tokens: number; startedAt: number; endedAt?: number | undefined; doing?: string | undefined; /** 用户自己开的支线对话。 */ kind?: "side" | undefined;
 }
 /** 长期目标：agent 自己一轮轮推进，直到完成、受阻或用完次数。 */
 export interface Goal { text: string; status: "active" | "paused" | "blocked" | "done"; round: number; max: number; note?: string | undefined }
@@ -88,7 +90,9 @@ export interface BuddyState { tasks: BuddyTask[]; /** 可以主动来找用户�
 /** 内置浏览器现在的样子。problem 是没打开的原因，download 表示拦下了一次下载。 */
 export interface BrowserState { open: boolean; url: string; title: string; loading: boolean; back: boolean; forward: boolean; problem?: string }
 /** 应用菜单、菜单栏图标和通知让窗口做的事。 */
-export type AppEvent = { type: "open"; view: "buddy" | "new" | "settings" | "search" } | { type: "buddy" } | { type: "browser"; state: BrowserState };
+export type AppEvent = { type: "open"; view: "buddy" | "new" | "settings" | "search" } | { type: "buddy" } | { type: "browser"; state: BrowserState } | { type: "terminal"; state: TerminalState };
+/** 终端是用户自己的 shell，每个项目文件夹一个。root 是正在显示的那个文件夹。 */
+export interface TerminalState { open: boolean; root: string }
 
 export interface ReminderItem { id: number; text: string; at: number; repeat?: Repeat }
 export interface MemoryItem { id: string; scope: "user" | "project"; text: string }
@@ -130,6 +134,20 @@ export interface AgentBridge {
   setMode(id: string, change: ModeChange): Promise<void>;
   /** 一个子智能体的完整过程。它进行中的变化用 subscribe(分支编号) 收。 */
   loadBranch(id: string, branch: string): Promise<StoredEvent[]>;
+  /** 在支线对话里问。side 为空就新开一条，返回它的编号，回答从订阅里来。 */
+  askSide(id: string, side: string | null, text: string): Promise<string>;
+  /** 运行回答里的一段代码，和 agent 用同一个沙箱：只能动这个项目，不能联网。 */
+  runCode(id: string, language: "python" | "javascript" | "bash", code: string): Promise<{ output: string; ok: boolean; ms: number }>;
+  /** 换掉整个队列。没在运行时马上开始发。 */
+  queueMessages(id: string, items: string[]): Promise<void>;
+  /** 打开这个会话的项目的终端。text 只是放到提示符后面，由用户自己按回车。 */
+  openTerminal(id: string, text?: string): Promise<void>;
+  restartTerminal(id: string): Promise<void>;
+  closeTerminal(): Promise<void>;
+  placeTerminal(bounds: { x: number; y: number; width: number; height: number } | null): Promise<void>;
+  /** 终端里选中的文字。 */
+  terminalSelection(): Promise<string>;
+  stopCode(id: string): Promise<void>;
   stopBranch(id: string, branch: string): Promise<void>;
   /** 存成 ZIP，位置由用户选。返回 false 表示没有选。 */
   exportSession(id: string): Promise<boolean>;

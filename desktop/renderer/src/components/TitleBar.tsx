@@ -1,4 +1,4 @@
-import { Ellipsis, FolderOpen, PanelLeft, PencilLine, Pin, PinOff, Trash2 } from "lucide-react";
+import { Ellipsis, FolderOpen, PanelLeft, PencilLine, Pin, PinOff, SquareTerminal, Trash2 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { SessionSummary } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
@@ -14,10 +14,13 @@ interface TitleBarProps {
   sidebarOpen: boolean;
   onSidebar(): void;
   onShowProject(id: string): Promise<void>;
+  /** 终端开着没有。 */
+  terminal: boolean;
+  onTerminal(id: string): void;
 }
 
 /** 会话上面的一条：标题和它的菜单在左，打开项目文件夹在右。 */
-export function TitleBar({ session, actions, tail, sidebarOpen, onSidebar, onShowProject }: TitleBarProps) {
+export function TitleBar({ session, actions, tail, sidebarOpen, onSidebar, onShowProject, terminal, onTerminal }: TitleBarProps) {
   const { t } = useI18n();
   const menu = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<string>();
@@ -64,6 +67,7 @@ export function TitleBar({ session, actions, tail, sidebarOpen, onSidebar, onSho
           <span className="topbar__space" />
           {gone === session.id && <span className="topbar__gone" role="alert">{t("projectGone")}</span>}
           <button type="button" className="topbar__project" title={shortPath(session.workspace)} onClick={() => { setGone(undefined); onShowProject(session.id).catch(() => setGone(session.id)); }}><FolderOpen size={15} aria-hidden /><span>{t("showProject")}</span></button>
+          <button type="button" className="topbar__project" aria-pressed={terminal} onClick={() => onTerminal(session.id)}><SquareTerminal size={15} aria-hidden /><span>{t("terminal")}</span></button>
         </>
       )}
       {!session && <span className="topbar__space" />}

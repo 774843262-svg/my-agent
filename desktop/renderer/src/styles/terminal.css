@@ -1,0 +1,3 @@
+html, body { height: 100%; margin: 0; overflow: hidden; background: #FBFCFE; }
+#terminal { box-sizing: border-box; height: 100%; padding: 8px 4px 6px 14px; }
+@media (prefers-color-scheme: dark) { html, body { background: #12151B; } }

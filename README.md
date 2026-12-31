@@ -53,6 +53,13 @@ The desktop app and the terminal share the same kernel and data directory. `src/
 - *Spec* works from requirements: the agent writes a proposal, requirements with scenarios and a task list in the [OpenSpec](https://github.com/Fission-AI/OpenSpec) format. Nothing is written until you approve it. Tasks are ticked as they are done and checked, and the finished change is merged into the project's specs. The files pass `openspec validate --strict`.
 - *Improve prompt* turns a rough request into a clear one and puts it back into the input. You decide whether to send it. Private values are masked on the way and must all come back.
 - Replies can be read aloud with the voices of macOS, at 1, 1.25, 1.5, 1.75 or 2 times the speed. Nothing leaves the Mac for this.
+- Select part of a reply to quote it, with a remark if you like, to hear it, or to ask about it in a side conversation. A side conversation knows what was said so far, can look things up but change nothing, and leaves the main one as it is. Its answer can be brought back with one click.
+
+  ![A side conversation next to the main one, with a quote and an attachment in the input](docs/images/side.png)
+
+- Python, JavaScript and shell code in a reply runs with one click, in the same offline sandbox the agent uses. The result can be handed to the agent.
+- The terminal below the conversation is your own shell in the project folder, outside the sandbox. The agent cannot reach it. It is a view of its own: the window that shows replies can only paste into it, without control characters, and nothing runs until you press Return. Several lines are refused when the running program would execute them at once.
+- While the agent works, Cmd+Return lines up the next message. It is sent when the turn is done.
 - The ring next to the model shows how full the context is. Click it to see what fills it, set the limit or compress now. The total comes from the service, and the split is estimated.
 - The little shark is someone to talk to, in one long chat of its own, under whatever name you give it. It gives its own view instead of repeating yours, and says it is an AI when asked. It can also do things later: ask for something every morning, or add it in the panel on the right. Due tasks run in that chat under the same permissions, so anything that needs approval waits for you. It may speak first, at most once a day and never at night, and you can turn that off.
 

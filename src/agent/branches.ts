@@ -22,6 +22,8 @@ const branchSchema = z.strictObject({
   steps: z.int().nonnegative(), tokens: z.int().nonnegative(), startedAt: z.number(), endedAt: z.number().optional(),
   /** The tool in use right now, and what it is looking at. */
   doing: z.string().optional(),
+  /** A conversation the user started beside the main one, not a helper. */
+  kind: z.literal("side").optional(),
 });
 export type Branch = z.infer<typeof branchSchema>;
 
@@ -73,6 +75,23 @@ function brief(root: string): Message {
   };
 }
 
+const aside: Message = {
+  role: "system",
+  content: "This is a side conversation. It branched off from the conversation above, whose main task may still be running. The user asks about it here so that the main task is not disturbed. "
+    + "Answer the question directly and briefly. Do not continue the main task. Here you can only read and search. If something should be changed, say what, and the user can take it to the main conversation.",
+};
+
+/** The part of a running conversation that is complete: no tool call without its result. */
+export function settled(history: Message[]): Message[] {
+  const list = history.slice(Math.max(0, history.findIndex(message => message.role !== "system")));
+  for (let i = 0; i < list.length; i++) {
+    const message = list[i]!;
+    const calls = message.role === "assistant" ? message.tool_calls?.length ?? 0 : 0;
+    if (calls && list.slice(i + 1, i + 1 + calls).filter(item => item.role === "tool").length < calls) return structuredClone(list.slice(0, i));
+  }
+  return list[0]?.role === "system" ? [] : structuredClone(list);
+}
+
 /** The path, pattern or query of a call, for the status line. */
 function target(raw: string) {
   try {
@@ -108,36 +127,36 @@ export interface BranchOptions {
   approver(branch: Branch): Approver;
   /** The call in the parent session that the helpers belong to. */
   callId(): string;
-  watch(branch: Branch): BranchWatcher;
+  /** `resumed` is set when an older side conversation goes on. */
+  watch(branch: Branch, resumed: boolean): BranchWatcher;
+  /** The main conversation, which side conversations start from. */
+  history(): Message[];
+  system(): Message[];
 }
 
 /** The tool that sends out helpers, and a way to stop one of them. */
 export function branches(options: BranchOptions) {
   const running = new Map<string, AbortController>();
 
-  async function run(title: string, prompt: string, signal: AbortSignal): Promise<string> {
-    const { dataDir, root } = options;
-    const store = branchStore(dataDir, options.session());
-    const log = openSession(branchDir(dataDir, options.session()), root, options.model());
-    const branch: Branch = { id: log.id, callId: options.callId(), title, status: "running", steps: 0, tokens: 0, startedAt: Date.now() };
-    const watcher = options.watch(branch);
+  /** Runs beside the main conversation with a log of its own. It can read, but not change anything. */
+  function begin(branch: Branch, log: ReturnType<typeof openSession>, resumed: boolean, system: Message[], history: Message[], signal?: AbortSignal) {
+    const store = branchStore(options.dataDir, options.session());
+    const watcher = options.watch(branch, resumed);
     const update = (change: Partial<Branch>) => {
       Object.assign(branch, change);
       if (branch.status !== "running") delete branch.doing;
       store.put({ ...branch });
       watcher.changed({ ...branch });
     };
-    update({});
     const stop = new AbortController();
-    running.set(log.id, stop);
-    const both = AbortSignal.any([signal, stop.signal]);
-    const system = [brief(root), ...options.notes()];
+    running.set(branch.id, stop);
     const agent: Agent = {
       client: options.client, hooks: options.hooks(), registry: readOnly(options.registry()), approver: options.approver(branch),
-      ...options.settings(), maxSteps: MAX_STEPS, history: [], system: () => system,
+      ...options.settings(), maxSteps: MAX_STEPS, history, system: () => system,
       store: {
         append(event) {
-          log.append(event);
+          // These count from the start of the history, which for a side conversation is not in its log.
+          if (branch.kind !== "side" || event.type !== "compaction" && event.type !== "prune") log.append(event);
           watcher.append(event);
           if (event.type === "assistant") branch.tokens += event.usage?.totalTokens ?? 0;
         },
@@ -153,6 +172,24 @@ export function branches(options: BranchOptions) {
         },
       },
     };
+    update({});
+    return {
+      agent, signal: signal ? AbortSignal.any([signal, stop.signal]) : stop.signal,
+      end(problem: string, stopped: boolean) {
+        running.delete(branch.id);
+        const status = stopped ? "stopped" as const : problem ? "failed" as const : "done" as const;
+        update({ status, endedAt: Date.now() });
+        return status;
+      },
+    };
+  }
+  const reason = (error: unknown) => "error: " + (error instanceof Error ? options.hooks().privacy.text(error.message) : "unknown");
+
+  async function run(title: string, prompt: string, signal: AbortSignal): Promise<string> {
+    const { dataDir, root } = options;
+    const log = openSession(branchDir(dataDir, options.session()), root, options.model());
+    const branch: Branch = { id: log.id, callId: options.callId(), title, status: "running", steps: 0, tokens: 0, startedAt: Date.now() };
+    const { agent, signal: both, end } = begin(branch, log, false, [brief(root), ...options.notes()], [], signal);
     let report = "";
     let problem = "";
     try {
@@ -160,18 +197,30 @@ export function branches(options: BranchOptions) {
       report = agent.history.findLast(message => message.role === "assistant" && message.content)?.content ?? "";
       if (outcome.status === "limit") {
         // Out of rounds: one last request, without tools, so the work so far is not lost.
-        const end = await runTurn({ ...agent, registry: { specs: [], get: () => undefined }, maxSteps: 1 }, "Your rounds are used up. Write your report now from what you have, and say what is still open.", { workspaceRoot: root, fileState: new Map(), signal: both });
+        const last = await runTurn({ ...agent, registry: { specs: [], get: () => undefined }, maxSteps: 1 }, "Your rounds are used up. Write your report now from what you have, and say what is still open.", { workspaceRoot: root, fileState: new Map(), signal: both });
         report = agent.history.findLast(message => message.role === "assistant" && message.content)?.content ?? "";
-        if (end.status !== "done") problem = end.status;
+        if (last.status !== "done") problem = last.status;
       } else if (outcome.status !== "done") problem = outcome.status + (outcome.detail ? ": " + outcome.detail : "");
     } catch (error) {
-      problem = "error: " + (error instanceof Error ? options.hooks().privacy.text(error.message) : "unknown");
+      problem = reason(error);
     }
-    running.delete(log.id);
-    const status = both.aborted ? "stopped" : problem ? "failed" : "done";
-    update({ status, endedAt: Date.now() });
+    const status = end(problem, both.aborted);
     const note = status === "stopped" ? "Stopped by the user before it finished." : problem ? "Did not finish (" + problem.slice(0, 300) + ")." : "Finished.";
     return `## ${title}\n${note}\n${cap(report, REPORT_BYTES) || "(no report)"}`;
+  }
+
+  /** Asks beside the main conversation. Returns its id at once, the answer arrives through the watcher. */
+  function ask(id: string | undefined, text: string, title: string): { id: string; done: Promise<void> } {
+    if (id && running.has(id)) throw Error("上一个问题还没有答完");
+    const { dataDir, root } = options;
+    const log = openSession(branchDir(dataDir, options.session()), root, options.model(), id);
+    const old = id ? branchStore(dataDir, options.session()).list().find(item => item.id === id) : undefined;
+    const branch: Branch = { ...(old ?? { id: log.id, callId: "", title, steps: 0, tokens: 0, startedAt: Date.now() }), kind: "side", status: "running" };
+    delete branch.endedAt;
+    const { agent, signal, end } = begin(branch, log, !!old, [...options.system(), aside], [...settled(options.history()), ...structuredClone(log.history).filter(message => message.role !== "system")]);
+    const done = runTurn(agent, text, { workspaceRoot: root, fileState: new Map(), signal })
+      .then(({ status }) => status === "done" ? "" : status, reason).then(problem => { end(problem, signal.aborted); });
+    return { id: log.id, done };
   }
 
   const delegate = defineTool({
@@ -188,7 +237,10 @@ export function branches(options: BranchOptions) {
     },
   });
   return {
-    tool: delegate as Tool,
+    tool: delegate as Tool, ask,
+    stopAll() {
+      for (const controller of running.values()) controller.abort();
+    },
     /** False when it is not running any more. */
     stop(id: string) {
       const controller = running.get(id);

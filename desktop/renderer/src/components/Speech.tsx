@@ -1,27 +1,41 @@
 import { Pause, Play, Square, Volume2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../i18n/I18nContext";
-import { createSpeaker, RATES } from "../lib/speech";
+import type { Lang } from "../i18n/messages";
+import { createSpeaker, RATES, type Speaking } from "../lib/speech";
 
 const speaker = createSpeaker(globalThis.speechSynthesis);
 
 /** 离开这个会话时不再念。 */
 export const stopSpeaking = () => { if (speaker.get().now) speaker.stop(); };
 
+/** 念选中的一段，播放器浮在输入框上面。 */
+export const speakText = (text: string, lang: Lang) => speaker.start("\u200b" + text, lang);
+
 /** 朗读一条回答。念的时候展开成一条小播放器：暂停、停止、倍速和声音。 */
 export function SpeakButton({ text }: { text: string }) {
   const { t, lang } = useI18n();
-  const { now, rate, voice } = useSyncExternalStore(speaker.subscribe, speaker.get);
-  const mine = now?.text === text ? now : undefined;
+  const now = useSyncExternalStore(speaker.subscribe, speaker.get).now;
+  if (now?.text !== text) return <button type="button" className="btn btn--ghost btn--sm" onClick={() => speaker.start(text, lang)}><Volume2 size={14} aria-hidden /><span>{t("speak")}</span></button>;
+  return <Player mine={now} />;
+}
+
+export function FloatingSpeech() {
+  const now = useSyncExternalStore(speaker.subscribe, speaker.get).now;
+  return now?.text.startsWith("\u200b") ? <div className="speechfloat"><Player mine={now} /></div> : null;
+}
+
+function Player({ mine }: { mine: Speaking }) {
+  const { t } = useI18n();
+  const { rate, voice } = useSyncExternalStore(speaker.subscribe, speaker.get);
+  const { text } = mine;
   // 系统的声音列表要等一下才有。
   const [, refresh] = useState(0);
   useEffect(() => {
-    if (!mine) return;
     const update = () => refresh((count) => count + 1);
     speechSynthesis.addEventListener("voiceschanged", update);
     return () => speechSynthesis.removeEventListener("voiceschanged", update);
-  }, [mine === undefined]);
-  if (!mine) return <button type="button" className="btn btn--ghost btn--sm" onClick={() => speaker.start(text, lang)}><Volume2 size={14} aria-hidden /><span>{t("speak")}</span></button>;
+  }, []);
   const voices = speaker.voices(text);
   return (
     <div className="speech" role="group" aria-label={t("speak")}>

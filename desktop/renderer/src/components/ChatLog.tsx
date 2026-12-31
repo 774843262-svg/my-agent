@@ -2,6 +2,7 @@ import { AlarmClock } from "lucide-react";
 import { memo } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import { bubbles } from "../lib/bubbles";
+import { splitQuotes } from "../lib/quotes";
 import { splitFiles } from "../lib/files";
 import { formatWhen } from "../lib/format";
 import type { Item, Turn } from "../lib/timeline";
@@ -26,7 +27,7 @@ function User({ item, avatar }: { item: Extract<Item, { kind: "user" }>; avatar:
     <div className="chat__mine">
       <span className="sr-only">{t("userLabel")}</span>
       <div className="chat__stack">
-        {text && <div className="bubble bubble--mine"><RichText text={text} /></div>}
+        {text && <div className="bubble bubble--mine">{splitQuotes(text).map((part, at) => part.quoted ? <blockquote key={at}><RichText text={part.text} /></blockquote> : <p key={at}><RichText text={part.text} /></p>)}</div>}
         {files.length > 0 && <div className="filechips">{files.map((path) => <FileChip key={path} path={path} />)}</div>}
       </div>
       {avatar && <Avatar src={avatar} size={26} />}

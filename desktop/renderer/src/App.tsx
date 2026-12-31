@@ -111,6 +111,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
   const [buddy, setBuddy] = useState<BuddyState>();
   const loadBuddy = useCallback(() => { bridge.getBuddy().then(setBuddy, report); }, [bridge, report]);
   const [browser, setBrowser] = useState<BrowserState>();
+  const [terminal, setTerminal] = useState(false);
   const [searches, setSearches] = useState(0);
   // 应用菜单、菜单栏图标和通知都从这里进来。
   useEffect(() => {
@@ -118,6 +119,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
     bridge.getBrowser().then(setBrowser, report);
     return bridge.watch((event) => {
       if (event.type === "browser") { setBrowser(event.state); return; }
+      if (event.type === "terminal") { setTerminal(event.state.open); return; }
       if (event.type === "buddy") loadBuddy();
       else if (event.view === "new") openNew();
       else if (event.view === "settings") setSettingsAt("general");
@@ -220,6 +222,8 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
           sidebarOpen={sidebarOpen}
           onSidebar={() => setSidebarOpen(true)}
           onShowProject={(id) => bridge.showProject(id)}
+          terminal={terminal}
+          onTerminal={(id) => { (terminal ? bridge.closeTerminal() : bridge.openTerminal(id)).catch(report); }}
         />}
         {view === "buddy" ? (
           <BuddyPage
@@ -262,6 +266,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               onAttach={(files) => attach(current.id, current.workspace, files)}
               onDetach={(path) => detach(current.id, path)}
               takeFirst={takeFirst}
+              terminal={terminal}
               onFeedback={giveFeedback}
               onChange={refresh}
               onNewSession={openNew}

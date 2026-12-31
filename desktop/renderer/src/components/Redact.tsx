@@ -22,11 +22,12 @@ const LABEL: Record<RedactionType, MessageKey> = {
 interface RedactProps {
   type: RedactionType;
   index: number;
+  token?: string | undefined;
   /** 放在按钮里时不能再单独聚焦，只显示遮盖条。 */
   plain?: boolean;
 }
 
-export function Redact({ type, index, plain }: RedactProps) {
+export function Redact({ type, index, token, plain }: RedactProps) {
   const { t } = useI18n();
   const id = useId();
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
@@ -44,7 +45,7 @@ export function Redact({ type, index, plain }: RedactProps) {
     };
   }, [at]);
 
-  if (plain) return <span className="redact">{label}</span>;
+  if (plain) return <span className="redact" data-token={token}>{label}</span>;
 
   const show = (target: HTMLElement) => {
     const rect = target.getBoundingClientRect();
@@ -56,6 +57,7 @@ export function Redact({ type, index, plain }: RedactProps) {
     <>
       <span
         className="redact"
+        data-token={token}
         tabIndex={0}
         aria-describedby={at ? id : undefined}
         onMouseEnter={(event) => show(event.currentTarget)}

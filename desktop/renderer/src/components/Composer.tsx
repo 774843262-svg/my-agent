@@ -1,9 +1,11 @@
-import { ArrowUp, ClipboardList, LoaderCircle, Plus, WandSparkles, Square, X } from "lucide-react";
+import { ArrowUp, ClipboardList, CornerUpLeft, LoaderCircle, Plus, WandSparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { SkillInfo } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import { skillText } from "../lib/plugins";
 import { reason } from "../lib/reason";
+import type { Quote } from "../lib/quotes";
+import { RichText } from "./Text";
 import { FileChip } from "./FileChip";
 import { COMMANDS, parseCommand, type CommandId } from "../lib/commands";
 import { SlashMenu, type Choice } from "./SlashMenu";
@@ -33,15 +35,20 @@ interface ComposerProps {
   onCommand(id: CommandId, rest: string): void;
   /** 把要求改清楚，返回改好的。 */
   onImprove(text: string): Promise<string>;
+  /** 选中回答后引用的几段，跟着这条消息一起发。 */
+  quotes?: readonly Quote[];
+  onUnquote?(id: number): void;
+  /** 正在做的时候先排着，做完这一轮再发。 */
+  onQueue?(): void;
   /** 计划模式开着。 */
   planning?: boolean;
   /** 选文件夹的按钮，只有首页有；会话开始后文件夹就固定了。 */
   folder?: ReactNode;
 }
 
-export function Composer({ ref, placeholder, value, onChange, onSend, onStop, running, model, context, access, skills, files, onAttach, onDetach, commands, onCommand, onImprove, planning, folder }: ComposerProps) {
+export function Composer({ ref, placeholder, value, onChange, onSend, onStop, running, model, context, access, skills, files, onAttach, onDetach, commands, onCommand, onImprove, quotes = [], onUnquote, onQueue, planning, folder }: ComposerProps) {
   const { t, lang } = useI18n();
-  const ready = value.trim().length > 0 || files.length > 0;
+  const ready = value.trim().length > 0 || files.length > 0 || quotes.length > 0;
   const [dropping, setDropping] = useState(false);
   const [problem, setProblem] = useState<string>();
   const attach = useRef(onAttach);
@@ -139,9 +146,10 @@ export function Composer({ ref, placeholder, value, onChange, onSend, onStop, ru
     if (!text.startsWith("/")) setDismissed(false);
     onChange(text);
   };
-  const submit = () => {
-    if (running || !ready) return;
+  const submit = (queue = false) => {
+    if (!ready) return;
     const command = parseCommand(value, [...commands, "improve"]);
+    if (running && command?.id !== "improve") return queue && onQueue && !command ? onQueue() : undefined;
     if (!command) return onSend();
     if (files.length > 0 && command.id !== "file") return setProblem(t("cmdNoFiles"));
     if (command.id === "goal" && !command.rest) return setProblem(t("cmdGoalEmpty"));
@@ -164,7 +172,7 @@ export function Composer({ ref, placeholder, value, onChange, onSend, onStop, ru
     }
     if (event.key !== "Enter" || event.shiftKey) return;
     event.preventDefault();
-    submit();
+    submit(event.metaKey || event.ctrlKey);
   };
 
   return (
@@ -172,13 +180,19 @@ export function Composer({ ref, placeholder, value, onChange, onSend, onStop, ru
       {choices.length > 0 && <SlashMenu choices={choices} active={index} onHover={setActive} onChoose={choose} />}
       <div className={dropping ? "composer__card composer__card--drop" : "composer__card"}>
         {dropping && <div className="composer__drop">{t("attachDrop")}</div>}
+        {quotes.map(({ id, text, reply }) => (
+          <div key={id} className="quotechip" title={reply ? `${text}\n\n${reply}` : text}>
+            <CornerUpLeft size={15} aria-hidden /><span>“<RichText text={text.replace(/\s+/g, " ")} plain />”</span>{reply && <b>{t("quoteWithReply")}</b>}
+            <button type="button" className="iconbtn" aria-label={t("quoteRemove")} title={t("quoteRemove")} onClick={() => onUnquote?.(id)}><X size={15} aria-hidden /></button>
+          </div>
+        ))}
         {files.length > 0 && <div className="filechips">{files.map((path) => <FileChip key={path} path={path} onRemove={() => onDetach(path)} />)}</div>}
         <textarea
           ref={ref}
           rows={1}
           className="composer__input"
           aria-label={t("ariaComposer")}
-          placeholder={planning ? t("planPlaceholder") : placeholder ?? t("composerPlaceholder")}
+          placeholder={running && onQueue ? t("queueHint") : planning ? t("planPlaceholder") : placeholder ?? t("composerPlaceholder")}
           value={value}
           aria-controls={choices.length ? "slash-list" : undefined}
           aria-activedescendant={choices.length ? `slash-${index}` : undefined}

@@ -1,6 +1,6 @@
-import { Check, ChevronRight, CircleStop, Fish, GitBranch, GitMerge, Square, TriangleAlert, X } from "lucide-react";
+import { ArrowUp, Check, ChevronRight, CornerUpLeft, MessagesSquare, Plus, CircleStop, Fish, GitBranch, GitMerge, Square, TriangleAlert, X } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AgentBridge, Branch } from "../bridge/types";
+import type { AgentBridge, Branch, StoredEvent } from "../bridge/types";
 import { useSession } from "../hooks/useSession";
 import { useI18n } from "../i18n/I18nContext";
 import { formatDuration, formatTokens } from "../lib/format";
@@ -8,7 +8,9 @@ import { buildTimeline, isRunning, type Turn } from "../lib/timeline";
 import { summarize } from "../lib/toolSummary";
 import { Conversation } from "./Conversation";
 import { Notice } from "./Notice";
-import { Template } from "./Text";
+import { withQuotes } from "../lib/quotes";
+import { reason } from "../lib/reason";
+import { RichText, Template } from "./Text";
 
 /** 点开一个分支看它的过程，selected 是正开着的那个。 */
 export const BranchOpener = createContext<{ selected: string | undefined; open(id: string): void }>({ selected: undefined, open() {} });
@@ -73,17 +75,30 @@ export function BranchTree({ branches }: { branches: Branch[] }) {
 /** 整个会话派出去过的，按派出的先后分组。 */
 export const branchGroups = (turns: Turn[]) => turns.flatMap((turn) => turn.items.flatMap((item) => item.kind === "branches" && item.branches.length ? [{ key: item.key, branches: item.branches }] : []));
 
-interface BranchPanelProps { bridge: AgentBridge; sessionId: string; groups: ReturnType<typeof branchGroups>; selected: string | undefined; onSelect(id: string): void; onClose(): void; onProblem(error: unknown): void }
+/** 用户自己开的支线对话，按开的先后。 */
+export function sideList(events: StoredEvent[]): Branch[] {
+  const all = new Map<string, Branch>();
+  for (const { event } of events) if (event.type === "side") all.set(event.branch.id, event.branch);
+  return [...all.values()];
+}
+
+/** 正要开的支线：引用的那段，还没有问。 */
+export const NEW_SIDE = "new";
+
+interface BranchPanelProps { sides: Branch[]; /** 新支线里引用的那段。 */ quote: string; /** 把支线的回答挂到主线的输入框。 */ onBring(text: string): void; bridge: AgentBridge; sessionId: string; groups: ReturnType<typeof branchGroups>; selected: string | undefined; onSelect(id: string): void; onClose(): void; onProblem(error: unknown): void }
 
 /** 右边的抽屉：上面是所有分支，下面是选中的那个的完整过程。 */
-export function BranchPanel({ bridge, sessionId, groups, selected, onSelect, onClose, onProblem }: BranchPanelProps) {
+export function BranchPanel({ bridge, sessionId, groups, sides, quote, onBring, selected, onSelect, onClose, onProblem }: BranchPanelProps) {
   const { t } = useI18n();
-  const all = groups.flatMap(({ branches }) => branches);
-  const current = all.find(({ id }) => id === selected) ?? all.at(-1);
+  const all = [...groups.flatMap(({ branches }) => branches), ...sides];
+  const fresh = selected === NEW_SIDE;
+  const current = fresh ? undefined : all.find(({ id }) => id === selected) ?? all.at(-1);
+  const title = t(fresh || current?.kind === "side" ? "sideTitle" : "branchesTitle");
   return (
-    <aside className="branchpanel" aria-label={t("branchesTitle")}>
+    <aside className="branchpanel" aria-label={title}>
       <div className="branchpanel__head">
-        <h2><GitBranch size={15} aria-hidden />{t("branchesTitle")}</h2>
+        <h2>{fresh || current?.kind === "side" ? <MessagesSquare size={15} aria-hidden /> : <GitBranch size={15} aria-hidden />}{title}</h2>
+        <button type="button" className="btn btn--sm" disabled={fresh} onClick={() => onSelect(NEW_SIDE)}><Plus size={13} aria-hidden />{t("sideNew")}</button>
         {current?.status === "running" && <button type="button" className="btn btn--sm" onClick={() => { bridge.stopBranch(sessionId, current.id).catch(onProblem); }}><Square size={10} fill="currentColor" aria-hidden />{t("branchStop")}</button>}
         <button type="button" className="iconbtn" aria-label={t("branchesHide")} title={t("branchesHide")} onClick={onClose}><X size={16} aria-hidden /></button>
       </div>
@@ -95,9 +110,42 @@ export function BranchPanel({ bridge, sessionId, groups, selected, onSelect, onC
             ))}
           </div>
         ))}
+        {(sides.length > 0 || fresh) && (
+          <div className="branchpanel__group" role="presentation">
+            {sides.map((side) => <button key={side.id} type="button" role="tab" aria-selected={side.id === current?.id} className={`branchtab branchtab--${side.status}`} style={{ "--branch": "var(--blue)" } as React.CSSProperties} onClick={() => onSelect(side.id)}><MessagesSquare size={12} aria-hidden /><span><RichText text={side.title} plain /></span></button>)}
+            {fresh && <button type="button" role="tab" aria-selected className="branchtab" style={{ "--branch": "var(--blue)" } as React.CSSProperties}><MessagesSquare size={12} aria-hidden /><span>{t("sideNew")}</span></button>}
+          </div>
+        )}
       </div>
-      {current && <BranchView key={current.id} bridge={bridge} sessionId={sessionId} branch={current} />}
+      {current ? <BranchView key={current.id} bridge={bridge} sessionId={sessionId} branch={current} /> : <div className="branchpanel__body"><p className="sidehint">{t("sideHint")}</p></div>}
+      {(fresh || current?.kind === "side") && <SideInput key={current?.id ?? NEW_SIDE + quote} quote={fresh ? quote : ""} running={current?.status === "running"} onAsk={(text) => bridge.askSide(sessionId, current?.id ?? null, text).then(onSelect)} onBring={current && current.status !== "running" ? () => { bridge.loadBranch(sessionId, current.id).then((events) => { const last = events.flatMap(({ event }) => event.type === "reply" ? [event.content] : []).at(-1); if (last) onBring(last); }, onProblem); } : undefined} />}
     </aside>
+  );
+}
+
+/** 支线底下的输入框。回车发送。 */
+function SideInput({ quote, running, onAsk, onBring }: { quote: string; running: boolean; onAsk(text: string): Promise<unknown>; onBring: (() => void) | undefined }) {
+  const { t } = useI18n();
+  const [text, setText] = useState("");
+  const [quoted, setQuoted] = useState(quote);
+  const [problem, setProblem] = useState<string>();
+  const ask = () => {
+    if (running || !text.trim()) return;
+    const message = withQuotes(text.trim(), quoted ? [{ text: quoted, reply: "" }] : []);
+    setText("");
+    setProblem(undefined);
+    onAsk(message).then(() => setQuoted(""), (error: unknown) => { setText(text); setProblem(reason(error)); });
+  };
+  return (
+    <form className="sideinput" onSubmit={(event) => { event.preventDefault(); ask(); }}>
+      {onBring && <button type="button" className="btn btn--ghost btn--sm sideinput__bring" onClick={onBring}><CornerUpLeft size={13} aria-hidden />{t("sideBring")}</button>}
+      <div className="sideinput__card">
+        {quoted && <div className="quotechip"><CornerUpLeft size={14} aria-hidden /><span>“<RichText text={quoted.replace(/\s+/g, " ")} plain />”</span><button type="button" className="iconbtn" aria-label={t("quoteRemove")} title={t("quoteRemove")} onClick={() => setQuoted("")}><X size={14} aria-hidden /></button></div>}
+        <textarea autoFocus rows={2} value={text} maxLength={20_000} aria-label={t("sidePlaceholder")} placeholder={t("sidePlaceholder")} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); ask(); } }} />
+        <button type="submit" className="composer__send" aria-label={t("sideSend")} title={t("sideSend")} disabled={running || !text.trim()}><ArrowUp size={16} aria-hidden /></button>
+      </div>
+      {problem !== undefined && <p className="field__error" role="alert">{problem}</p>}
+    </form>
   );
 }
 

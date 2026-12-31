@@ -1,6 +1,7 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/I18nContext";
+import { useRunCode } from "./RunCode";
 import { SafeText } from "./Text";
 
 export function CopyButton({ text }: { text: string }) {
@@ -26,13 +27,16 @@ export function CopyButton({ text }: { text: string }) {
 }
 
 export function CodeBlock({ lang, text }: { lang: string; text: string }) {
+  const { actions, result } = useRunCode(lang, text);
   return (
     <div className="codeblock">
       <div className="codeblock__bar">
         <span className="codeblock__lang">{lang}</span>
+        {actions}
         <CopyButton text={text} />
       </div>
       <pre className="codeblock__pre"><code><SafeText text={text} /></code></pre>
+      {result}
     </div>
   );
 }

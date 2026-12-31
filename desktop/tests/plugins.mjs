@@ -174,7 +174,7 @@ try {
   await electron.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, outside);
   await button(page, "添加和指令").click();
   await page.getByRole("option", { name: /^文件/ }).click();
-  await page.locator(".composer .filechip", { hasText: "报价.csv" }).waitFor();
+  await page.locator(".composer .filechip", { hasText: "报价" }).waitFor();
   assert.equal(readFileSync(join(project, "附件/报价.csv"), "utf8"), "a,b");
   await electron.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }); }, join(dir, ".env"));
   await button(page, "添加和指令").click();

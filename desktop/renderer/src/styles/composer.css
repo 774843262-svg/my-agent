@@ -177,13 +177,7 @@
 
 /* 附件：输入框和消息里都用同一种小标签。 */
 .composer__add { margin-left: -6px; border-radius: 50%; }
-.filechips { display: flex; flex-wrap: wrap; gap: 6px; }
 .msg__body .filechips:not(:first-child) { margin-top: 8px; }
-.filechip { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 28px; padding: 0 10px; border-radius: 9px; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--border-strong); font-size: 12.5px; }
-.filechip > svg { flex: none; color: var(--blue); }
-.filechip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.filechip button { display: grid; flex: none; place-items: center; width: 18px; height: 18px; margin-right: -5px; border-radius: 50%; color: var(--text-faint); }
-.filechip button:hover { background: var(--bg-hover); color: var(--text-primary); }
 .composer__card { position: relative; }
 .composer__card--drop { box-shadow: 0 0 0 2px var(--blue), var(--shadow-focus); }
 .composer__drop { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; border-radius: inherit; background: color-mix(in oklab, var(--blue) 9%, var(--bg-surface)); font-size: 14px; font-weight: 500; color: var(--blue-text); pointer-events: none; }

@@ -1,13 +1,15 @@
 import { Check, ChevronRight, CircleDashed, Target, Undo2 } from "lucide-react";
-import { Fragment, memo, useState, type ReactNode } from "react";
+import { Fragment, memo, useContext, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import { splitFiles } from "../lib/files";
+import { splitQuotes } from "../lib/quotes";
 import { formatDuration, formatTokens } from "../lib/format";
 import type { Item, PlanStep, ToolCall, Turn } from "../lib/timeline";
 import { CopyButton } from "./CodeBlock";
 import { BranchTree } from "./Branches";
 import { Logo } from "./Logo";
 import { Markdown } from "./Markdown";
+import { CodeRunner } from "./RunCode";
 import { Picture } from "./Picture";
 import { SpeakButton } from "./Speech";
 import { Notice, OutcomeNotice, type OutcomeActions } from "./Notice";
@@ -15,12 +17,14 @@ import { RichText, Template } from "./Text";
 import { FileChip } from "./FileChip";
 import { FileCard, ReadGroup, refused, ToolCallView } from "./ToolCall";
 
-const Reply = memo(function Reply({ content }: { content: string }) {
+const Reply = memo(function Reply({ content, partial }: { content: string; partial?: true | undefined }) {
   const { t } = useI18n();
+  const runner = useContext(CodeRunner);
   return (
     <div className="msg msg--agent">
       <span className="sr-only">{t("agentLabel")}</span>
-      <Markdown source={content} />
+      {/* 没写完的代码不能运行。 */}
+      <CodeRunner value={partial ? undefined : runner}><Markdown source={content} /></CodeRunner>
     </div>
   );
 });
@@ -104,13 +108,13 @@ function TimelineItem({ item, settled, actions }: { item: Exclude<Block, { kind:
           <span className="sr-only">{t("userLabel")}</span>
           <div className="msg__body">
             {item.plan && <span className="plantag">{t("cmdPlan")}</span>}
-            {text && <RichText text={text} />}
+            {splitQuotes(text).map((part, at) => part.quoted ? <blockquote key={at}><RichText text={part.text} /></blockquote> : <p key={at}><RichText text={part.text} /></p>)}
             {files.length > 0 && <div className="filechips">{files.map((path) => <FileChip key={path} path={path} />)}</div>}
           </div>
         </div>
       );
     }
-    case "reply": return <Reply content={item.content} />;
+    case "reply": return <Reply content={item.content} partial={item.partial} />;
     case "branches": return item.branches.length > 0 ? <BranchTree branches={item.branches} /> : <div className="toolgroup"><ToolCallView call={item.call} /></div>;
     case "plan": return <Plan intro={item.intro} steps={item.steps} finished={settled} />;
     case "call": return <div className="toolgroup"><ToolCallView call={item.call} /></div>;

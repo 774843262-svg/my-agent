@@ -120,6 +120,20 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     const stored: StoredEvent = { ts: new Date().toISOString(), event };
     this.sessions.get(sessionId)?.appended.push(stored);
     for (const listener of this.listeners.get(sessionId) ?? []) listener(stored);
+    if (event.type === "turn_finished" && event.status === "done") setTimeout(() => { void this.nextQueued(sessionId); }, 60);
+  }
+  private busy(id: string): boolean {
+    const last = this.sessions.get(id)?.appended.findLast(({ event }) => event.type === "user" || event.type === "turn_finished");
+    return last?.event.type === "user";
+  }
+  /** 演示：回答里带着能运行的代码。 */
+  private async coded(id: string, content: string): Promise<void> {
+    const english = this.settings.language === "en";
+    const turnId = `turn-${++this.turnSeq}`;
+    this.push(id, { type: "user", turnId, content });
+    await delay(300);
+    this.push(id, { type: "reply", turnId, content: english ? "An order of exactly 300 gets the 50 off when the check uses `>=`.\n\n```python\ntotal = 300\nprint(total - 50 if total >= 300 else total)\n```\n\nThen run the tests:\n\n```bash\nnpm test\n```" : "判断改成 `>=` 以后，正好 300 元的订单也能减 50。\n\n```python\ntotal = 300\nprint(total - 50 if total >= 300 else total)\n```\n\n再跑一遍测试：\n\n```bash\nnpm test\n```" });
+    this.push(id, { type: "turn_finished", turnId, status: "done", tokens: 900 });
   }
 
   private liveContext(sessionId: string, run: Run, turnId: string, attempt: number): { ctx: StoryContext; done: () => boolean } {
@@ -301,6 +315,56 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
   private branchStops = new Set<string>();
   async loadBranch(_id: string, branch: string): Promise<StoredEvent[]> { return [...(this.branchEvents.get(branch) ?? [])]; }
   async stopBranch(_id: string, branch: string): Promise<void> { this.branchStops.add(branch); }
+  private sideSeq = 0;
+  /** 演示：支线里问什么都马上答，主线不受影响。 */
+  async askSide(id: string, side: string | null, text: string): Promise<string> {
+    const english = this.settings.language === "en";
+    const branchId = side ?? `side-${++this.sideSeq}`;
+    const stored = this.branchEvents.get(branchId) ?? [];
+    this.branchEvents.set(branchId, stored);
+    const question = text.split("\n").findLast((line) => line && !line.startsWith(">")) ?? text;
+    const tell = (event: AgentEvent) => {
+      const item = { ts: new Date().toISOString(), event };
+      stored.push(item);
+      for (const listener of this.listeners.get(branchId) ?? []) listener(item);
+    };
+    const turnId = `t${stored.filter(({ event }) => event.type === "user").length + 1}`;
+    const title = this.sideTitles.get(branchId) ?? question.slice(0, 20);
+    this.sideTitles.set(branchId, title);
+    const show = (status: Branch["status"]) => this.push(id, { type: "side", turnId: "turn-0", branch: { id: branchId, callId: "", kind: "side", title, status, steps: 0, tokens: 1800, startedAt: Date.now() } });
+    show("running");
+    tell({ type: "user", turnId, content: text });
+    void delay(500).then(() => {
+      tell({ type: "reply", turnId, content: english ? "Because the check uses `>`, an order of exactly 300 does not count. `>=` fixes it." : "因为判断用的是 `>`，正好 300 元的订单不算在内。改成 `>=` 就对了。" });
+      tell({ type: "turn_finished", turnId, status: "done", tokens: 1800 });
+      show("done");
+    });
+    return branchId;
+  }
+  private sideTitles = new Map<string, string>();
+  private queues = new Map<string, string[]>();
+  async queueMessages(id: string, items: string[]): Promise<void> {
+    this.queues.set(id, items);
+    this.push(id, { type: "queue", turnId: "turn-0", items });
+    if (items.length && !this.busy(id)) await this.nextQueued(id);
+  }
+  private async nextQueued(id: string): Promise<void> {
+    const [text, ...rest] = this.queues.get(id) ?? [];
+    if (text === undefined) return;
+    this.queues.set(id, rest);
+    this.push(id, { type: "queue", turnId: "turn-0", items: rest });
+    await this.send(id, text);
+  }
+  async runCode(_id: string, language: string, code: string): Promise<{ output: string; ok: boolean; ms: number }> {
+    await delay(300);
+    return code.includes("boom") ? { output: "Exit code 1\nError: boom", ok: false, ms: 41 } : { output: language === "bash" ? "12 passed" : "250", ok: true, ms: 38 };
+  }
+  async stopCode(): Promise<void> {}
+  async openTerminal(_id: string, _text?: string): Promise<void> { for (const watcher of this.watchers) watcher({ type: "terminal", state: { open: true, root: "" } }); }
+  async restartTerminal(): Promise<void> {}
+  async closeTerminal(): Promise<void> { for (const watcher of this.watchers) watcher({ type: "terminal", state: { open: false, root: "" } }); }
+  async placeTerminal(): Promise<void> {}
+  async terminalSelection(): Promise<string> { return "zsh: command not found: npn"; }
   /** 演示：三个子智能体同时去查，快慢不同。 */
   private async delegated(id: string, content: string): Promise<void> {
     const pick = (zh: string, en: string) => (this.settings.language === "en" ? en : zh);
@@ -470,6 +534,7 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
   async send(sessionId: string, text: string): Promise<void> {
     const record = this.sessions.get(sessionId);
     if (!record || text.trim().length === 0 || this.runs.has(sessionId)) return;
+    if (/示例代码|sample code/.test(text)) return this.coded(sessionId, record.mask(text).masked);
     if (/画一张|^\/draw/.test(text)) return this.drawn(sessionId, record.mask(text).masked);
     if (text.startsWith("/openspec")) return this.specified(sessionId, record.mask(text).masked);
     if (/分头|side by side/.test(text)) return this.delegated(sessionId, record.mask(text).masked);

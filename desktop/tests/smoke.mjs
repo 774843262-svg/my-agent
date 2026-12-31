@@ -579,6 +579,96 @@ const cases = {
     assert.equal(await player.getByRole("radio", { name: "1.75×" }).getAttribute("aria-checked"), "true");
   },
 
+  async "选中文字：引用能就地回复，挂到输入框，跟着消息发出去"(page) {
+    await send(page, "给我一段示例代码");
+    const line = page.locator(".msg--agent p", { hasText: "判断改成" });
+    await line.click({ clickCount: 3 });
+    const bar = page.getByRole("toolbar", { name: "选中的文字" });
+    await button(bar, "引用").click();
+    const reply = page.getByRole("dialog", { name: "引用" });
+    assert.match(await reply.locator("blockquote").innerText(), /正好 300 元/);
+    await page.keyboard.type("那 299 呢");
+    await page.keyboard.press("Enter");
+    await reply.waitFor({ state: "detached" });
+    const chip = page.locator(".composer .quotechip");
+    assert.match(await chip.innerText(), /“判断改成[\s\S]*”[\s\S]*附带回复/);
+    // 切走再回来还在。
+    await page.getByRole("button", { name: "写接口说明文档" }).click();
+    await page.locator(".notice").waitFor();
+    await page.locator(".sessionrow").first().click();
+    await chip.waitFor();
+    await send(page, "给我一段示例代码，两种都算");
+    assert.equal(await chip.count(), 0);
+    const mine = page.locator(".msg--user").last();
+    assert.match(await mine.locator("blockquote").innerText(), /判断改成 >= 以后/);
+    assert.deepEqual((await mine.locator("p").allInnerTexts()).join("|"), "那 299 呢\n\n给我一段示例代码，两种都算");
+    // 点别处就收起。
+    await page.waitForTimeout(400);
+    await line.last().click({ clickCount: 3 });
+    await bar.waitFor();
+    await page.locator(".topbar--titled").click({ position: { x: 500, y: 20 } });
+    await bar.waitFor({ state: "detached" });
+  },
+
+  async "支线对话：选中就能问，接着问，回答带回主线，主线不多一个字"(page) {
+    await send(page, "给我一段示例代码");
+    await page.locator(".msg--agent p", { hasText: "判断改成" }).click({ clickCount: 3 });
+    await button(page, "在支线对话中提问").click();
+    const panel = page.getByRole("complementary", { name: "支线对话" });
+    await panel.locator(".quotechip").waitFor();
+    await page.keyboard.type("为什么是 300");
+    await page.keyboard.press("Enter");
+    await panel.getByText("改成 >= 就对了").waitFor();
+    assert.match(await panel.locator(".msg--user blockquote").innerText(), /判断改成/);
+    await panel.getByRole("textbox").fill("还有别的地方吗");
+    await page.keyboard.press("Enter");
+    await panel.locator(".turn").nth(1).getByText("改成 >= 就对了").waitFor();
+    assert.equal(await panel.getByRole("tab").count(), 1);
+    await button(panel, "把回答带回主线").click();
+    assert.match(await page.locator(".composer .quotechip").innerText(), /因为判断用的是/);
+    await button(panel, "收起分支").click();
+    assert.equal(await page.locator(".turn").count(), 1);
+    await button(page, "支线对话 1").click();
+    await panel.locator(".turn").nth(1).waitFor();
+  },
+
+  async "排队：运行中写好下一条，做完自己发，能改能取消"(page) {
+    await send(page, "分头检查一遍代码");
+    const queue = page.getByRole("list", { name: "排队中" });
+    await page.getByPlaceholder("按 ⌘⏎ 加入队列").waitFor();
+    await box(page).fill("单按回车不排队");
+    await page.keyboard.press("Enter");
+    assert.equal(await queue.count(), 0);
+    for (const text of ["给我一段示例代码", "取消这条", "改这条"]) { await box(page).fill(text); await page.keyboard.press("Meta+Enter"); }
+    assert.equal(await queue.getByRole("listitem").count(), 3);
+    await queue.getByRole("listitem").filter({ hasText: "取消这条" }).getByRole("button", { name: "取消排队" }).click();
+    await queue.getByRole("listitem").filter({ hasText: "改这条" }).getByRole("button", { name: "改一下" }).click();
+    assert.equal(await box(page).inputValue(), "改这条");
+    assert.equal(await queue.getByRole("listitem").count(), 1);
+    await page.getByText("判断改成").waitFor();
+    assert.equal(await queue.count(), 0);
+    assert.equal(await box(page).inputValue(), "改这条");
+  },
+
+  async "代码块：能运行、看结果、交给 agent，命令能放进终端"(page) {
+    await send(page, "给我一段示例代码");
+    const [python, bash] = [page.locator(".codeblock").nth(0), page.locator(".codeblock").nth(1)];
+    await button(python, "运行").click();
+    await python.getByText("运行完成").waitFor();
+    assert.equal(await python.locator(".runresult pre").innerText(), "250");
+    assert.equal(await button(python, "放进终端").count(), 0);
+    await button(python, "交给 agent 看").click();
+    assert.match(await page.locator(".composer .quotechip").innerText(), /250/);
+    await button(bash, "放进终端").click();
+    const terminal = page.getByRole("region", { name: "终端" });
+    await button(terminal, "把选中的交给 agent").click();
+    assert.equal(await page.locator(".composer .quotechip").count(), 2);
+    await button(terminal, "收起终端").click();
+    await terminal.waitFor({ state: "detached" });
+    await button(page, "终端").click();
+    await terminal.waitFor();
+  },
+
   async "附件能拖进来、移除，发出后显示成标签"(page) {
     const drop = (type) => page.evaluate((name) => {
       const dataTransfer = new DataTransfer();
@@ -588,16 +678,18 @@ const cases = {
     await drop("dragenter");
     await page.getByText("松开就添加到这条消息").waitFor();
     await drop("drop");
-    await page.locator(".filechip", { hasText: "报表.csv" }).waitFor();
+    await page.locator(".filechip", { hasText: "报表" }).waitFor();
     await button(page, "添加和指令").click();
     await page.getByRole("option", { name: /^文件/ }).click();
-    await page.locator(".filechip", { hasText: "报价单.xlsx" }).waitFor();
+    await page.locator(".filechip", { hasText: "报价单" }).waitFor();
     await button(page, "移除 报价单.xlsx").click();
     assert.equal(await page.locator(".filechip").count(), 1);
     await send(page, "看看这个表");
-    await page.locator(".msg--user .filechip", { hasText: "报表.csv" }).waitFor();
+    await page.locator(".msg--user .filechip", { hasText: "报表" }).waitFor();
     assert.equal(await page.locator(".composer .filechip").count(), 0);
     assert.ok(!(await page.locator(".msg--user").innerText()).includes("附件："));
+    // 卡片上是类型、名字和所在的文件夹。
+    assert.deepEqual((await page.locator(".msg--user .filechip").innerText()).split("\n").filter(Boolean), ["CSV", "报表", "附件"]);
   },
 
   async "做完的步骤收成一行，点开能看全"(page) {

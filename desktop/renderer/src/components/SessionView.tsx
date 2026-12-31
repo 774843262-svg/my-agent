@@ -7,7 +7,14 @@ import type { CommandId } from "../lib/commands";
 import { buildTimeline, currentModes, isRunning, lastUserText, pendingApproval, pendingQuestion, undoable } from "../lib/timeline";
 import { withFiles } from "../lib/files";
 import { ApprovalPanel } from "./ApprovalPanel";
-import { branchGroups, BranchOpener, BranchPanel } from "./Branches";
+import { ListEnd, MessagesSquare, X } from "lucide-react";
+import { withQuotes, type Quote } from "../lib/quotes";
+import { branchGroups, BranchOpener, BranchPanel, NEW_SIDE, sideList } from "./Branches";
+import { shortPath } from "../lib/format";
+import { TerminalPane } from "./TerminalPane";
+import { CodeRunner, type Runner } from "./RunCode";
+import { SelectionBar } from "./SelectionBar";
+import { RichText } from "./Text";
 import { Composer } from "./Composer";
 import { ContextMenu } from "./ContextMenu";
 import { Conversation } from "./Conversation";
@@ -15,12 +22,14 @@ import { FileOpener } from "./ToolCall";
 import { GoalBar } from "./GoalBar";
 import { Notice } from "./Notice";
 import { PictureReader } from "./Picture";
-import { stopSpeaking } from "./Speech";
+import { FloatingSpeech, stopSpeaking } from "./Speech";
 import { PlanPanel } from "./PlanPanel";
 import { PrivacyPage } from "./PrivacyPage";
 import { QuestionPanel } from "./QuestionPanel";
 
 interface SessionViewProps {
+  /** 终端开着没有。 */
+  terminal: boolean;
   bridge: AgentBridge;
   session: SessionSummary;
   model: ReactNode;
@@ -44,12 +53,25 @@ interface SessionViewProps {
 
 /** 新会话的第一句话，或者一开始就定下的目标。 */
 export type FirstMessage = { text: string } | { goal: string };
+/** 还没发出去的引用，切到别的会话再回来还在。 */
+const QUOTES = new Map<string, Quote[]>();
 const COMMANDS_HERE: readonly CommandId[] = ["file", "goal", "plan", "feedback", "compact", "permission", "model", "export"];
 
-export function SessionView({ bridge, session, model, settings, onSettings, onProblem, access, skills, view, draft, onDraft, files, onAttach, onDetach, takeFirst, onFeedback, onChange, onNewSession }: SessionViewProps) {
+export function SessionView({ bridge, session, model, settings, onSettings, onProblem, access, skills, view, draft, onDraft, files, onAttach, onDetach, takeFirst, terminal, onFeedback, onChange, onNewSession }: SessionViewProps) {
   const { t, lang } = useI18n();
   const { id } = session;
-  const { events, status, reload } = useSession(bridge, id, lang, onChange);
+  const { events: all, status, reload } = useSession(bridge, id, lang, onChange);
+  // 支线和排队的变化不算主线的动静。
+  const events = useMemo(() => all.filter(({ event }) => event.type !== "side" && event.type !== "queue"), [all]);
+  const sides = useMemo(() => sideList(all), [all]);
+  const queue = useMemo(() => all.flatMap(({ event }) => event.type === "queue" ? [event.items] : []).at(-1) ?? [], [all]);
+  const [quotes, setQuotes] = useState<Quote[]>(() => QUOTES.get(id) ?? []);
+  useEffect(() => { QUOTES.set(id, quotes); }, [id, quotes]);
+  const addQuote = useCallback((text: string, reply = "") => {
+    setQuotes((list) => [...list, { id: (list.at(-1)?.id ?? 0) + 1, text, reply }].slice(-8));
+    composer.current?.focus();
+  }, []);
+  const [sideQuote, setSideQuote] = useState("");
   const [sendError, setSendError] = useState<string>();
   const [atEnd, setAtEnd] = useState(true);
   const stick = useRef(true);
@@ -75,7 +97,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   const [drawer, setDrawer] = useState(false);
   const [selected, setSelected] = useState<string>();
   const opener = useMemo(() => ({ selected: drawer ? selected : undefined, open: (branch: string) => { setSelected(branch); setDrawer(true); } }), [drawer, selected]);
-  const shown = drawer && groups.length > 0;
+  const shown = drawer && (groups.length > 0 || sides.length > 0 || selected === NEW_SIDE);
 
   const run = useCallback((task: Promise<void>) => {
     setSendError(undefined);
@@ -83,6 +105,10 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   }, []);
   useEffect(() => stopSpeaking, [id]);
   const readPicture = useCallback((path: string) => bridge.readPicture(id, path), [bridge, id]);
+  const runner = useMemo<Runner>(() => ({
+    run: (language, code) => bridge.runCode(id, language, code), stop: () => { void bridge.stopCode(id); },
+    terminal: (code) => run(bridge.openTerminal(id, code)), quote: addQuote,
+  }), [addQuote, bridge, id, run]);
   const openFile = useCallback((path: string, reveal: boolean) => run(bridge.openFile(id, path, reveal)), [bridge, id, run]);
   const send = useCallback((text: string) => run(bridge.send(id, text)), [bridge, id, run]);
 
@@ -131,7 +157,15 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
 
   if (view === "privacy") return <PrivacyPage events={events} />;
 
-  const submit = () => { send(withFiles(draft.trim(), files)); onDraft(""); onDetach(); };
+  const take = () => {
+    const text = withFiles(withQuotes(draft.trim(), quotes), files);
+    onDraft("");
+    onDetach();
+    setQuotes([]);
+    return text;
+  };
+  const submit = () => send(take());
+  const setQueue = (items: string[]) => run(bridge.queueMessages(id, items));
   const setMode = (change: ModeChange) => run(bridge.setMode(id, change));
   const command = (name: CommandId, rest: string) => {
     if (name === "goal") setMode(rest === "pause" || rest === "resume" || rest === "clear" ? { goal: rest } : { goal: "set", text: rest.replace(/^edit\s+/, "") });
@@ -165,7 +199,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
               <button type="button" className="btn btn--sm" onClick={reload}>{t("noticeRetry")}</button>
             </Notice>
           )}
-          <FileOpener value={openFile}><PictureReader value={readPicture}><BranchOpener value={opener}><Conversation turns={turns} thinking={thinking} running={running} actions={actions} /></BranchOpener></PictureReader></FileOpener>
+          <FileOpener value={openFile}><PictureReader value={readPicture}><CodeRunner value={runner}><BranchOpener value={opener}><Conversation turns={turns} thinking={thinking} running={running} actions={actions} /></BranchOpener></CodeRunner></PictureReader></FileOpener>
           {changed > 0 && !running && (
             <div className="undo">
               <span>{t("undoOffer", changed)}</span>
@@ -192,11 +226,30 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
           )}
           {question?.plan && <PlanPanel key={question.callId} plan={question.plan} pages={question.pages} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
           {question && !question.plan && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
+          <div className="abovecomposer">
+            <FloatingSpeech />
+            {sides.length > 0 && !shown && <button type="button" className="btn btn--sm" onClick={() => { setSelected(sides.at(-1)!.id); setDrawer(true); }}><MessagesSquare size={13} aria-hidden />{t("sideCount", sides.length)}</button>}
+          </div>
+          {queue.length > 0 && (
+            <ul className="queue" aria-label={t("queueTitle")}>
+              {queue.map((text, index) => (
+                <li key={index}>
+                  <ListEnd size={14} aria-hidden /><span><RichText text={text.replace(/\s+/g, " ")} plain /></span>
+                  {!running && index === 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setQueue(queue)}>{t("queueSend")}</button>}
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => { onDraft(draft.trim() ? draft.trimEnd() + "\n\n" + text : text); setQueue(queue.filter((_, at) => at !== index)); }}>{t("queueEdit")}</button>
+                  <button type="button" className="iconbtn" aria-label={t("queueRemove")} title={t("queueRemove")} onClick={() => setQueue(queue.filter((_, at) => at !== index))}><X size={14} aria-hidden /></button>
+                </li>
+              ))}
+            </ul>
+          )}
           {modes.goal && <GoalBar goal={modes.goal} onChange={setMode} />}
           <Composer
             commands={COMMANDS_HERE}
             onCommand={command}
             onImprove={(text) => bridge.improvePrompt(text, id)}
+            quotes={quotes}
+            onUnquote={(quote) => setQuotes((list) => list.filter((item) => item.id !== quote))}
+            onQueue={() => setQueue([...queue, take()])}
             planning={!!modes.plan}
             ref={composer}
             value={draft}
@@ -214,8 +267,10 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
           />
         </div>
       </div>
+      {terminal && <TerminalPane bridge={bridge} sessionId={id} folder={shortPath(session.workspace)} onQuote={addQuote} onProblem={onProblem} />}
     </main>
-    {shown && <BranchPanel bridge={bridge} sessionId={id} groups={groups} selected={selected} onSelect={setSelected} onClose={() => setDrawer(false)} onProblem={onProblem} />}
+    <SelectionBar area={scroller} onQuote={addQuote} onSide={(text) => { setSideQuote(text); setSelected(NEW_SIDE); setDrawer(true); }} />
+    {shown && <BranchPanel bridge={bridge} sessionId={id} groups={groups} sides={sides} quote={sideQuote} onBring={addQuote} selected={selected} onSelect={setSelected} onClose={() => setDrawer(false)} onProblem={onProblem} />}
     </div>
   );
 }

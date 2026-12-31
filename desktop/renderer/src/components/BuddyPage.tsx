@@ -13,8 +13,10 @@ import { BuddyTasks } from "./BuddyTasks";
 import { ChatLog } from "./ChatLog";
 import { Composer } from "./Composer";
 import { Notice } from "./Notice";
+import { withQuotes, type Quote } from "../lib/quotes";
+import { SelectionBar } from "./SelectionBar";
 import { PictureReader } from "./Picture";
-import { stopSpeaking } from "./Speech";
+import { FloatingSpeech, stopSpeaking } from "./Speech";
 import { QuestionPanel } from "./QuestionPanel";
 import { FileOpener } from "./ToolCall";
 
@@ -93,6 +95,7 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
   const send = (text: string) => { stick.current = true; run(bridge.send(id, text)); };
   useEffect(() => stopSpeaking, []);
   const readPicture = useCallback((path: string) => bridge.readPicture(id, path), [bridge, id]);
+  const [quotes, setQuotes] = useState<Quote[]>([]);
   const openFile = useCallback((path: string, reveal: boolean) => run(bridge.openFile(id, path, reveal)), [bridge, id, run]);
 
   // 说完话高兴一会儿。
@@ -203,9 +206,13 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
               {problem !== undefined && <Notice bad title={t("noticeErrorTitle")} detail={problem} />}
               {pending && <ApprovalPanel key={pending.callId} action={pending.action} onDecide={(approved, reason, remember) => bridge.resolveApproval(id, pending.callId, approved, reason, remember)} />}
               {question && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
+              <div className="abovecomposer"><FloatingSpeech /></div>
+              <SelectionBar area={scroller} onQuote={(text, reply) => { setQuotes((list) => [...list, { id: (list.at(-1)?.id ?? 0) + 1, text, reply }].slice(-8)); composer.current?.focus(); }} />
               <Composer
                 commands={COMMANDS_HERE}
                 onImprove={(text) => bridge.improvePrompt(text, id)}
+                quotes={quotes}
+                onUnquote={(quote) => setQuotes((list) => list.filter((item) => item.id !== quote))}
                 onCommand={(command, rest) => {
                   if (command === "compact") run(bridge.compactSession(id));
                   else if (command === "export") run(bridge.exportSession(id));
@@ -215,7 +222,7 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
                 placeholder={t("buddyPlaceholder", name)}
                 value={draft}
                 onChange={onDraft}
-                onSend={() => { send(withFiles(draft.trim(), files)); onDraft(""); onDetach(); }}
+                onSend={() => { send(withFiles(withQuotes(draft.trim(), quotes), files)); setQuotes([]); onDraft(""); onDetach(); }}
                 onStop={() => { void bridge.cancel(id); }}
                 running={running}
                 model={model}

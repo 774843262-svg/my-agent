@@ -1,0 +1,78 @@
+/* 选中文字后浮出的那条。 */
+.selbar { position: fixed; z-index: 20; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 14px; background: var(--bg-menu); box-shadow: 0 0 0 1px var(--border-strong), 0 10px 30px rgb(20 40 80 / 0.16); transform: translateX(-50%); white-space: nowrap; animation: pop 140ms ease-out; }
+@keyframes pop { from { opacity: 0; } }
+.selbar button { display: grid; place-items: center; height: 30px; padding: 0 11px; border-radius: 9px; font-size: 13.5px; }
+.selbar button:hover, .selbar button:focus-visible { background: var(--bg-hover); }
+.selbar i { width: 1px; height: 16px; background: var(--border-strong); }
+.selreply { position: fixed; z-index: 20; width: 340px; padding: 12px 10px 8px 16px; border-radius: 16px; background: var(--bg-menu); box-shadow: 0 0 0 1px var(--border-strong), 0 10px 30px rgb(20 40 80 / 0.18); transform: translateX(-50%); animation: pop 140ms ease-out; }
+.selreply blockquote { display: -webkit-box; overflow: hidden; margin: 0 6px 6px 0; padding-left: 10px; border-left: 2px solid var(--border-strong); font-size: 13px; line-height: 1.5; color: var(--text-secondary); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.selreply form { display: flex; align-items: center; gap: 6px; }
+.selreply input { flex: 1; min-width: 0; height: 32px; border: none; outline: none; background: none; font-size: 14px; }
+
+/* 输入框里的引用。 */
+.quotechip { display: flex; align-items: center; gap: 9px; min-width: 0; margin-bottom: 8px; padding: 5px 6px 5px 11px; border-radius: 12px; background: var(--accent-soft); font-size: 13px; color: var(--text-secondary); }
+.quotechip > svg { flex: none; }
+.quotechip > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quotechip b { flex: none; padding: 2px 9px; border-radius: 999px; background: color-mix(in oklab, var(--text-secondary) 13%, transparent); font-size: 12px; font-weight: 500; }
+.msg__body p, .bubble--mine p, .msg__body blockquote, .bubble--mine blockquote { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg__body blockquote, .bubble--mine blockquote { margin: 0; display: -webkit-box; overflow: hidden; padding-left: 10px; border-left: 2px solid color-mix(in oklab, currentColor 28%, transparent); font-size: 0.93em; opacity: 0.72; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+
+.msg__body > * + p, .msg__body > p + blockquote, .bubble--mine > * + * { margin-top: 8px; }
+
+/* 附件卡片。 */
+.filechips { display: flex; flex-wrap: wrap; gap: 8px; }
+.composer__card .filechips { margin-bottom: 10px; }
+.filechip { position: relative; display: inline-flex; align-items: center; gap: 11px; max-width: 280px; height: 64px; padding: 0 18px 0 9px; border-radius: 14px; background: var(--accent-soft); font-size: 14px; text-align: left; color: var(--text-primary); }
+.filechip > .filechip__page { position: relative; display: grid; flex: none; align-content: start; gap: 3px; width: 38px; height: 48px; padding: 7px 6px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg-surface); }
+.filechip__page i { height: 2px; border-radius: 1px; background: var(--border-strong); }
+.filechip__page i:nth-child(2) { width: 78%; }
+.filechip__page i:nth-child(4) { width: 62%; }
+.filechip__page b { position: absolute; bottom: 4px; left: 6px; font-size: 9px; font-weight: 500; line-height: 1.2; color: var(--text-secondary); }
+.filechip > .filechip__text { display: grid; min-width: 0; line-height: 1.4; white-space: normal; }
+.filechip__text strong, .filechip__text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filechip__text strong { font-weight: 450; }
+.filechip__text small { font-size: 12.5px; color: var(--text-secondary); }
+.filechip button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; margin: 0; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--border-strong), 0 2px 6px rgb(20 40 80 / 0.12); opacity: 0; }
+.filechip:hover button, .filechip button:focus-visible { opacity: 1; }
+.msg__body .filechip, .bubble--mine .filechip { background: var(--bg-surface); }
+
+/* 排队和支线入口。 */
+.abovecomposer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.abovecomposer:not(:empty) { margin-bottom: 8px; }
+.abovecomposer .btn { background: var(--bg-surface); }
+.speechfloat { margin-right: auto; }
+.queue { display: grid; gap: 2px; margin-bottom: 8px; padding: 5px; border-radius: 16px; background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--border-strong); font-size: 13px; }
+.queue li { display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; padding: 0 4px 0 10px; color: var(--text-secondary); }
+.queue li > svg { flex: none; }
+.queue li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+
+/* 支线对话。 */
+.branchpanel { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.branchtab > svg { flex: none; color: var(--branch); }
+.sidehint { max-width: 300px; margin: 18vh auto 0; text-align: center; line-height: 1.7; font-size: 13px; color: var(--text-secondary); }
+.sideinput { padding: 8px 14px 14px; }
+.sideinput__bring { margin: 0 0 6px -4px; }
+.sideinput__card { position: relative; padding: 10px 12px; border-radius: 18px; background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.sideinput__card:focus-within { box-shadow: inset 0 0 0 1.5px var(--blue); }
+.sideinput textarea { display: block; width: 100%; padding: 2px 40px 2px 4px; border: none; outline: none; background: none; resize: none; font: inherit; font-size: 14px; line-height: 1.6; }
+.sideinput .composer__send { position: absolute; right: 9px; bottom: 9px; }
+
+/* 代码块的运行结果。 */
+.codeblock__bar .btn { gap: 5px; }
+.codeblock__bar .codeblock__lang { margin-right: auto; }
+.runresult { border-top: 1px solid var(--border); }
+.runresult__head { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 3px 6px 3px 14px; font-size: 12.5px; color: var(--diff-add-mark); }
+.runresult__head > span { margin-right: auto; }
+.runresult--bad .runresult__head { color: var(--danger); }
+.runresult pre { max-height: 280px; margin: 0; padding: 2px 14px 12px; overflow: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .selbar, .selreply { animation: none; } }
+
+/* 终端。 */
+.terminal { position: relative; display: grid; flex: none; grid-template-rows: 36px minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--border); background: var(--bg-surface); }
+.terminal__edge { position: absolute; z-index: 2; inset: -4px 0 auto; height: 8px; cursor: row-resize; touch-action: none; }
+.terminal__bar { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0 8px 0 16px; font-size: 13px; }
+.terminal__bar svg { flex: none; }
+.terminal__bar strong { font-weight: 550; }
+.terminal__bar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-faint); }
+.terminal__page { min-height: 0; margin: 0 0 6px; background: var(--bg-surface); }
+.topbar__project[aria-pressed="true"] { background: var(--bg-hover); color: var(--text-primary); }

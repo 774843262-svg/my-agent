@@ -1,2 +1,5 @@
 patchedDependencies:
   pptxgenjs@4.0.1: patches/pptxgenjs@4.0.1.patch
+# It ships compiled files for macOS, so nothing has to be built.
+allowBuilds:
+  node-pty: false

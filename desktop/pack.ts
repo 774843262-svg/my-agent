@@ -14,7 +14,7 @@ const [folder] = await packager({
   ...(cacheRoot && { download: { cacheRoot } }),
   dir: here("build/app"), out: here("dist"), name: "my-agent", icon: here("assets/icon.icns"),
   appBundleId: "local.my-agent", appCategoryType: "public.app-category.developer-tools",
-  platform: "darwin", arch: process.arch as "arm64" | "x64", asar: false, overwrite: true, tmpdir: false, quiet: true,
+  platform: "darwin", arch: process.arch as "arm64" | "x64", asar: false, overwrite: true, prune: false, tmpdir: false, quiet: true,
 });
 const app = join(folder!, "my-agent.app");
 

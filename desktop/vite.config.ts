@@ -13,5 +13,6 @@ export default defineConfig(({ mode }) => ({
   build: {
     target: "chrome150", outDir: path(mode === "mock" ? "build/mock" : "build/app/renderer"), emptyOutDir: true,
     chunkSizeWarningLimit: 900, assetsInlineLimit: 0,
+    rolldownOptions: { input: [path("renderer/index.html"), path("renderer/terminal.html")] },
   },
 }));
