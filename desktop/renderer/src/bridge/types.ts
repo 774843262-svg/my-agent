@@ -23,7 +23,7 @@ export type AgentEvent =
   | { type: "approval_requested"; turnId: string; callId: string; action: ApprovalAction; branch?: string }
   /** 子智能体的进展，每次都带完整的样子，后面的取代前面的。 */
   | { type: "branch"; turnId: string; callId: string; branch: Branch }
-  | { type: "question_requested"; turnId: string; callId: string; question: string; options?: string[]; /** 要用户过目的计划。 */ plan?: string }
+  | { type: "question_requested"; turnId: string; callId: string; question: string; options?: string[]; /** 要用户过目的计划。 */ plan?: string; /** 要用户过目的一份规范，plan 是它的名字。 */ pages?: { path: string; text: string }[] }
   /** 目标或计划模式变了，带着现在的样子。 */
   | { type: "modes"; turnId: string; modes: Modes }
   | { type: "tool_decided"; turnId: string; callId: string; decision: Decision; reason?: string }
@@ -95,7 +95,7 @@ export interface MemoryItem { id: string; scope: "user" | "project"; text: strin
 /** 用户自己存在本机的内容，显示真实文字。 */
 export interface Notebook { reminders: ReminderItem[]; memories: MemoryItem[] }
 
-export type FeatureId = "agents" | "documents" | "code" | "browser" | "computer";
+export type FeatureId = "agents" | "draw" | "spec" | "documents" | "code" | "browser" | "computer";
 /** 从哪来：own 自制，official 厂商官方，open 开源社区，mine 用户自己加的。 */
 export type Origin = "own" | "official" | "open" | "mine";
 export interface SkillInfo {
@@ -176,6 +176,10 @@ export interface AgentBridge {
   cancelReminder(id: number): Promise<void>;
   forget(workspace: string | null, id: string): Promise<void>;
   /** 用默认应用打开 agent 在项目里生成的文件，或者在访达里显示。 */
+  /** 读一张画好的 PNG，返回能直接显示的地址。 */
+  readPicture(sessionId: string, path: string): Promise<string>;
+  /** 把写得粗的要求改清楚。sessionId 为空表示在首页。 */
+  improvePrompt(text: string, sessionId: string | null): Promise<string>;
   openFile(sessionId: string, path: string, reveal: boolean): Promise<void>;
   getPlugins(): Promise<Plugins>;
   /** 开关从下一个新任务开始生效。 */

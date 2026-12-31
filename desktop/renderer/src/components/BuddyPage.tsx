@@ -13,6 +13,8 @@ import { BuddyTasks } from "./BuddyTasks";
 import { ChatLog } from "./ChatLog";
 import { Composer } from "./Composer";
 import { Notice } from "./Notice";
+import { PictureReader } from "./Picture";
+import { stopSpeaking } from "./Speech";
 import { QuestionPanel } from "./QuestionPanel";
 import { FileOpener } from "./ToolCall";
 
@@ -89,6 +91,8 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
     if (value.trim() && value.trim() !== name) run(onRename(value.trim()));
   };
   const send = (text: string) => { stick.current = true; run(bridge.send(id, text)); };
+  useEffect(() => stopSpeaking, []);
+  const readPicture = useCallback((path: string) => bridge.readPicture(id, path), [bridge, id]);
   const openFile = useCallback((path: string, reveal: boolean) => run(bridge.openFile(id, path, reveal)), [bridge, id, run]);
 
   // 说完话高兴一会儿。
@@ -174,7 +178,7 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
       </header>
       <div className={panel ? "buddy buddy--panel" : "buddy"}>
         <main className="main">
-          <div ref={scroller} className="main__scroll buddy__scroll" onScroll={measure}>
+          <div ref={scroller} onLoadCapture={() => { const element = scroller.current; if (element && stick.current) element.scrollTop = element.scrollHeight; }} className="main__scroll buddy__scroll" onScroll={measure}>
             <div className="main__inner">
               {status === "failed" && <Notice bad title={t("loadFailed")} hint={t("loadFailedHint")} />}
               {empty && (
@@ -184,7 +188,7 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
                   <div className="buddy__starters">{STARTERS.map((key) => <button key={key} type="button" className="btn" onClick={() => send(t(key))}>{t(key)}</button>)}</div>
                 </div>
               )}
-              <FileOpener value={openFile}><ChatLog turns={turns} running={running} waiting={!!pending || !!question} avatar={avatar} name={name} onRetry={send} /></FileOpener>
+              <FileOpener value={openFile}><PictureReader value={readPicture}><ChatLog turns={turns} running={running} waiting={!!pending || !!question} avatar={avatar} name={name} onRetry={send} /></PictureReader></FileOpener>
             </div>
           </div>
           <div className="dock">
@@ -201,6 +205,7 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
               {question && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
               <Composer
                 commands={COMMANDS_HERE}
+                onImprove={(text) => bridge.improvePrompt(text, id)}
                 onCommand={(command, rest) => {
                   if (command === "compact") run(bridge.compactSession(id));
                   else if (command === "export") run(bridge.exportSession(id));

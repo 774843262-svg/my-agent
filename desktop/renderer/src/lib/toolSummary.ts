@@ -92,6 +92,14 @@ export function summarize(call: ToolCall): Summary {
       return { key: "toolPlanReview", args: [], code: [] };
     case "update_goal":
       return { key: call.args.status === "complete" ? "toolGoalDone" : "toolGoalBlocked", args: [], code: [] };
+    case "draw":
+      return { key: "toolDraw", args: [path], code: [0] };
+    case "propose_spec":
+      return { key: "toolSpecPropose", args: [text(call.args, "change", "")], code: [0] };
+    case "update_spec":
+      return { key: "toolSpecUpdate", args: [text(call.args, "change", "")], code: [0] };
+    case "finish_spec":
+      return { key: "toolSpecFinish", args: [text(call.args, "change", "")], code: [0] };
     case "delegate":
       return { key: "toolDelegate", args: [], code: [] };
     case "remember":

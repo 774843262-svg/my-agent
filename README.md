@@ -45,6 +45,14 @@ The desktop app and the terminal share the same kernel and data directory. `src/
 
   ![Helpers and their branches](docs/images/branches.png)
 
+- While it works, a progress card with one line of explanation and every step stays below the latest message.
+- *Draw* makes illustrations, posters, icons and diagrams although the model cannot make images: it writes drawing code with a small kit for gradients, light, texture and wrapped text. Each draft is painted in a hidden page without network, then measured for text that runs off, overlaps or is hard to read, empty areas and broken coordinates. Drafts with problems go back to the agent before you are asked. Pictures are saved as PNG and SVG. These three were drawn by DeepSeek V4.1 Flash, the first and last in one draft:
+
+  ![A shark reading at the beach, a poster and an app icon, all drawn with code](docs/images/drawings.png)
+
+- *Spec* works from requirements: the agent writes a proposal, requirements with scenarios and a task list in the [OpenSpec](https://github.com/Fission-AI/OpenSpec) format. Nothing is written until you approve it. Tasks are ticked as they are done and checked, and the finished change is merged into the project's specs. The files pass `openspec validate --strict`.
+- *Improve prompt* turns a rough request into a clear one and puts it back into the input. You decide whether to send it. Private values are masked on the way and must all come back.
+- Replies can be read aloud with the voices of macOS, at 1, 1.25, 1.5, 1.75 or 2 times the speed. Nothing leaves the Mac for this.
 - The ring next to the model shows how full the context is. Click it to see what fills it, set the limit or compress now. The total comes from the service, and the split is estimated.
 - The little shark is someone to talk to, in one long chat of its own, under whatever name you give it. It gives its own view instead of repeating yours, and says it is an AI when asked. It can also do things later: ask for something every morning, or add it in the panel on the right. Due tasks run in that chat under the same permissions, so anything that needs approval waits for you. It may speak first, at most once a day and never at night, and you can turn that off.
 

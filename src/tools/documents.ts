@@ -20,7 +20,7 @@ const path = z.string().min(1).max(500);
 const cell = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
 /** An existing file may be replaced only after it was read or written in this session, like edit_file. */
-function target(path: string, extensions: string[], ctx: ToolContext) {
+export function target(path: string, extensions: string[], ctx: ToolContext) {
   const real = guardedPath(ctx.workspaceRoot, path, true);
   if (!extensions.includes(extname(real).toLowerCase())) return failure("path must end in " + extensions.join(" or "));
   let before: ReturnType<typeof readBytes> | undefined;
@@ -33,7 +33,7 @@ function target(path: string, extensions: string[], ctx: ToolContext) {
   return { real, before };
 }
 
-function save(path: string, extensions: string[], data: Buffer, ctx: ToolContext) {
+export function save(path: string, extensions: string[], data: Buffer, ctx: ToolContext) {
   // Checked again, because the approval may have taken a while.
   const plan = target(path, extensions, ctx);
   if ("content" in plan) return plan;

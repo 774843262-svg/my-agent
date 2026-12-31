@@ -26,6 +26,9 @@ import type { Browser } from "../tools/browser.ts";
 import { computerTools } from "../tools/computer.ts";
 import { documentTools } from "../tools/documents.ts";
 import type { RenderPdf } from "../tools/documents.ts";
+import { specTools } from "../tools/spec.ts";
+import { drawTool } from "../tools/draw.ts";
+import type { RenderPicture } from "../tools/draw.ts";
 import { runCode } from "../tools/run-code.ts";
 import type { Tool } from "../tools/types.ts";
 import { useSkill } from "../tools/use-skill.ts";
@@ -60,6 +63,8 @@ export interface OpenOptions {
   access?: () => Access;
   /** Lets documents be saved as PDF. */
   renderPdf?: RenderPdf;
+  /** Paints pictures drawn with code. */
+  renderPicture?: RenderPicture;
   /** Speaks as this character instead of the plain assistant. */
   persona?: (model: string) => { intro: string; style: string };
   extraTools?: Tool[];
@@ -84,7 +89,7 @@ export interface OpenedAgent {
 }
 
 /** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
-export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, persona, extraTools = [], delegate, browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
+export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, renderPicture, persona, extraTools = [], delegate, browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
   // Problems in the MCP file should not leave an empty session behind.
   const external = mcpConfig(config.dataDir, root);
   const store = openSession(config.dataDir, root, config.model, resume);
@@ -100,7 +105,7 @@ export async function openAgent({ config, root, resume, reminders, client, model
   const { on } = pluginState(config.dataDir);
   const skills = listSkills(config.dataDir).filter(skill => on("skill:" + skill.name));
   const extras = [
-    ...(on("documents") ? documentTools(renderPdf) : []), ...(on("code") ? [runCode(join(config.dataDir, "python"))] : []),
+    ...(on("spec") ? specTools() : []), ...(renderPicture && on("draw") ? [drawTool(renderPicture)] : []), ...(on("documents") ? documentTools(renderPdf) : []), ...(on("code") ? [runCode(join(config.dataDir, "python"))] : []),
     ...(browser && on("browser") ? browserTools(browser) : []), ...(on("computer") ? computerTools() : []), ...(skills.length ? [useSkill(skills)] : []),
   ];
   let current: Message[] = [];

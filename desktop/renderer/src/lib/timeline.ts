@@ -19,7 +19,7 @@ export type Item =
   | { kind: "reads"; key: string; calls: ToolCall[] }
   | { kind: "call"; key: string; call: ToolCall }
   | { kind: "branches"; key: string; call: ToolCall; branches: Branch[] }
-  | { kind: "plan"; key: string; steps: PlanStep[] }
+  | { kind: "plan"; key: string; intro?: string; steps: PlanStep[] }
   | { kind: "notice"; key: string; status: OutcomeStatus; error?: string }
   | { kind: "warning"; key: string; text: string }
   | { kind: "compacted"; key: string; before: number; after: number }
@@ -27,7 +27,7 @@ export type Item =
 
 export interface Turn { turnId: string; /** 开始的时间。 */ at: string; items: Item[] }
 
-export interface PendingQuestion { callId: string; question: string; options?: string[]; plan?: string }
+export interface PendingQuestion { callId: string; question: string; options?: string[]; plan?: string; pages?: { path: string; text: string }[] }
 export interface PendingApproval { turnId: string; callId: string; action: ApprovalAction; /** 哪个子智能体在问。 */ branch?: string }
 
 const READ_ONLY = new Set(["read_file", "read_document", "search"]);
@@ -82,7 +82,10 @@ export function buildTimeline(events: StoredEvent[]): Turn[] {
         if (steps.length > 0) {
           // 一轮只留一份计划，跟着最新的进度往下移。
           const key = event.turnId + "-plan";
-          turn.items = [...turn.items.filter((item) => item.key !== key), { kind: "plan", key, steps }];
+          const old = turn.items.find((item) => item.key === key);
+          // 后面的更新可以不再重复那句说明。
+          const intro = typeof event.args.intro === "string" && event.args.intro.trim() || (old?.kind === "plan" && old.intro);
+          turn.items = [...turn.items.filter((item) => item !== old), { kind: "plan", key, steps, ...(intro && { intro }) }];
           break;
         }
         calls.set(event.callId, call);

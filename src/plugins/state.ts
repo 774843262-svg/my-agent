@@ -4,7 +4,7 @@ import { z } from "zod";
 import { atomicWrite } from "../fs/atomic-write.ts";
 
 /** Built-in groups of tools the user can switch off. */
-export const features = ["agents", "documents", "code", "browser", "computer"] as const;
+export const features = ["agents", "draw", "spec", "documents", "code", "browser", "computer"] as const;
 export type Feature = typeof features[number];
 
 const schema = z.strictObject({ off: z.array(z.string().max(100)) });

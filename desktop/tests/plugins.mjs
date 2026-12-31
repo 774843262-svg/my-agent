@@ -41,6 +41,15 @@ const steps = [
   () => call("computer_read", { app: "Terminal" }),
   () => call("mcp__echo__echo", { text: "你好" }),
   () => ({ content: "全部做完了。看 `页面.html` 和 `报告.pdf`，配置在 `/etc/hosts.txt`。" }),
+  () => call("draw", { path: "山", kind: "poster", width: 600, height: 400, design: "一张测试用的小海报，深蓝底，浅色圆，中间一行字", svg: '<svg viewBox="0 0 600 400"><rect width="600" height="400" fill="#123"/><text x="590" y="200" font-size="30" fill="#fff">跑出去的字</text></svg>' }),
+  () => call("draw", { path: "山", kind: "poster", width: 600, height: 400, design: "一张测试用的小海报，深蓝底，浅色圆，中间一行字", script: `art.el("rect", { width: art.w, height: art.h, fill: art.linear(["#112244", "#446688"]) });
+    art.scatter(60, { x: 0, y: 0, w: 600, h: 400 }, 20, (cx, cy) => art.el("circle", { cx, cy, r: art.between(2, 9), fill: art.pick(["#ffd98a", "#cfe3ff"]) }));
+    art.text("周末去爬山", { x: 300, y: 150, size: 48, fill: "#ffffff", "text-anchor": "middle" });` }),
+  () => ({ content: "海报画好了" }),
+  () => call("propose_spec", { change: "add-export", proposal: "# Proposal\n\n## Why\n\n要能导出。\n\n## What Changes\n\n- 加导出", tasks: "- [ ] 1.1 写导出并测试",
+    specs: [{ capability: "export", content: "## Purpose\n\n让用户把自己的数据用通用的格式带走，方便备份，也方便换到别的软件里继续使用，不会被锁在这里，随时都可以离开。\n\n## ADDED Requirements\n\n### Requirement: 导出\n\n系统 SHALL 导出 CSV。\n\n#### Scenario: 点导出\n\n- **WHEN** 用户点导出\n- **THEN** 得到文件" }] }),
+  () => ({ content: "规范存好了" }),
+  () => ({ content: "把导出做好，并测试空数据。" }),
   () => call("delegate", { tasks: [{ title: "问甲", prompt: "问一下甲" }, { title: "问乙", prompt: "问一下乙" }] }),
   ...Array.from({ length: 4 }, () => helper),
   () => ({ content: "两边都问到了" }),
@@ -80,7 +89,7 @@ try {
 
   await button(page, "插件").click();
   await page.getByRole("switch").first().waitFor();
-  assert.equal(await page.getByRole("switch").count(), 27);
+  assert.equal(await page.getByRole("switch").count(), 29);
   await shot(page, "plugins-skills");
   await page.getByRole("switch", { name: "写周报" }).click();
   await page.getByRole("radio", { name: "连接（MCP）" }).click();
@@ -104,7 +113,7 @@ try {
   await box.pressSequentially(`电话 ${PHONE}`);
   await box.press("Enter");
   await page.getByText("需要你批准：运行代码").waitFor();
-  await page.getByRole("region", { name: "计划" }).waitFor();
+  await page.getByRole("region", { name: "进度" }).waitFor();
   await shot(page, "task-code");
   await button(page, "允许这一次").click();
   await page.getByText("需要你批准：生成文件").waitFor();
@@ -115,7 +124,7 @@ try {
   await button(page, "允许这一次").click();
   await page.getByText("全部做完了").waitFor();
   await shot(page, "task-done");
-  assert.equal(await page.getByRole("region", { name: "计划" }).count(), 1);
+  assert.equal(await page.getByRole("region", { name: "进度" }).count(), 1);
   assert.equal(await page.locator(".plan__step--done").count(), 2);
 
   assert.equal(readFileSync(join(project, "报告.pdf")).subarray(0, 5).toString(), "%PDF-");
@@ -177,6 +186,39 @@ try {
   await button(page, "撤销这些改动").click();
   await page.getByText("已撤销 报告.pdf").waitFor();
   assert.equal(existsSync(join(project, "报告.pdf")), false);
+  // 画图：第一稿的字跑出画布，自动退回；第二稿才来问，批准后存成两种格式并显示出来。
+  await box.fill("画张爬山的海报");
+  await box.press("Enter");
+  await page.locator(".approval").getByText("一张测试用的小海报").waitFor();
+  assert.match(JSON.parse(seen()).messages.at(-1).content, /Draft 1 was not saved[\s\S]*runs off the canvas/);
+  assert.equal(existsSync(join(project, "山.png")), false);
+  await button(page, "允许这一次").click();
+  await page.locator(".picture__open img").waitFor();
+  assert.equal(await page.locator(".picture__open img").evaluate((image) => image.decode().then(() => image.naturalWidth)), 1200);
+  await page.getByText("海报画好了").waitFor();
+  assert.ok(existsSync(join(project, "山.svg")));
+  await shot(page, "picture");
+  // 规范：批准以后才写文件。
+  await box.fill("/openspec 加导出");
+  await box.press("Enter");
+  await page.locator(".planreview").getByText("要能导出").waitFor();
+  assert.equal(existsSync(join(project, "openspec")), false);
+  await button(page, "批准，开始做").click();
+  await page.getByText("规范存好了").waitFor();
+  assert.ok(existsSync(join(project, "openspec/changes/add-export/specs/export/spec.md")));
+  // 优化提示词：放回输入框，不会自己发出去。
+  await box.fill("做导出");
+  await button(page, "优化提示词").click();
+  await page.getByText("已优化").waitFor();
+  assert.equal(await box.inputValue(), "把导出做好，并测试空数据。");
+  await box.fill("");
+  // 菜单开着时标题栏不能拖，不然点它收不起菜单。
+  const drag = () => page.locator(".topbar--titled").evaluate((bar) => getComputedStyle(bar).getPropertyValue("-webkit-app-region"));
+  assert.equal(await drag(), "drag");
+  await button(page, "标题菜单").click();
+  assert.equal(await drag(), "no-drag");
+  await page.locator(".topbar--titled").click();
+  await page.locator("#title-menu").waitFor({ state: "hidden" });
   // 子智能体：两个同时要用外部工具，一次只问一个，说明是谁在问；拒绝一个不影响另一个。
   await box.fill("分头问问");
   await box.press("Enter");

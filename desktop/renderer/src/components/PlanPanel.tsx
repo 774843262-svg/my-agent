@@ -6,9 +6,12 @@ import { reason } from "../lib/reason";
 import { Markdown } from "./Markdown";
 
 /** 计划写好了，等用户批准，或者说说哪里要改。 */
-export function PlanPanel({ plan, onAnswer }: { plan: string; onAnswer(text: string): Promise<void> }) {
+export function PlanPanel({ plan, pages, onAnswer }: { plan: string; /** 一份规范有好几页，这时 plan 是它的名字。 */ pages?: { path: string; text: string }[] | undefined; onAnswer(text: string): Promise<void> }) {
   const { t } = useI18n();
+  const [page, setPage] = useState(0);
   const [text, setText] = useState("");
+  const title = t(pages ? "specReview" : "planReview");
+  const names: Record<string, string> = { "proposal.md": t("specProposal"), "design.md": t("specDesign"), "tasks.md": t("specTasks") };
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const answer = (value: string) => {
@@ -18,11 +21,12 @@ export function PlanPanel({ plan, onAnswer }: { plan: string; onAnswer(text: str
   };
   const submit = (event: FormEvent) => { event.preventDefault(); if (text.trim()) answer(text.trim()); };
   return (
-    <section className="question planreview" aria-label={t("planReview")}>
-      <h2 className="question__title"><ClipboardList size={16} aria-hidden />{t("planReview")}</h2>
-      <div className="planreview__body" tabIndex={0}><Markdown source={plan} /></div>
+    <section className="question planreview" aria-label={title}>
+      <h2 className="question__title"><ClipboardList size={16} aria-hidden />{title}{pages && <code>{plan}</code>}</h2>
+      {pages && <div className="planreview__tabs" role="tablist" aria-label={title}>{pages.map(({ path }, index) => <button key={path} type="button" role="tab" aria-selected={index === page} onClick={() => setPage(index)}>{names[path] ?? `${t("specSpec")} ${path.replace(/^specs\/|\/spec\.md$/g, "")}`}</button>)}</div>}
+      <div key={page} className="planreview__body" tabIndex={0}><Markdown source={pages ? pages[page]!.text : plan} /></div>
       <form className="planreview__foot" onSubmit={submit}>
-        <button type="button" className="btn btn--primary" disabled={busy} onClick={() => answer(APPROVE_PLAN)}>{t("planApprove")}</button>
+        <button type="button" className="btn btn--primary" disabled={busy} onClick={() => answer(APPROVE_PLAN)}>{t(pages ? "specApprove" : "planApprove")}</button>
         <input value={text} maxLength={20_000} aria-label={t("planChange")} placeholder={t("planChange")} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.nativeEvent.isComposing || event.keyCode === 229) event.stopPropagation(); }} />
         <button type="submit" className="btn" disabled={busy || !text.trim()}>{t("planKeep")}</button>
       </form>

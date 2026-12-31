@@ -2,6 +2,43 @@
 
 Newest first. Each entry is one upload.
 
+## 31 December 2026, second upload
+
+### Add drawing, spec-driven development, prompt improvement, reading aloud and a progress card
+
+**Progress card**
+
+- While the agent works, a card with one line of explanation and every step stays below the latest message (Conversation.tsx, src/tools/plan.ts).
+
+**Drawing**
+
+- A draw tool and skill for illustrations, posters, icons, diagrams and patterns, for models that cannot make images (src/tools/draw.ts, src/skills/builtin/draw).
+- The agent writes SVG or a script with a small kit: gradients, light, shadows, texture, hills, organic shapes, wrapped text (desktop/main/studio-page.ts).
+- Every draft is painted in a hidden page without network, files or permissions and stopped after 15 seconds. It is measured for text that runs off the canvas, overlaps, spills over its box, is too small or hard to read, and for empty areas and broken coordinates. Problems go back to the agent, up to three times, before the user is asked.
+- Pictures are saved as PNG and SVG, shown in the conversation and enlarged with a click (Picture.tsx).
+
+**OpenSpec**
+
+- /openspec writes a proposal, requirements, design and tasks for review. Files are written only after approval (src/spec/openspec.ts, src/tools/spec.ts).
+- Tasks are ticked as they are done. Finishing merges the requirements into openspec/specs and archives the change. The result passes the official validator in strict mode.
+
+**Prompts**
+
+- A button in the input and /improve rewrite a rough request. The original can be restored. Private values are masked before the text is sent, and a result that lost one is refused (src/agent/polish.ts).
+
+**Reading aloud**
+
+- Replies can be read with the system voices at 1, 1.25, 1.5, 1.75 or 2 times the speed. Changing the speed or pausing continues at the same word. Speed and voice are remembered (lib/speech.ts, Speech.tsx).
+
+**Fixes**
+
+- The title menu closes when the title bar or the browser beside it is clicked. The system used to take those clicks for moving the window.
+- The conversation stays at the end when a picture finishes loading.
+
+**Tests**
+
+- tests/unit/draw.test.ts and tests/unit/spec.test.ts, five new interface tests, three for speech, and drawing, a spec and prompt improvement in the real app.
+
 ## 31 December 2026
 
 ### Add helpers that work side by side, with a graph of their branches

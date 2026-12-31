@@ -5,6 +5,7 @@ import { basename, extname, join, sep } from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, safeStorage, screen, session, shell, Tray } from "electron";
 import type { IpcMainInvokeEvent } from "electron";
 import { sanitize } from "../../src/cli/sanitize.ts";
+import { readBytes } from "../../src/fs/file-state.ts";
 import { token } from "../../src/redact/vault.ts";
 import { listModels } from "../../src/llm/models.ts";
 import { reminderStore } from "../../src/reminders/store.ts";
@@ -15,6 +16,7 @@ import { createBuddy } from "./buddy.ts";
 import { createHost } from "./host.ts";
 import { calls } from "./ipc.ts";
 import { renderPdf } from "./pdf.ts";
+import { renderPicture } from "./studio.ts";
 import { createPlugins } from "./plugins.ts";
 import type { Reply } from "./ipc.ts";
 import { settingsStore } from "./settings.ts";
@@ -163,7 +165,7 @@ function start() {
     },
   });
   const host = createHost({
-    config: settings.config, access: settings.access, browser: browser.agent, buddyName: () => settings.get().buddyName, renderPdf, fetch,
+    config: settings.config, access: settings.access, browser: browser.agent, buddyName: () => settings.get().buddyName, renderPdf, renderPicture, fetch,
     emit: (id, event) => window?.webContents.send("agent:event", id, event),
     attention(kind, title, isBuddy) {
       if (window?.isFocused()) return;
@@ -194,6 +196,12 @@ function start() {
   });
   const bridge: Omit<Required<AgentBridge>, "subscribe" | "watch"> = {
     ...host, ...refreshing, ...buddy.bridge,
+    async readPicture(id, path) {
+      if (extname(path).toLowerCase() !== ".png") throw new Error("不是 PNG 图片");
+      const { bytes } = readBytes(host.file(id, path));
+      if (bytes.length > 40 * 1024 * 1024 || bytes.toString("latin1", 1, 4) !== "PNG") throw new Error("这张图片打不开");
+      return "data:image/png;base64," + bytes.toString("base64");
+    },
     async openFile(id, path, reveal) {
       const file = host.file(id, path);
       if (reveal) return shell.showItemInFolder(file);

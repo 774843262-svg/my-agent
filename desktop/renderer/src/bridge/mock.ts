@@ -249,6 +249,54 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     this.modes.set(id, modes);
     this.push(id, { type: "modes", turnId: `turn-${Math.max(1, this.turnSeq)}`, modes });
   }
+  async readPicture(): Promise<string> {
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#2b2d5b"/><stop offset=".45" stop-color="#8d5a8f"/><stop offset=".75" stop-color="#f29b7f"/><stop offset="1" stop-color="#ffd7a1"/></linearGradient></defs><rect width="960" height="600" fill="url(#a)"/><circle cx="600" cy="330" r="56" fill="#fff4dc"/><path d="M0 380Q160 270 330 370T660 350T960 390V600H0Z" fill="#a8707f"/><path d="M0 450Q200 340 420 440T800 410T960 450V600H0Z" fill="#6b4f73"/><path d="M0 520Q240 430 480 510T960 500V600H0Z" fill="#2b2a4f"/></svg>');
+  }
+  async improvePrompt(text: string): Promise<string> {
+    await delay(500);
+    if (text.includes("失败")) throw new Error("连不上模型，再试一次");
+    return this.settings.language === "en" ? `${text}. Keep the current behavior everywhere else, add a test for the edge case, and tell me how you checked it.` : `${text}。其他地方的行为不变，给边界情况补一个测试，做完告诉我怎么验证的。`;
+  }
+  /** 演示：画一张图。 */
+  private async drawn(id: string, content: string): Promise<void> {
+    const english = this.settings.language === "en";
+    const turnId = `turn-${++this.turnSeq}`;
+    this.push(id, { type: "user", turnId, content });
+    const path = english ? "Dusk over the hills.png" : "黄昏的远山.png";
+    for (const [name, args, result] of [["use_skill", { name: "draw" }, "ok"], ["draw", { path, kind: "illustration" }, "Saved " + path + " (212 KB)"]] as const) {
+      const callId = `call-${++this.callSeq}`;
+      await delay(200);
+      this.push(id, { type: "tool_started", turnId, callId, name, args });
+      this.push(id, { type: "tool_decided", turnId, callId, decision: "allow" });
+      await delay(300);
+      this.push(id, { type: "tool_finished", turnId, callId, content: result, isError: false, ms: 300 });
+    }
+    this.push(id, { type: "reply", turnId, content: english ? "Dusk over layered hills, with a low sun on the right. Should it be warmer, or later in the evening?" : "画了黄昏的远山，太阳低低地落在右边。想要更暖一点，还是再晚一点？" });
+    this.push(id, { type: "turn_finished", turnId, status: "done", tokens: 5200 });
+  }
+  /** 演示：先看规范，批准了才动手。 */
+  private async specified(id: string, content: string): Promise<void> {
+    const english = this.settings.language === "en";
+    const turnId = `turn-${++this.turnSeq}`;
+    const callId = `call-${++this.callSeq}`;
+    this.push(id, { type: "user", turnId, content });
+    await delay(300);
+    this.push(id, { type: "tool_started", turnId, callId, name: "propose_spec", args: { change: "add-dark-mode" } });
+    const pages = english ? [
+      { path: "proposal.md", text: "# Proposal\n\n## Why\n\nPeople use the shop at night and the white pages are too bright.\n\n## What Changes\n\n- A theme switch in the header\n- The choice is kept between visits" },
+      { path: "specs/ui-theme/spec.md", text: "# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: Theme choice\n\nThe system SHALL let users choose between a light and a dark theme.\n\n#### Scenario: Switching\n\n- **WHEN** the user clicks the theme switch\n- **THEN** the page changes at once" },
+      { path: "tasks.md", text: "# Tasks\n\n## 1. Theme\n\n- [ ] 1.1 Store the choice and test that it survives a reload\n- [ ] 1.2 Add the switch and test both themes" },
+    ] : [
+      { path: "proposal.md", text: "# Proposal\n\n## Why\n\n很多人晚上逛店，白色页面太刺眼。\n\n## What Changes\n\n- 页头加一个主题按钮\n- 记住用户的选择，下次打开还是它" },
+      { path: "specs/ui-theme/spec.md", text: "# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: 主题选择\n\n系统 SHALL 让用户在浅色和深色之间选择。\n\n#### Scenario: 手动切换\n\n- **WHEN** 用户点击主题按钮\n- **THEN** 页面立刻换成另一种主题" },
+      { path: "tasks.md", text: "# Tasks\n\n## 1. 主题\n\n- [ ] 1.1 保存用户的选择，并测试刷新后还在\n- [ ] 1.2 加上按钮，并测试两种主题" },
+    ];
+    this.push(id, { type: "question_requested", turnId, callId, question: "", plan: "add-dark-mode", pages });
+    const answer = await new Promise<string>((done) => { this.reviews.set(callId, done); });
+    this.push(id, { type: "tool_finished", turnId, callId, content: "ok", isError: false, ms: 10 });
+    this.push(id, { type: "reply", turnId, content: answer === APPROVE_PLAN ? (english ? "Saved. Starting with task 1.1." : "规范已存好，从任务 1.1 开始。") : (english ? "I will revise it." : "好，我改一版。") });
+    this.push(id, { type: "turn_finished", turnId, status: "done", tokens: 2600 });
+  }
   private branchEvents = new Map<string, StoredEvent[]>();
   private branchStops = new Set<string>();
   async loadBranch(_id: string, branch: string): Promise<StoredEvent[]> { return [...(this.branchEvents.get(branch) ?? [])]; }
@@ -260,6 +308,14 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     const callId = `call-${++this.callSeq}`;
     this.push(id, { type: "user", turnId, content });
     await delay(200);
+    const steps = (first: string, second: string) => {
+      const plan = `call-${++this.callSeq}`;
+      this.push(id, { type: "tool_started", turnId, callId: plan, name: "update_plan", args: { intro: pick("先分三路把代码看一遍，再按风险排序告诉你。", "I will read the code along three lines, then rank the risks for you."), steps: [
+        { title: pick("分头检查登录、支付和测试", "Check sign-in, payments and tests"), status: first }, { title: pick("核对报告里的行号", "Check the lines in the reports"), status: second }, { title: pick("按风险排序并总结", "Rank the risks and sum up"), status: second === "completed" ? "in_progress" : "pending" },
+      ] } });
+      this.push(id, { type: "tool_finished", turnId, callId: plan, content: "ok", isError: false, ms: 1 });
+    };
+    steps("in_progress", "pending");
     this.push(id, { type: "tool_started", turnId, callId, name: "delegate", args: {} });
     this.push(id, { type: "tool_decided", turnId, callId, decision: "allow" });
     const work = [
@@ -297,6 +353,7 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
       show({ status: "done", steps: files.length, tokens: files.length * 2400 + 600, endedAt: Date.now() });
     }));
     this.push(id, { type: "tool_finished", turnId, callId, content: "ok", isError: false, ms: 2400 });
+    steps("completed", "completed");
     this.push(id, { type: "reply", turnId, content: pick("三个分支都查完了，最急的是退款：连点两次会退两笔。登录会话也偏长，而且这两块都没有测试。", "All three branches are back. The refund bug is the most urgent: two quick clicks refund twice. Sign-in sessions are also long, and neither part has tests.") });
     this.push(id, { type: "turn_finished", turnId, status: "done", tokens: 18_000 });
   }
@@ -413,6 +470,8 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
   async send(sessionId: string, text: string): Promise<void> {
     const record = this.sessions.get(sessionId);
     if (!record || text.trim().length === 0 || this.runs.has(sessionId)) return;
+    if (/画一张|^\/draw/.test(text)) return this.drawn(sessionId, record.mask(text).masked);
+    if (text.startsWith("/openspec")) return this.specified(sessionId, record.mask(text).masked);
     if (/分头|side by side/.test(text)) return this.delegated(sessionId, record.mask(text).masked);
     if (this.modes.get(sessionId)?.plan) return this.planned(sessionId, record.mask(text).masked);
 

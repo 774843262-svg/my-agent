@@ -7,7 +7,7 @@ type Methods = Pick<AgentBridge, "openFile" | "getPlugins" | "setPlugin" | "test
 /** 只用于界面开发和检查。 */
 export function mockPlugins(): Methods {
   const plugins: Plugins = {
-    features: [{ id: "agents", on: true, ready: true }, { id: "documents", on: true, ready: true }, { id: "code", on: true, ready: true }, { id: "browser", on: true, ready: true }, { id: "computer", on: true, ready: false }],
+    features: [{ id: "agents", on: true, ready: true }, { id: "draw", on: true, ready: true }, { id: "spec", on: true, ready: true }, { id: "documents", on: true, ready: true }, { id: "code", on: true, ready: true }, { id: "browser", on: true, ready: true }, { id: "computer", on: true, ready: false }],
     skills: [
       skill("word-report", "写 Word 文档", "写一份排好版的 Word 文档：报告、方案、通知、简历、会议材料。"),
       skill("excel-analysis", "分析表格数据", "分析 Excel 或 CSV 数据，算出结果，做成带公式的 Excel 表和图。"),
@@ -16,6 +16,8 @@ export function mockPlugins(): Methods {
       skill("code-review", "审查代码", "审查代码或改动，找出真正的问题。"),
       { ...skill("frontend-design", "设计界面", "让网页和界面有自己的风格，不像套模板。做新页面或改版时使用。"), origin: "official", source: { by: "Anthropic", license: "Apache-2.0", url: "https://github.com/anthropics/skills" } },
       { ...skill("grilling", "拷问方案", "一轮一轮追问你的计划，直到每个决定都想清楚。"), origin: "open", source: { by: "Matt Pocock", license: "MIT", url: "https://github.com/mattpocock/skills" } },
+      skill("draw", "画图", "用代码画图并存成 PNG 和 SVG：插画、海报、图标、logo、示意图。"),
+      skill("openspec", "规范驱动开发", "先定需求再写代码，格式和 OpenSpec 通用。", true),
       skill("fix-bug", "修复 bug", "一步步找到并修好一个 bug。", true),
       skill("weekly-report", "写周报", "根据一周的 git 提交、文件和用户口述，写周报。", true),
     ],

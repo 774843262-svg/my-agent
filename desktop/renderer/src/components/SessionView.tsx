@@ -14,6 +14,8 @@ import { Conversation } from "./Conversation";
 import { FileOpener } from "./ToolCall";
 import { GoalBar } from "./GoalBar";
 import { Notice } from "./Notice";
+import { PictureReader } from "./Picture";
+import { stopSpeaking } from "./Speech";
 import { PlanPanel } from "./PlanPanel";
 import { PrivacyPage } from "./PrivacyPage";
 import { QuestionPanel } from "./QuestionPanel";
@@ -79,6 +81,8 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
     setSendError(undefined);
     task.catch((error: unknown) => setSendError(error instanceof Error ? error.message : String(error)));
   }, []);
+  useEffect(() => stopSpeaking, [id]);
+  const readPicture = useCallback((path: string) => bridge.readPicture(id, path), [bridge, id]);
   const openFile = useCallback((path: string, reveal: boolean) => run(bridge.openFile(id, path, reveal)), [bridge, id, run]);
   const send = useCallback((text: string) => run(bridge.send(id, text)), [bridge, id, run]);
 
@@ -148,7 +152,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   return (
     <div className={shown ? "split split--open" : "split"}>
     <main className="main">
-      <div ref={scroller} className="main__scroll" onScroll={measure} onTransitionEnd={measure}>
+      <div ref={scroller} onLoadCapture={() => { const element = scroller.current; if (element && stick.current) element.scrollTop = element.scrollHeight; }} className="main__scroll" onScroll={measure} onTransitionEnd={measure}>
         <div className="main__inner">
           {status === "loading" && events.length === 0 && (
             <div className="loading" role="status">
@@ -161,7 +165,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
               <button type="button" className="btn btn--sm" onClick={reload}>{t("noticeRetry")}</button>
             </Notice>
           )}
-          <FileOpener value={openFile}><BranchOpener value={opener}><Conversation turns={turns} thinking={thinking} running={running} actions={actions} /></BranchOpener></FileOpener>
+          <FileOpener value={openFile}><PictureReader value={readPicture}><BranchOpener value={opener}><Conversation turns={turns} thinking={thinking} running={running} actions={actions} /></BranchOpener></PictureReader></FileOpener>
           {changed > 0 && !running && (
             <div className="undo">
               <span>{t("undoOffer", changed)}</span>
@@ -186,12 +190,13 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
               onDecide={(approved, reason, remember) => bridge.resolveApproval(id, pending.callId, approved, reason, remember)}
             />
           )}
-          {question?.plan && <PlanPanel key={question.callId} plan={question.plan} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
+          {question?.plan && <PlanPanel key={question.callId} plan={question.plan} pages={question.pages} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
           {question && !question.plan && <QuestionPanel key={question.callId} question={question} onAnswer={(text) => bridge.answerQuestion(id, question.callId, text)} />}
           {modes.goal && <GoalBar goal={modes.goal} onChange={setMode} />}
           <Composer
             commands={COMMANDS_HERE}
             onCommand={command}
+            onImprove={(text) => bridge.improvePrompt(text, id)}
             planning={!!modes.plan}
             ref={composer}
             value={draft}

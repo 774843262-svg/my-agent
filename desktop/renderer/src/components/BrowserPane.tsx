@@ -32,6 +32,13 @@ export function BrowserPane({ bridge, state, covered, onProblem }: BrowserPanePr
     return () => { cancelAnimationFrame(frame); place(null); };
   }, [bridge, shown]);
 
+  // 点到网页时，这边收不到点击，开着的菜单要自己收起来。
+  useEffect(() => {
+    const close = () => { for (const menu of document.querySelectorAll<HTMLElement>(":popover-open")) menu.hidePopover(); };
+    window.addEventListener("blur", close);
+    return () => window.removeEventListener("blur", close);
+  }, []);
+
   return (
     <section className="browser" aria-label={t("browserTitle")}>
       <form

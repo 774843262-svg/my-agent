@@ -31,7 +31,7 @@ export function rememberKey({ name, args, remember, restored }: Action) {
 export const accessModes = ["ask", "auto", "full"] as const;
 export type Access = typeof accessModes[number];
 
-const inProject = new Set(["edit_file", "create_document", "create_spreadsheet", "create_slides", "run_code"]);
+const inProject = new Set(["edit_file", "create_document", "create_spreadsheet", "create_slides", "draw", "finish_spec", "run_code"]);
 
 /** auto covers what stays inside the project: file edits and offline commands. Other apps are confirmed in every mode. */
 export function preapproved(access: Access, { name, risk, args, restored }: Action) {

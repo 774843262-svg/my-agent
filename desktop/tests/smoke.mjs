@@ -35,7 +35,7 @@ const cases = {
     const list = page.getByRole("listbox", { name: "指令和技能" });
     await box(page).fill("/");
     await list.waitFor();
-    assert.equal(await list.getByRole("option").count(), 15);
+    assert.equal(await list.getByRole("option").count(), 18);
     await page.keyboard.type("修复");
     assert.equal(await list.getByRole("option").count(), 1);
     await page.keyboard.press("Enter");
@@ -410,7 +410,7 @@ const cases = {
     const list = page.getByRole("listbox", { name: "指令和技能" });
     const plus = button(page, "添加和指令");
     await plus.click();
-    assert.deepEqual((await list.getByRole("option").allInnerTexts()).map((text) => text.split(/\s/)[0].replace(/[a-z]+$/, "")), ["文件", "目标", "计划", "反馈", "权限", "模型"]);
+    assert.deepEqual((await list.getByRole("option").allInnerTexts()).map((text) => text.split(/\s/)[0].replace(/[a-z]+$/, "")), ["文件", "目标", "计划", "画图", "规范开发", "优化提示词", "反馈", "权限", "模型"]);
     // 菜单完整地放得下，不用滚动。
     assert.equal(await list.evaluate((element) => element.scrollHeight <= element.clientHeight && element.getBoundingClientRect().bottom <= innerHeight), true);
     await plus.click();
@@ -470,7 +470,7 @@ const cases = {
     assert.equal(await button(page, "退出计划模式").count(), 0);
     assert.equal(await page.locator(".plantag").count(), 2);
     await button(page, "添加和指令").click();
-    assert.equal(await page.getByRole("listbox", { name: "指令和技能" }).getByRole("option").count(), 8);
+    assert.equal(await page.getByRole("listbox", { name: "指令和技能" }).getByRole("option").count(), 11);
   },
 
   async "首页的标题和输入框在窗口正中"(page) {
@@ -503,6 +503,80 @@ const cases = {
     await page.locator(".notice").waitFor();
     await page.locator(".sessionrow").first().click();
     await tree.locator(".branch--done").first().waitFor();
+  },
+
+  async "进度卡片：做的时候跟在最下面，做完每步打勾"(page) {
+    await send(page, "分头检查一遍代码");
+    const card = page.getByRole("region", { name: "进度" });
+    await card.getByText("先分三路把代码看一遍").waitFor();
+    await page.locator(".branch").first().waitFor();
+    assert.equal(await card.locator('[aria-current="step"]').innerText().then((text) => text.includes("分头检查")), true);
+    const below = await page.evaluate(() => document.querySelector(".plan").getBoundingClientRect().top - document.querySelector(".branches").getBoundingClientRect().bottom);
+    assert.ok(below >= 0, "进度卡片应该在分支图下面");
+    await page.getByText("三个分支都查完了").waitFor();
+    assert.equal(await card.locator(".plan__step--done").count(), 3);
+    assert.equal(await card.count(), 1);
+  },
+
+  async "画图：图直接显示在对话里，点一下放大"(page) {
+    await send(page, "画一张黄昏的远山");
+    const picture = page.getByRole("button", { name: "放大 黄昏的远山.png" });
+    await picture.waitFor();
+    assert.ok((await picture.boundingBox()).width > 300);
+    await picture.click();
+    await page.getByRole("dialog", { name: "黄昏的远山.png" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" }).catch(() => {});
+    assert.equal(await page.locator(".lightbox[open]").count(), 0);
+  },
+
+  async "规范：分页看，批准以后才开始"(page) {
+    await page.locator(".composer__add").click();
+    await page.getByRole("option", { name: /规范开发/ }).click();
+    assert.equal(await box(page).inputValue(), "/openspec ");
+    await box(page).pressSequentially("加一个深色主题");
+    await page.keyboard.press("Enter");
+    const review = page.getByRole("region", { name: "看一下这份规范" });
+    await review.getByText("白色页面太刺眼").waitFor();
+    await review.getByRole("tab", { name: "需求 ui-theme" }).click();
+    await review.getByText("手动切换").waitFor();
+    await review.getByRole("tab", { name: "任务" }).click();
+    await button(review, "批准，开始做").click();
+    await page.getByText("规范已存好").waitFor();
+  },
+
+  async "提示词优化：改好放回输入框，能还原，失败不丢原文"(page) {
+    const input = box(page);
+    await input.fill("修好优惠券");
+    await button(page, "优化提示词").click();
+    await page.getByText("已优化").waitFor();
+    assert.match(await input.inputValue(), /^修好优惠券。其他地方的行为不变/);
+    await button(page, "还原").click();
+    assert.equal(await input.inputValue(), "修好优惠券");
+    await input.fill("/improve 这次会失败");
+    await page.keyboard.press("Enter");
+    await page.getByRole("alert").getByText("连不上模型").waitFor();
+    assert.equal(await input.inputValue(), "这次会失败");
+    assert.equal(await page.locator(".turn").count(), 0);
+  },
+
+  async "朗读：展开播放器，五档倍速会记住，换一条就换着念"(page) {
+    await page.evaluate(() => {
+      window.said = [];
+      speechSynthesis.speak = (line) => { said.push([line.text, line.rate]); };
+      speechSynthesis.cancel = () => {};
+    });
+    await send(page, "画一张黄昏的远山");
+    await button(page, "朗读").click();
+    const player = page.getByRole("group", { name: "朗读" });
+    assert.deepEqual(await player.getByRole("radio").allInnerTexts(), ["1×", "1.25×", "1.5×", "1.75×", "2×"]);
+    await player.getByRole("radio", { name: "1.75×" }).click();
+    assert.deepEqual(await page.evaluate(() => said.map(([, rate]) => rate)), [1, 1.75]);
+    await button(player, "暂停").click();
+    await button(player, "继续").click();
+    await button(player, "停止").click();
+    await button(page, "朗读").click();
+    assert.equal(await player.getByRole("radio", { name: "1.75×" }).getAttribute("aria-checked"), "true");
   },
 
   async "附件能拖进来、移除，发出后显示成标签"(page) {

@@ -10,6 +10,7 @@ import { BuddyFace } from "./Buddy";
 import { Blocks } from "./Conversation";
 import { FileChip } from "./FileChip";
 import { Markdown } from "./Markdown";
+import { SpeakButton } from "./Speech";
 import { RichText } from "./Text";
 
 const GAP_MS = 20 * 60_000;
@@ -63,6 +64,7 @@ export function ChatLog({ turns, running, waiting, avatar, name, onRetry }: Chat
                     actions={latest && !running && user && !trigger ? { onRetry: () => onRetry(user.content), onContinue: () => onRetry(t("continuePrompt")) } : undefined}
                     reply={(content) => <Said content={content} />}
                   />
+                  {!(running && latest) && rest.at(-1)?.kind === "reply" && <div className="chat__speak"><SpeakButton text={(rest.at(-1) as Extract<Item, { kind: "reply" }>).content} /></div>}
                   {typing && <div className="bubble bubble--typing" role="status" aria-label={t("buddyThinking")}><i /><i /><i /></div>}
                 </div>
               </div>

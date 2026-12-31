@@ -1,8 +1,9 @@
-import { ArrowUp, ClipboardList, Plus, Square, X } from "lucide-react";
+import { ArrowUp, ClipboardList, LoaderCircle, Plus, WandSparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { SkillInfo } from "../bridge/types";
 import { useI18n } from "../i18n/I18nContext";
 import { skillText } from "../lib/plugins";
+import { reason } from "../lib/reason";
 import { FileChip } from "./FileChip";
 import { COMMANDS, parseCommand, type CommandId } from "../lib/commands";
 import { SlashMenu, type Choice } from "./SlashMenu";
@@ -30,13 +31,15 @@ interface ComposerProps {
   /** 这里能用的指令，和用户选中以后要做的事。文件、权限和模型由输入框自己处理。 */
   commands: readonly CommandId[];
   onCommand(id: CommandId, rest: string): void;
+  /** 把要求改清楚，返回改好的。 */
+  onImprove(text: string): Promise<string>;
   /** 计划模式开着。 */
   planning?: boolean;
   /** 选文件夹的按钮，只有首页有；会话开始后文件夹就固定了。 */
   folder?: ReactNode;
 }
 
-export function Composer({ ref, placeholder, value, onChange, onSend, onStop, running, model, context, access, skills, files, onAttach, onDetach, commands, onCommand, planning, folder }: ComposerProps) {
+export function Composer({ ref, placeholder, value, onChange, onSend, onStop, running, model, context, access, skills, files, onAttach, onDetach, commands, onCommand, onImprove, planning, folder }: ComposerProps) {
   const { t, lang } = useI18n();
   const ready = value.trim().length > 0 || files.length > 0;
   const [dropping, setDropping] = useState(false);
@@ -77,8 +80,8 @@ export function Composer({ ref, placeholder, value, onChange, onSend, onStop, ru
   const form = useRef<HTMLFormElement>(null);
   const word = /^\/(\S*)$/.exec(value)?.[1]?.toLowerCase();
   const choices: Choice[] = plus || (word !== undefined && !dismissed) ? [
-    ...COMMANDS.filter(({ id, title }) => commands.includes(id) && (plus || (id + t(title)).toLowerCase().includes(word ?? ""))).map((command) => ({ command })),
-    ...(plus ? [] : skills.filter((skill) => (skill.name + skillText(skill, lang).title).toLowerCase().includes(word ?? "")).map((skill) => ({ skill }))),
+    ...COMMANDS.filter(({ id, title, skill }) => (skill ? skills.some(({ name }) => name === id) : id === "improve" || commands.includes(id)) && (plus || (id + t(title)).toLowerCase().includes(word ?? ""))).map((command) => ({ command })),
+    ...(plus ? [] : skills.filter((skill) => !COMMANDS.some(({ id }) => id === skill.name) && (skill.name + skillText(skill, lang).title).toLowerCase().includes(word ?? "")).map((skill) => ({ skill }))),
   ] : [];
   const index = Math.min(active, choices.length - 1);
   const close = () => { setPlus(false); setActive(0); };
@@ -90,8 +93,26 @@ export function Composer({ ref, placeholder, value, onChange, onSend, onStop, ru
     return () => window.removeEventListener("pointerdown", away);
   }, [plus]);
 
+  const latest = useRef(value);
+  latest.current = value;
+  const [improving, setImproving] = useState(false);
+  /** 改写之前的原文，和改写后的样子。用户再动一个字，就不再提供还原。 */
+  const [improved, setImproved] = useState<{ before: string; after: string }>();
+  const improve = (text: string) => {
+    if (improving) return;
+    if (!text.trim()) return setProblem(t("improveEmpty"));
+    setProblem(undefined);
+    setImproving(true);
+    onImprove(text).then((after) => {
+      // 等的时候用户又写了别的，就不去覆盖。
+      if (latest.current !== text) return;
+      setImproved({ before: text, after });
+      onChange(after);
+    }, (error: unknown) => setProblem(reason(error))).finally(() => setImproving(false));
+  };
   const run = (id: CommandId, rest: string) => {
     if (id === "file") add();
+    else if (id === "improve") improve(rest);
     else if (id === "permission" || id === "model") {
       const menu = document.getElementById(id === "model" ? "model-menu" : "access-menu");
       const source = form.current?.querySelector<HTMLElement>(`[popovertarget="${menu?.id}"]`);
@@ -105,7 +126,8 @@ export function Composer({ ref, placeholder, value, onChange, onSend, onStop, ru
     if ("skill" in choice) return onChange(`/${choice.skill.name} `);
     const { id } = choice.command;
     // 目标要接着写内容；其他的选中就执行。
-    if (id === "goal") onChange("/goal ");
+    if (id === "goal" || choice.command.skill) onChange(`/${id} ${typed ? "" : value}`);
+    else if (id === "improve") improve(typed ? "" : value);
     else {
       if (typed) onChange("");
       run(id, "");
@@ -119,12 +141,13 @@ export function Composer({ ref, placeholder, value, onChange, onSend, onStop, ru
   };
   const submit = () => {
     if (running || !ready) return;
-    const command = parseCommand(value, commands);
+    const command = parseCommand(value, [...commands, "improve"]);
     if (!command) return onSend();
     if (files.length > 0 && command.id !== "file") return setProblem(t("cmdNoFiles"));
     if (command.id === "goal" && !command.rest) return setProblem(t("cmdGoalEmpty"));
     setProblem(undefined);
-    onChange("");
+    onChange(command.id === "improve" ? command.rest : "");
+    latest.current = command.id === "improve" ? command.rest : "";
     run(command.id, command.rest);
   };
 
@@ -162,11 +185,15 @@ export function Composer({ ref, placeholder, value, onChange, onSend, onStop, ru
           onChange={(event) => edit(event.target.value)}
           onKeyDown={onKeyDown}
         />
+        {improved && improved.after === value && (
+          <p className="composer__improved" role="status"><WandSparkles size={13} aria-hidden />{t("improveDone")}<button type="button" onClick={() => { onChange(improved.before); setImproved(undefined); }}>{t("improveUndo")}</button></p>
+        )}
         {problem !== undefined && <p className="field__error" role="alert">{problem}</p>}
         <div className="composer__foot">
           <button type="button" className="iconbtn composer__add" aria-label={t("plusMenu")} title={t("plusMenu")} aria-haspopup="listbox" aria-expanded={plus} onClick={() => { setPlus(!plus); setActive(0); form.current?.querySelector("textarea")?.focus(); }}><Plus size={17} aria-hidden /></button>
           {planning && <button type="button" className="menubtn planchip" aria-label={t("planLeave")} title={t("planLeave")} onClick={() => onCommand("plan", "off")}><ClipboardList size={14} aria-hidden /><span>{t("cmdPlan")}</span><X size={12} aria-hidden /></button>}
           {folder}
+          {(value.trim().length > 1 && !value.startsWith("/") || improving) && <button type="button" className="menubtn improvebtn" disabled={improving} title={t("cmdImproveHint")} onClick={() => improve(value)}>{improving ? <LoaderCircle size={14} className="spin" aria-hidden /> : <WandSparkles size={14} aria-hidden />}<span>{t(improving ? "improving" : "cmdImprove")}</span></button>}
           {access}
           {model}
           {context}

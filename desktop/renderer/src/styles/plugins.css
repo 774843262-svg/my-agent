@@ -63,26 +63,22 @@
   box-shadow: 0 0 0 1px var(--border-strong), 0 12px 36px rgba(0, 0, 0, 0.14);
   animation: rise 160ms ease-out;
 }
-.composer--home .slash { top: calc(100% + 8px); bottom: auto; }
 .slash__list { max-height: min(430px, 52vh); overflow-y: auto; }
 .slash__item { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) auto; align-items: center; gap: 10px; height: 36px; padding: 0 8px; border-radius: 10px; font-size: 13.5px; cursor: pointer; }
 .slash__item[aria-selected="true"] { background: var(--bg-hover); }
 .slash__hint { overflow: hidden; font-size: 12.5px; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
 .slash__item code { font-size: 12px; color: var(--text-faint); }
 
-.plan { display: grid; gap: 10px; padding: 16px 18px; border-radius: 18px; background: var(--bg-surface); box-shadow: var(--shadow-card); }
-.plan__head { display: flex; justify-content: space-between; font-size: 13px; }
-.plan__head span { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
-.plan progress { width: 100%; height: 4px; overflow: hidden; border: none; border-radius: 999px; appearance: none; background: var(--accent-soft); }
-.plan progress::-webkit-progress-bar { background: var(--accent-soft); }
-.plan progress::-webkit-progress-value { border-radius: 999px; background: linear-gradient(90deg, #2F6BFF, #21C4F0); transition: width 400ms ease; }
-.plan ol { display: grid; gap: 6px; }
-.plan__step { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 9px; font-size: 13.5px; }
-.plan__step svg { margin-top: 3px; color: var(--text-faint); }
-.plan__step--todo { color: var(--text-secondary); }
-.plan__step--doing svg { color: var(--blue); animation: spin 1.4s linear infinite; }
-.plan__step--done { color: var(--text-faint); }
-.plan__step--done svg { color: var(--diff-add-mark); }
+.plan { display: grid; gap: 14px; padding: 18px 20px; border-radius: 18px; background: var(--bg-surface); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.plan__head { display: flex; justify-content: space-between; gap: 16px; }
+.plan__head span { flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-faint); }
+.plan__head p span { font-size: inherit; color: inherit; }
+.plan ol { display: grid; gap: 11px; }
+.plan__step { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 12px; color: var(--text-secondary); }
+.plan__step--doing { color: var(--text-primary); }
+.plan__dot { display: grid; place-items: center; width: 18px; height: 18px; margin-top: 3px; border-radius: 50%; color: var(--text-faint); }
+.plan__step--done .plan__dot { background: var(--text-secondary); color: var(--bg-surface); }
+.plan__step--doing .plan__dot { width: 16px; height: 16px; margin: 4px 1px 0; border: 2px solid var(--border-strong); border-top-color: var(--text-primary); animation: spin 900ms linear infinite; }
 
 .filecard { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto auto; align-items: center; gap: 8px 12px; margin-top: 10px; padding: 12px 14px 12px 12px; border-radius: 18px; background: var(--bg-surface); box-shadow: var(--shadow-card); animation: rise 260ms ease-out; }
 .filecard .tile { width: 42px; height: 42px; border-radius: 12px; }
@@ -90,7 +86,12 @@
 .filecard__name { overflow: hidden; font-weight: 550; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .plugin__foot:empty { display: none; }
 /* 首页的输入框在窗口中间，列表只用它下面的高度。 */
+.composer--home .slash { top: calc(100% + 8px); bottom: auto; }
 .composer--home .slash__list { max-height: max(150px, calc(50vh - 122px)); }
+/* 首页下面的地方小，行距紧一点，分组只留一条线。 */
+.composer--home .slash__item { height: 29px; border-radius: 8px; }
+.composer--home .slash__list .modelmenu__label { height: 9px; padding: 0; overflow: hidden; color: transparent; background: linear-gradient(var(--border), var(--border)) center / calc(100% - 16px) 1px no-repeat; }
+.composer--home .slash__list > :first-child .modelmenu__label { display: none; }
 [data-theme="dark"] .tile { color: color-mix(in oklab, var(--tile) 72%, #FFFFFF); background: color-mix(in oklab, var(--tile) 24%, var(--bg-surface)); }
 
 /* 来源标签：自制蓝，官方金，开源绿，我的紫。 */

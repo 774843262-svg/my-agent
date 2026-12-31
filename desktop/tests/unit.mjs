@@ -9,6 +9,8 @@ const { parseMarkdown } = await server.ssrLoadModule("/src/lib/markdown.ts");
 const { diffLines } = await server.ssrLoadModule("/src/lib/diff.ts");
 const { splitVisible } = await server.ssrLoadModule("/src/lib/visibleText.ts");
 
+const { createSpeaker, sentences, spoken } = await server.ssrLoadModule("/src/lib/speech.ts");
+
 const kinds = (source) => parseMarkdown(source).map((block) => block.kind);
 const marks = (...args) => diffLines(...args).map((line) => ({ add: "+", del: "-", ctx: " " })[line.kind] + line.text);
 
@@ -38,4 +40,44 @@ test("审批对比如实显示新文件和末尾换行", () => {
 
 test("不可见字符会显示出来", () => {
   assert.equal(splitVisible("a\u202eb\u200b\x1b\n").map((part) => part.text).join(""), "a\\u202eb\\u200b\\u001b\n");
+});
+
+test("朗读前去掉格式、代码、网址和占位符", () => {
+  assert.equal(spoken("## 结论\n\n- **退款**有问题，见 [说明](https://a.example/b)\n\n```js\nconst a = 1;\n```\n\n电话 [[phone:1:ab12]]，官网 https://a.example/x?y=1。", "zh"),
+    "结论\n退款有问题，见 说明\n（这里有一段代码。）\n电话 已遮住的内容，官网 链接。");
+  assert.equal(spoken("| 项目 | 数量 |\n| --- | ---: |\n| 苹果 | 3 |", "zh"), "项目，数量。\n苹果，3。");
+  assert.equal(spoken("a_b_c 和 2 * 3 * 4，`npm test`", "zh"), "a_b_c 和 2 * 3 * 4，npm test");
+  assert.equal(spoken("```\n没写完", "en"), "(Code left out.)");
+});
+
+test("朗读按句分开，太长的再拆，一个字不少", () => {
+  assert.deepEqual(sentences("第一句。第二句！版本 1.25 发布了\n---"), ["第一句。", "第二句！", "版本 1.25 发布了"]);
+  const long = "很长的话，".repeat(100);
+  assert.ok(sentences(long).every((part) => part.length <= 160));
+  assert.equal(sentences(long).join(""), long);
+});
+
+test("换速度和暂停都从念到的地方接着来，念完自己停", () => {
+  const said = [];
+  const synth = { getVoices: () => [{ name: "Tingting", voiceURI: "t", lang: "zh-CN", localService: true }, { name: "Samantha", voiceURI: "s", lang: "en-US", localService: true }], cancel() {}, speak: (line) => said.push(line) };
+  const speaker = createSpeaker(synth, (text) => ({ text }));
+  speaker.start("今天天气很好。明天下雨。", "zh");
+  assert.equal(said[0].voice.name, "Tingting");
+  said[0].onboundary({ charIndex: 4 });
+  speaker.setRate(1.5);
+  assert.deepEqual([said[1].text, said[1].rate], ["很好。", 1.5]);
+  said[0].onend();
+  assert.equal(speaker.get().now.at, 0);
+  speaker.toggle();
+  speaker.toggle();
+  assert.equal(said[2].text, "很好。");
+  said[2].onend();
+  assert.equal(said[3].text, "明天下雨。");
+  said[3].onend();
+  assert.equal(speaker.get().now, undefined);
+  speaker.start("```\n```", "zh");
+  speaker.start("Hello there.", "en");
+  assert.equal(said.at(-1).voice.name, "Samantha");
+  said.at(-1).onerror();
+  assert.equal(speaker.get().now.problem, true);
 });

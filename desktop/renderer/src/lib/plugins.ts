@@ -1,9 +1,11 @@
-import { AppWindow, GitBranch, BadgeCheck, Feather, GraduationCap, ListChecks, Workflow, BarChart3, Bug, Frame, MessagesSquare, Network, NotebookPen, Palette, PenLine, Scissors, ShieldHalf, Stethoscope, CalendarCheck, Code2, FileSpreadsheet, FileText, FlaskConical, FolderTree, Globe, Hammer, Presentation, ScanText, SearchCode, Sparkles, type LucideIcon } from "lucide-react";
+import { AppWindow, BookCheck, GitBranch, BadgeCheck, Feather, GraduationCap, ListChecks, Workflow, BarChart3, Bug, Frame, MessagesSquare, Network, NotebookPen, Palette, PenLine, Scissors, ShieldHalf, Stethoscope, CalendarCheck, Code2, FileSpreadsheet, FileText, FlaskConical, FolderTree, Globe, Hammer, Presentation, ScanText, SearchCode, Sparkles, type LucideIcon } from "lucide-react";
 import type { FeatureId, Origin, SkillInfo } from "../bridge/types";
 import type { Lang, MessageKey } from "../i18n/messages";
 
 export const FEATURES: Record<FeatureId, { icon: LucideIcon; tone: string; title: MessageKey; hint: MessageKey; missing?: MessageKey }> = {
   agents: { icon: GitBranch, tone: "violet", title: "featureAgents", hint: "featureAgentsHint" },
+  draw: { icon: Palette, tone: "rose", title: "featureDraw", hint: "featureDrawHint" },
+  spec: { icon: BookCheck, tone: "green", title: "featureSpec", hint: "featureSpecHint" },
   documents: { icon: FileText, tone: "blue", title: "featureDocuments", hint: "featureDocumentsHint" },
   code: { icon: Code2, tone: "violet", title: "featureCode", hint: "featureCodeHint", missing: "featureCodeMissing" },
   browser: { icon: Globe, tone: "blue", title: "featureBrowser", hint: "featureBrowserHint" },
@@ -16,7 +18,7 @@ const LOOKS: Record<string, [LucideIcon, string]> = {
   "organize-files": [FolderTree, "amber"], "fix-bug": [Bug, "rose"], "build-feature": [Hammer, "violet"], "weekly-report": [CalendarCheck, "cyan"], "data-to-deck": [BarChart3, "blue"],
   "frontend-design": [Palette, "rose"], "security-threat-model": [ShieldHalf, "amber"], "obsidian-markdown": [NotebookPen, "violet"], "json-canvas": [Frame, "cyan"],
   "systematic-debugging": [Stethoscope, "rose"], "verification-before-completion": [BadgeCheck, "green"], "code-simplification": [Scissors, "cyan"], "api-and-interface-design": [Network, "blue"],
-  "grilling": [MessagesSquare, "amber"], "humanizer": [PenLine, "violet"],
+  "draw": [Palette, "rose"], "openspec": [BookCheck, "green"], "grilling": [MessagesSquare, "amber"], "humanizer": [PenLine, "violet"],
   "svg-diagram": [Workflow, "blue"], "megacave": [Feather, "amber"], "i-have-adhd": [ListChecks, "cyan"], "teach": [GraduationCap, "rose"],
 };
 export const lookOf = (skill: SkillInfo): [LucideIcon, string] => (skill.builtin ? LOOKS[skill.name] : undefined) ?? [Sparkles, "violet"];
@@ -45,6 +47,8 @@ const ENGLISH: Record<string, [string, string]> = {
   "api-and-interface-design": ["Design an API", "Stable interfaces that are hard to misuse."],
   "grilling": ["Grill a plan", "Asks round after round until every decision is settled."],
   "humanizer": ["Remove the AI tone", "Rewrites text so that it reads like a person wrote it."],
+  "draw": ["Draw a picture", "Illustrations, posters, icons and logos, drawn with code and checked before you see them."],
+  "openspec": ["Spec-driven development", "Agree on requirements in the OpenSpec format first, then build and keep them."],
   "svg-diagram": ["Draw a diagram", "Clean SVG figures of flows, architectures and relations."],
   "megacave": ["Classical Chinese mode", "Terse answers in Classical Chinese. Say normal mode to stop."],
   "i-have-adhd": ["Next step first", "Starts with one thing to do now, then small steps. Say normal mode to stop."],

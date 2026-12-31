@@ -14,7 +14,7 @@ export function registry(tools: Tool[] = coreTools): Registry {
     get: name => tools.find(tool => tool.name === name),
     specs: tools.map(({ name, description, schema, parameters: given }) => {
       if (given) return { type: "function", function: { name, description, parameters: given } };
-      const { $schema, ...parameters } = z.toJSONSchema(schema);
+      const { $schema, ...parameters } = z.toJSONSchema(schema, { io: "input" });
       return { type: "function", function: { name, description, parameters } };
     }),
   };

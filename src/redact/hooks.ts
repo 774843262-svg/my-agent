@@ -12,7 +12,7 @@ import type { Counts } from "./vault.ts";
 const local = new Set(["set_reminder", "remember", "schedule_task"]);
 
 // Files the agent builds from structured content. Real values belong in them, credentials do not.
-const documents = new Set(["create_document", "create_spreadsheet", "create_slides"]);
+const documents = new Set(["create_document", "create_spreadsheet", "create_slides", "draw", "propose_spec"]);
 
 const anyToken = /\[\[[\w-]+:\d+:[^\]\s]+\]\]/g;
 

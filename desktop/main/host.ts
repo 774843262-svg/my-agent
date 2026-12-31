@@ -12,12 +12,15 @@ import { exportSession } from "../../src/session/export.ts";
 import { runTurn } from "../../src/agent/loop.ts";
 import type { Agent } from "../../src/agent/loop.ts";
 import { undoHistory } from "../../src/agent/undo.ts";
-import { readMasks } from "../../src/audit/log.ts";
+import { auditLog, readMasks } from "../../src/audit/log.ts";
 import type { AgentConfig } from "../../src/config.ts";
 import { attach } from "../../src/fs/attach.ts";
 import { snapshot } from "../../src/fs/file-state.ts";
 import type { Edit } from "../../src/fs/undo.ts";
+import { pipeline } from "../../src/hooks/pipeline.ts";
 import type { Action } from "../../src/hooks/pipeline.ts";
+import { polish } from "../../src/agent/polish.ts";
+import type { Kind } from "../../src/redact/detect.ts";
 import { createOpenAICompatClient } from "../../src/llm/openai-compat.ts";
 import type { LLMClient } from "../../src/llm/types.ts";
 import { memoryStore } from "../../src/memory/store.ts";
@@ -30,6 +33,7 @@ import { listSessions, readSession } from "../../src/session/jsonl-store.ts";
 import { sessionLabels } from "../../src/session/labels.ts";
 import { openAgent, workspace } from "../../src/session/open-agent.ts";
 import type { Browser } from "../../src/tools/browser.ts";
+import type { RenderPicture } from "../../src/tools/draw.ts";
 import type { RenderPdf } from "../../src/tools/documents.ts";
 import type { AgentBridge, AgentEvent, ApprovalAction, ContextUsage, SessionSummary, StoredEvent } from "../renderer/src/bridge/types.ts";
 import { converter, fromMask, history } from "./convert.ts";
@@ -75,10 +79,11 @@ export interface HostOptions {
   buddyName?(): string;
   browser?: Browser;
   renderPdf?: RenderPdf;
+  renderPicture?: RenderPicture;
   fetch?: typeof globalThis.fetch;
 }
 
-type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "loadBranch" | "stopBranch" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo"
+type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "loadBranch" | "stopBranch" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo" | "improvePrompt"
   | "getNotebook" | "cancelReminder" | "forget">;
 
 export function titleFrom(text: string) {
@@ -104,7 +109,7 @@ function describe({ name, args, risk, preview, remember, restored = false, ...ac
   return { kind: "tool", name, detail: preview ?? JSON.stringify(args, null, 2), external, sensitive: restored, canRemember };
 }
 
-export function createHost({ config, access, emit, attention, client, buddyName, browser, renderPdf, fetch }: HostOptions) {
+export function createHost({ config, access, emit, attention, client, buddyName, browser, renderPdf, renderPicture, fetch }: HostOptions) {
   const live = new Map<string, Live>();
   const opening = new Map<string, Promise<Live>>();
   // The window may only open folders the user picked or used before.
@@ -184,7 +189,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
       client: answerable, ...(!buddy && { delegate: helpers.tool }),
-      model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(browser && { browser }), ...(buddy ? { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) } : { extraTools: modeTools({
+      model: () => settings.model, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(renderPicture && { renderPicture }), ...(browser && { browser }), ...(buddy ? { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) } : { extraTools: modeTools({
         modes: () => session.modes,
         settle: (status, note) => session.setModes({ ...session.modes, goal: { ...session.modes.goal!, status, note } }),
         leavePlan: () => session.setModes({ ...session.modes, plan: undefined }),
@@ -281,8 +286,8 @@ export function createHost({ config, access, emit, attention, client, buddyName,
           convert.start(call, now());
           callId = convert.callId(call.id);
         },
-        async ask({ question, options, plan }, signal) {
-          return (await request({ type: "question_requested", turnId: convert.turnId(), callId, question, ...(options && { options }), ...(plan && { plan }) }, signal))?.text;
+        async ask({ question, options, plan, pages }, signal) {
+          return (await request({ type: "question_requested", turnId: convert.turnId(), callId, question, ...(options && { options }), ...(plan && { plan }), ...(pages && { pages }) }, signal))?.text;
         },
       },
     };
@@ -533,6 +538,13 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       const session = live.get(id);
       if (!session || session.controller) throw Error("现在不能撤销");
       session.undo();
+    },
+    async improvePrompt(text, id) {
+      const settings = config();
+      const { record } = id ? pipeline(find(id).workspace, auditLog(settings.dataDir, id)).privacy : { record: () => {} };
+      return polish(client ?? createOpenAICompatClient(settings), text, AbortSignal.timeout(60_000), counts => {
+        for (const [type, count] of Object.entries(counts)) record({ point: "onUserInput", type: type as Kind, count, action: "masked" });
+      });
     },
     async getNotebook(path) {
       return {

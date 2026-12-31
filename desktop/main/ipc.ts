@@ -49,6 +49,8 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   getNotebook: z.tuple([path.nullable()]),
   cancelReminder: z.tuple([z.int().positive()]),
   forget: z.tuple([path.nullable(), z.string().regex(/^[up]\d+$/)]),
+  readPicture: z.tuple([id, path]),
+  improvePrompt: z.tuple([z.string().trim().min(1).max(20_000), id.nullable()]),
   openFile: z.tuple([id, path, z.boolean()]),
   getPlugins: z.tuple([]),
   setPlugin: z.union([

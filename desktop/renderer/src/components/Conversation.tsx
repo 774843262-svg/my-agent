@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Circle, CircleCheck, LoaderCircle, Target, Undo2 } from "lucide-react";
+import { Check, ChevronRight, CircleDashed, Target, Undo2 } from "lucide-react";
 import { Fragment, memo, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import { splitFiles } from "../lib/files";
@@ -8,6 +8,8 @@ import { CopyButton } from "./CodeBlock";
 import { BranchTree } from "./Branches";
 import { Logo } from "./Logo";
 import { Markdown } from "./Markdown";
+import { Picture } from "./Picture";
+import { SpeakButton } from "./Speech";
 import { Notice, OutcomeNotice, type OutcomeActions } from "./Notice";
 import { RichText, Template } from "./Text";
 import { FileChip } from "./FileChip";
@@ -23,20 +25,21 @@ const Reply = memo(function Reply({ content }: { content: string }) {
   );
 });
 
-const PLAN_ICONS = { todo: Circle, doing: LoaderCircle, done: CircleCheck };
-
-function Plan({ steps }: { steps: PlanStep[] }) {
+/** 进度卡片：一句说明，下面是每一步。做的时候一直跟在最新内容后面。 */
+function Plan({ intro, steps, finished }: { intro?: string | undefined; steps: PlanStep[]; /** 顺利结束后，最后一步也打勾。 */ finished: boolean }) {
   const { t } = useI18n();
-  const done = steps.filter((step) => step.status === "done").length;
+  const shown = steps.map((step) => finished && step.status === "doing" ? { ...step, status: "done" as const } : step);
+  const done = shown.filter((step) => step.status === "done").length;
   return (
     <section className="plan" aria-label={t("planTitle")}>
-      <div className="plan__head"><strong>{t("planTitle")}</strong><span>{done}/{steps.length}</span></div>
-      <progress max={steps.length} value={done} />
+      <div className="plan__head"><p>{intro ? <RichText text={intro} plain /> : t("planTitle")}</p><span>{done}/{steps.length}</span></div>
       <ol>
-        {steps.map(({ title, status }, index) => {
-          const Icon = PLAN_ICONS[status];
-          return <li key={index} className={`plan__step plan__step--${status}`}><Icon size={15} aria-hidden /><span><RichText text={title} plain /></span></li>;
-        })}
+        {shown.map(({ title, status }, index) => (
+          <li key={index} className={`plan__step plan__step--${status}`} aria-current={status === "doing" ? "step" : undefined}>
+            <span className="plan__dot">{status === "done" ? <Check size={11} strokeWidth={3.4} aria-hidden /> : status === "todo" && <CircleDashed size={18} strokeWidth={1.6} aria-hidden />}</span>
+            <span><RichText text={title} plain /><span className="sr-only">{t(status === "done" ? "branchDone" : status === "doing" ? "branchRunning" : "stepWaiting")}</span></span>
+          </li>
+        ))}
       </ol>
     </section>
   );
@@ -85,12 +88,12 @@ function Steps({ items, settled }: { items: StepItem[]; settled: boolean }) {
           </div>
         </div>
       )}
-      {calls.map((call) => <FileCard key={call.callId} call={call} />)}
+      {calls.map((call) => <Fragment key={call.callId}><FileCard call={call} /><Picture call={call} /></Fragment>)}
     </div>
   );
 }
 
-function TimelineItem({ item, actions }: { item: Exclude<Block, { kind: "steps" }>; actions?: OutcomeActions }) {
+function TimelineItem({ item, settled, actions }: { item: Exclude<Block, { kind: "steps" }>; settled: boolean; actions?: OutcomeActions }) {
   const { t, lang } = useI18n();
   switch (item.kind) {
     case "user": {
@@ -109,7 +112,7 @@ function TimelineItem({ item, actions }: { item: Exclude<Block, { kind: "steps" 
     }
     case "reply": return <Reply content={item.content} />;
     case "branches": return item.branches.length > 0 ? <BranchTree branches={item.branches} /> : <div className="toolgroup"><ToolCallView call={item.call} /></div>;
-    case "plan": return <Plan steps={item.steps} />;
+    case "plan": return <Plan intro={item.intro} steps={item.steps} finished={settled} />;
     case "call": return <div className="toolgroup"><ToolCallView call={item.call} /></div>;
     case "warning": return <Notice title={t("warningTitle")} detail={item.text} />;
     case "compacted": return <div className="compacted"><span>{t("contextCompacted", formatTokens(item.before, lang), formatTokens(item.after, lang))}</span></div>;
@@ -129,7 +132,7 @@ function TimelineItem({ item, actions }: { item: Exclude<Block, { kind: "steps" 
 }
 
 function CopyReply({ item }: { item?: Item }) {
-  return item?.kind === "reply" && <div className="msg__actions"><CopyButton text={item.content} /></div>;
+  return item?.kind === "reply" && <div className="msg__actions"><CopyButton text={item.content} /><SpeakButton text={item.content} /></div>;
 }
 
 interface BlocksProps {
@@ -146,23 +149,26 @@ export function Blocks({ items, settled, actions, reply }: BlocksProps) {
   const folded = settled && items.every((item) => item.kind !== "notice");
   return blocks(items).map((block) => block.kind === "steps" ? <Steps key={block.key} items={block.items} settled={folded} />
     : reply && block.kind === "reply" ? <Fragment key={block.key}>{reply(block.content)}</Fragment>
-      : <TimelineItem key={block.key} item={block} actions={actions} />);
+      : <TimelineItem key={block.key} item={block} settled={folded} actions={actions} />);
 }
 
 interface ConversationProps { turns: Turn[]; thinking: boolean; running: boolean; actions?: OutcomeActions }
 
 export function Conversation({ turns, thinking, running, actions }: ConversationProps) {
   const { t } = useI18n();
+  /** 正在做的那一轮，进度卡片单独放在最下面。 */
+  const live = (index: number) => running && index === turns.length - 1 ? turns[index]!.items.find((item) => item.kind === "plan") : undefined;
   return (
     <div role="log" aria-label={t("ariaConversation")}>
       {turns.map((turn, index) => (
         <div key={turn.turnId} className="turn">
           {/* 只有最后一轮的提示带按钮，旧的只留记录。 */}
-          <Blocks items={turn.items} settled={!(running && index === turns.length - 1)} actions={index === turns.length - 1 ? actions : undefined} />
+          <Blocks items={turn.items.filter((item) => item !== live(index))} settled={!(running && index === turns.length - 1)} actions={index === turns.length - 1 ? actions : undefined} />
           {(index < turns.length - 1 || actions) && <CopyReply item={turn.items.at(-1)} />}
           {thinking && index === turns.length - 1 && (
             <div className="thinking"><span className="swim"><Logo size={26} /></span><span className="shimmer">{t("thinking")}</span></div>
           )}
+          {live(index) && <Blocks items={[live(index)!]} settled={false} />}
         </div>
       ))}
     </div>

@@ -8,6 +8,8 @@ export interface Question {
   options?: string[] | undefined;
   /** Markdown to review. The answer is APPROVE_PLAN, or what should change. */
   plan?: string;
+  /** The files of a proposed change. plan is then its name. */
+  pages?: { path: string; text: string }[];
 }
 
 export interface ToolContext {

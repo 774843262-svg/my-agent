@@ -276,6 +276,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
                 onChange={(text) => setDraft("", text)}
                 onSend={() => { void start(); }}
                 commands={HOME_COMMANDS}
+                onImprove={(text) => bridge.improvePrompt(text, null)}
                 planning={planFirst}
                 onCommand={(id, rest) => {
                   if (id === "goal") void start(rest);
