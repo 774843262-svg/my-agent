@@ -1,4 +1,5 @@
 import type { Audit } from "../audit/log.ts";
+import type { Guard } from "../redact/guard.ts";
 import { redaction } from "../redact/hooks.ts";
 import type { Message } from "../llm/types.ts";
 import type { Args, Tool, ToolResult } from "../tools/types.ts";
@@ -51,7 +52,7 @@ export interface CoreHooks {
   afterToolCall: ReturnType<typeof chain<ToolResult, string>>;
 }
 
-export function pipeline(root: string, audit: Audit = () => {}, access: () => Access = () => "ask") {
+export function pipeline(root: string, audit: Audit = () => {}, access: () => Access = () => "ask", guard?: () => Guard) {
   const beforeToolCall = chain<Policy, Action>(
     value => value === "deny",
     (previous, next) => previous === "ask" && next === "allow" ? "ask" : next,
@@ -68,7 +69,7 @@ export function pipeline(root: string, audit: Audit = () => {}, access: () => Ac
     return decision;
   });
   beforeToolCall.use((decision, action) => action.risk === "read" || preapproved(access(), action) ? decision : "ask");
-  const privacy = redaction(root, audit);
+  const privacy = redaction(root, audit, guard);
   const hooks = {
     privacy,
     onUserInput: chain<string | null>(value => value === null),

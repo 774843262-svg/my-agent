@@ -2,6 +2,26 @@
 
 Newest first. Each entry is one upload.
 
+## 31 December 2026, ninth upload
+
+### Add switches for data protection, find personal names, and show originals behind an eye
+
+**Privacy**
+
+- The privacy page starts with switches: all protection, the rules, and personal names. Below are the twelve kinds the rules look for, each with its own switch, and the history of the session.
+- Chinese personal names can be masked too. A small model finds them on this computer, in a thread of its own, and leaves famous people alone. It is off until switched on. If it cannot run, nothing is sent (redact/names.ts).
+- A masked value in the conversation shows its first characters, dots and an eye. A click shows the original, another hides it. Passwords and codes show only dots. Originals stay in memory and are gone after a restart.
+- Turning protection off, or leaving out passwords, asks first.
+- Masked names can be used in file paths and commands.
+
+**Settings**
+
+- Pressing the text size buttons quickly no longer loses a step.
+
+**Tests**
+
+- New checks for every combination of the switches, names in paths and commands, who can see an original, and the name model in the packaged app.
+
 ## 31 December 2026, eighth upload
 
 ### Fill out the settings: text sizes, conversation habits, notifications and shortcuts

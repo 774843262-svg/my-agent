@@ -38,7 +38,7 @@ function renderInlines(inlines: Inline[], plain = false, live = false): ReactNod
       case "strong": return <strong key={index}>{renderInlines(item.inlines, plain, live)}</strong>;
       case "em": return <em key={index}>{renderInlines(item.inlines, plain, live)}</em>;
       case "link": return <Link key={index} inlines={item.inlines} url={item.url} />;
-      case "redact": return <Redact key={index} type={item.type} index={item.index} plain={plain} />;
+      case "redact": return <Redact key={index} type={item.type} token={item.token} plain={plain} />;
     }
   });
 }

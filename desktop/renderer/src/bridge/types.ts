@@ -1,7 +1,7 @@
 import type { Prefs } from "../lib/prefs.ts";
 export type Decision = "allow" | "deny" | "user_approved" | "user_denied";
 export type OutcomeStatus = "done" | "aborted" | "limit" | "rejected" | "length" | "error" | "stuck";
-export type RedactionType = "phone" | "landline" | "id_card" | "passport" | "travel_permit" | "company_id" | "bank_card" | "fund_account" | "card_auth" | "otp" | "email" | "api_key";
+export type RedactionType = "phone" | "landline" | "id_card" | "passport" | "travel_permit" | "company_id" | "bank_card" | "fund_account" | "card_auth" | "otp" | "email" | "api_key" | "name";
 export type HookPoint =
   | "user_input" | "model_request" | "model_reply" | "tool_args" | "tool_call" | "tool_result" | "tool_spec";
 export type RedactionAction = "masked" | "restored" | "blocked";
@@ -65,7 +65,10 @@ export interface ContextUsage {
 }
 /** 上下文上限的几档，单位词元。 */
 export const CONTEXT_LIMITS = [200_000, 500_000, 1_000_000] as const;
+/** 遮住什么。on 是总开关，rules 是正则规则，names 是本机的人名模型，skip 是不遮的类别。 */
+export interface Guard { on: boolean; rules: boolean; names: boolean; skip: readonly RedactionType[] }
 export interface Settings extends Prefs {
+  guard: Guard;
   contextTokens: number;
   /** 左下角显示的名字，没填就用应用名。 */
   name?: string;
@@ -79,7 +82,7 @@ export interface Settings extends Prefs {
   keyFromEnv?: boolean;
   dataDir?: string;
 }
-export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance" | "contextTokens" | "name" | "buddyName" | keyof Prefs>>;
+export type SettingsPatch = Partial<Pick<Settings, "baseURL" | "model" | "thinking" | "access" | "language" | "appearance" | "contextTokens" | "name" | "buddyName" | "guard" | keyof Prefs>>;
 
 export type Repeat = "daily" | "weekdays" | "weekly" | "monthly";
 /** 没有 at 表示一次性的任务已经跑过。 */
@@ -199,6 +202,10 @@ export interface AgentBridge {
   /** 用默认应用打开 agent 在项目里生成的文件，或者在访达里显示。 */
   /** 读一张画好的 PNG，返回能直接显示的地址。 */
   readPicture(sessionId: string, path: string): Promise<string>;
+  /** 遮住的内容开头几个字。null 是应用重启过，原文已经没有了。 */
+  peekMasked(sessionId: string, tokens: string[]): Promise<(string | null)[]>;
+  /** 用户点了小眼睛，要看原文。只从本机取。 */
+  revealMasked(sessionId: string, token: string): Promise<string | null>;
   /** 把写得粗的要求改清楚。sessionId 为空表示在首页。 */
   improvePrompt(text: string, sessionId: string | null): Promise<string>;
   openFile(sessionId: string, path: string, reveal: boolean): Promise<void>;

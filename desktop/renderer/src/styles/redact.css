@@ -1,40 +1,5 @@
-/* 遮住的隐私：带盾牌的小标签。 */
-.redact {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  margin: 0 2px;
-  padding: 0 8px 0 6px;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--ink-text);
-  font-family: var(--font-sans);
-  font-size: calc(11.5px * var(--ui));
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  vertical-align: 1px;
-  cursor: default;
-}
-.redact::before {
-  content: "";
-  width: 11px;
-  height: 11px;
-  background: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1 2.5 3v4.6c0 3.4 2.3 6.1 5.5 7.4 3.200-1.300 5.500-4 5.500-7.400V3z'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-
-.tooltip {
-  position: fixed;
-  z-index: 50;
-  max-width: 280px;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--text-primary);
-  color: var(--bg-surface);
-  font-size: calc(12px * var(--ui));
-  line-height: 1.5;
-  pointer-events: none;
-  transform: translate(-50%, calc(-100% - 8px));
-}
+/* 遮住的内容：开头几个字、一串点和小眼睛。 */
+.mask { white-space: nowrap; overflow-wrap: normal; }
+.mask__eye { display: inline-grid; place-items: center; width: 20px; height: 18px; margin-left: 2px; border-radius: 5px; color: var(--text-faint); vertical-align: -3px; }
+.mask__eye:hover { background: color-mix(in oklab, var(--text-secondary) 12%, transparent); color: var(--text-primary); }
+.bubble--mine .mask__eye { color: inherit; opacity: 0.8; }

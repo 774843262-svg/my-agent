@@ -6,6 +6,9 @@ import { loadConfig } from "../../src/config.ts";
 import type { AgentConfig } from "../../src/config.ts";
 import { atomicWrite } from "../../src/fs/atomic-write.ts";
 import { efforts } from "../../src/llm/models.ts";
+import { kinds, secretKinds } from "../../src/redact/detect.ts";
+import { DEFAULT_GUARD } from "../../src/redact/guard.ts";
+import type { Guard } from "../../src/redact/guard.ts";
 import { accessModes } from "../../src/security/approval.ts";
 import { DEFAULTS, MAX_INSTRUCTIONS, SIZES } from "../renderer/src/lib/prefs.ts";
 import type { Settings, SettingsPatch } from "../renderer/src/bridge/types.ts";
@@ -22,8 +25,17 @@ export const patchSchema = z.strictObject({
   uiSize: size("uiSize"), replySize: size("replySize"), codeSize: size("codeSize"),
   wrapCode: z.boolean(), wide: z.boolean(), calm: z.boolean(), sendWith: z.enum(["enter", "mod"]), foldSteps: z.boolean(),
   instructions: z.string().trim().max(MAX_INSTRUCTIONS), notifyDone: z.boolean(), notifyAsk: z.boolean(), sound: z.boolean(),
+  guard: z.strictObject({ on: z.boolean(), rules: z.boolean(), names: z.boolean(), skip: z.array(z.enum(kinds)).max(kinds.length) }),
 }).partial();
 const fileSchema = patchSchema.extend({ dataDir: z.string().optional() });
+
+/** Whether a change lets something through that was masked before, and how bad that is. */
+export function loosens(from: Guard, to: Guard): "all" | "secrets" | undefined {
+  const works = (guard: Guard) => guard.on && guard.rules;
+  if (works(from) && !works(to)) return "all";
+  if (works(to) && [...secretKinds].some(kind => to.skip.includes(kind) && !from.skip.includes(kind))) return "secrets";
+  return undefined;
+}
 
 export interface Cipher { encrypt(text: string): Buffer; decrypt(bytes: Buffer): string }
 
@@ -67,6 +79,7 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
       ...(saved.dataDir && { MY_AGENT_DATA_DIR: saved.dataDir }),
       ...(saved.contextTokens && { MY_AGENT_CONTEXT_TOKENS: String(saved.contextTokens) }),
     });
+    base.guard = saved.guard ?? DEFAULT_GUARD;
     if (saved.instructions) base.instructions = saved.instructions;
     if (!saved.thinking) return base;
     return saved.thinking === "off" ? { ...base, thinking: "disabled" } : { ...base, thinking: "enabled", effort: saved.thinking };
@@ -80,7 +93,7 @@ export function settingsStore(dir: string, cipher: Cipher, env: NodeJS.ProcessEn
       const fromEnv = !key && !!env.MY_AGENT_API_KEY?.trim();
       const prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) => [name, saved[name as keyof typeof DEFAULTS] ?? value])) as unknown as typeof DEFAULTS;
       return {
-        ...prefs, baseURL, model, dataDir, contextTokens, thinking: thinking === "enabled" ? effort : "off", access: access(), hasApiKey: !!currentKey(), keyFromEnv: fromEnv,
+        ...prefs, guard: saved.guard ?? DEFAULT_GUARD, baseURL, model, dataDir, contextTokens, thinking: thinking === "enabled" ? effort : "off", access: access(), hasApiKey: !!currentKey(), keyFromEnv: fromEnv,
         language: saved.language ?? "zh", appearance: saved.appearance ?? "system",
         ...(saved.name && { name: saved.name }), buddyName: saved.buddyName || (saved.language === "en" ? "Sharky" : BUDDY_NAME), ...(avatar && { avatar }),
       };

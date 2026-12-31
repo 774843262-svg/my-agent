@@ -11,7 +11,7 @@ interface TextProps { text: string; plain?: boolean }
 export function RichText({ text, plain }: TextProps) {
   return splitPlaceholders(text).map((part, index) => (
     part.kind === "redact"
-      ? <Redact key={index} type={part.type} index={part.index} token={part.token} plain={plain} />
+      ? <Redact key={index} type={part.type} token={part.token} plain={plain} />
       : <Fragment key={index}>{part.text}</Fragment>
   ));
 }
@@ -21,7 +21,7 @@ export function SafeText({ text, plain }: TextProps) {
   const { t } = useI18n();
   return splitPlaceholders(text).map((part, index) => (
     part.kind === "redact"
-      ? <Redact key={index} type={part.type} index={part.index} token={part.token} plain={plain} />
+      ? <Redact key={index} type={part.type} token={part.token} plain={plain} />
       : <Fragment key={index}>
           {splitVisible(part.text).map((segment, at) => (
             segment.escaped

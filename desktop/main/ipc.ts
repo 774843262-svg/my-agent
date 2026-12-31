@@ -8,6 +8,7 @@ import { patchSchema } from "./settings.ts";
 
 type Method = Exclude<keyof AgentBridge, "subscribe" | "watch">;
 
+const mark = z.string().regex(/^\[\[[a-z_]+:\d+:[a-fA-F0-9]{4}\]\]$/);
 const id = z.string().regex(/^[0-9]{13}-[a-f0-9]{12}$/);
 const call = z.string().min(1).max(200);
 const pixels = z.int().nonnegative().max(20_000);
@@ -54,6 +55,8 @@ export const calls: Record<Method, z.ZodType<unknown[]>> = {
   cancelReminder: z.tuple([z.int().positive()]),
   forget: z.tuple([path.nullable(), z.string().regex(/^[up]\d+$/)]),
   readPicture: z.tuple([id, path]),
+  peekMasked: z.tuple([id, z.array(mark).max(500)]),
+  revealMasked: z.tuple([id, mark]),
   improvePrompt: z.tuple([z.string().trim().min(1).max(20_000), id.nullable()]),
   openFile: z.tuple([id, path, z.boolean()]),
   getPlugins: z.tuple([]),

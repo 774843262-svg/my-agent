@@ -10,7 +10,7 @@ export type Inline =
   | { kind: "strong"; inlines: Inline[] }
   | { kind: "em"; inlines: Inline[] }
   | { kind: "link"; inlines: Inline[]; url: string }
-  | { kind: "redact"; type: RedactionType; index: number };
+  | { kind: "redact"; type: RedactionType; index: number; token: string };
 
 export type Block =
   | { kind: "heading"; level: 1 | 2 | 3; inlines: Inline[] }
@@ -32,7 +32,7 @@ const ORDERED = /^\s*\d+\.\s+(.*)$/;
 
 function pushText(out: Inline[], text: string): void {
   for (const segment of splitPlaceholders(text)) {
-    if (segment.kind === "redact") out.push({ kind: "redact", type: segment.type, index: segment.index });
+    if (segment.kind === "redact") out.push({ kind: "redact", type: segment.type, index: segment.index, token: segment.token });
     else if (segment.text.length > 0) out.push({ kind: "text", text: segment.text });
   }
 }

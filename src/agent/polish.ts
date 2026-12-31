@@ -1,5 +1,8 @@
 import type { LLMClient } from "../llm/types.ts";
 import type { Counts } from "../redact/vault.ts";
+import { DEFAULT_GUARD } from "../redact/guard.ts";
+import type { Guard } from "../redact/guard.ts";
+import { names } from "../redact/names.ts";
 import { createVault, token } from "../redact/vault.ts";
 
 const instructions = `You rewrite a request so that a capable agent gets it right the first time. The agent works on the user's computer: it edits code, makes documents and pictures, and looks things up.
@@ -17,8 +20,9 @@ Rules:
 Reply with the rewritten request only.`;
 
 /** Turns a rough request into a clear one. The user sees the result in the input and decides whether to send it. */
-export async function polish(client: LLMClient, text: string, signal: AbortSignal, masked: (counts: Counts) => void = () => {}): Promise<string> {
-  const vault = createVault();
+export async function polish(client: LLMClient, text: string, signal: AbortSignal, masked: (counts: Counts) => void = () => {}, guard: Guard = DEFAULT_GUARD): Promise<string> {
+  const vault = createVault(() => guard);
+  if (guard.on && guard.names) await names.ready([text]);
   const { text: safe, counts } = vault.mask(text);
   masked(counts);
   const { message, finishReason } = await client.chat({

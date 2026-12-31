@@ -18,7 +18,7 @@ import { attach } from "../../src/fs/attach.ts";
 import { snapshot } from "../../src/fs/file-state.ts";
 import type { Edit } from "../../src/fs/undo.ts";
 import { pipeline } from "../../src/hooks/pipeline.ts";
-import type { Action } from "../../src/hooks/pipeline.ts";
+import type { Action, Hooks } from "../../src/hooks/pipeline.ts";
 import { polish } from "../../src/agent/polish.ts";
 import type { Kind } from "../../src/redact/detect.ts";
 import { createOpenAICompatClient } from "../../src/llm/openai-compat.ts";
@@ -60,6 +60,7 @@ interface Live {
   context(): ContextUsage;
   compact(): Promise<void>;
   helpers: ReturnType<typeof branches>;
+  privacy: Hooks["privacy"];
   told: Map<string, () => StoredEvent[]>;
   /** Messages the user lined up while it was working. */
   queue: string[];
@@ -91,12 +92,18 @@ export interface HostOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "loadBranch" | "stopBranch" | "askSide" | "queueMessages" | "runCode" | "stopCode" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo" | "improvePrompt"
+type Host = Pick<AgentBridge, "listSessions" | "loadSession" | "createSession" | "renameSession" | "pinSession" | "getContext" | "compactSession" | "setMode" | "loadBranch" | "stopBranch" | "askSide" | "queueMessages" | "runCode" | "stopCode" | "send" | "cancel" | "resolveApproval" | "answerQuestion" | "undo" | "improvePrompt" | "peekMasked" | "revealMasked"
   | "getNotebook" | "cancelReminder" | "forget">;
 
 export function titleFrom(text: string) {
   const units = text.replace(/^\[User undid[^\n]*\n/, "").replace(/\s+/g, " ").trim().match(new RegExp(token.source + "|.", "gu")) ?? [];
   return units.length > 24 ? units.slice(0, 24).join("") + "…" : units.join("");
+}
+
+/** The first characters, enough to tell two numbers apart. Nothing of a password or code. */
+function head(token: string, value: string) {
+  if (/^\[\[(api_key|card_auth|otp):/.test(token)) return "";
+  return [...value].slice(0, value.length >= 7 ? 3 : 1).join("");
 }
 
 function describe({ name, args, risk, preview, remember, restored = false, ...action }: Action, root: string): ApprovalAction {
@@ -202,7 +209,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
     const opened = await openAgent({
       config: settings, root, resume, reminders: reminderStore(settings.dataDir),
       client: answerable, ...(!buddy && { delegate: helpers.tool }),
-      model: () => settings.model, instructions: () => settings.instructions, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(renderPicture && { renderPicture }), ...(browser && { browser }), ...(buddy ? { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) } : { extraTools: modeTools({
+      model: () => settings.model, instructions: () => settings.instructions, guard: () => config().guard, ...(access && { access }), ...(renderPdf && { renderPdf }), ...(renderPicture && { renderPicture }), ...(browser && { browser }), ...(buddy ? { persona: (model: string) => persona(model, buddyName?.()), extraTools: taskTools(buddyStore(settings.dataDir)) } : { extraTools: modeTools({
         modes: () => session.modes,
         settle: (status, note) => session.setModes({ ...session.modes, goal: { ...session.modes.goal!, status, note } }),
         leavePlan: () => session.setModes({ ...session.modes, plan: undefined }),
@@ -308,7 +315,7 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       },
     };
     const session: Live = {
-      id, root, events, helpers, told, partial: "", updatedAt: Date.now(),
+      id, root, events, helpers, told, privacy: base.hooks.privacy, partial: "", updatedAt: Date.now(),
       title: titleFrom(events.flatMap(({ event }) => event.type === "user" && event.content ? [event.content] : [])[0] ?? ""),
       // After a restart nothing continues by itself: the user resumes the goal.
       modes: rested(modeStore(settings.dataDir).get(resume ?? "")),
@@ -627,7 +634,17 @@ export function createHost({ config, access, emit, attention, client, buddyName,
       const { record } = id ? pipeline(find(id).workspace, auditLog(settings.dataDir, id)).privacy : { record: () => {} };
       return polish(client ?? createOpenAICompatClient(settings), text, AbortSignal.timeout(60_000), counts => {
         for (const [type, count] of Object.entries(counts)) record({ point: "onUserInput", type: type as Kind, count, action: "masked" });
+      }, settings.guard);
+    },
+    async peekMasked(id, tokens) {
+      const privacy = live.get(id)?.privacy;
+      return tokens.map(token => {
+        const value = privacy?.original(token);
+        return value === undefined ? null : head(token, value);
       });
+    },
+    async revealMasked(id, token) {
+      return live.get(id)?.privacy.original(token) ?? null;
     },
     async getNotebook(path) {
       return {

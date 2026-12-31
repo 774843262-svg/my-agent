@@ -1,20 +1,23 @@
 import { randomBytes } from "node:crypto";
 import { detect, kinds } from "./detect.ts";
 import type { Kind } from "./detect.ts";
+import { DEFAULT_GUARD } from "./guard.ts";
+import type { Guard } from "./guard.ts";
 
 const tag = randomBytes(2).toString("hex");
 export const token = new RegExp("\\[\\[(" + kinds.join("|") + "):(\\d+):([a-fA-F0-9]{4})\\]\\]", "g");
 export type Counts = Partial<Record<Kind, number>>;
 export class Refusal extends Error {}
 
-export function createVault() {
+export function createVault(guard: () => Guard = () => DEFAULT_GUARD) {
   const values = new Map<string, string>();
   const ids = new Map<Kind, Map<string, string>>();
   const contextual = new Map<string, Set<string>>();
 
   // A search hit may echo an assigned password without the assignment.
   function echoes(text: string, counts: Counts) {
-    if (!contextual.size || text.length < 8) return text;
+    const { on, rules, skip } = guard();
+    if (!contextual.size || text.length < 8 || !on || !rules || skip.includes("api_key")) return text;
     let result = "";
     let start = 0;
     const tokens = text.matchAll(token);
@@ -41,7 +44,7 @@ export function createVault() {
     return result + text.slice(start);
   }
   function mask(text: string, counts: Counts = {}, field = "", numbered = false) {
-    const spans = detect(text, field);
+    const spans = detect(text, field, guard());
     let offset = 0;
     let out = "";
     for (const { start, end, type } of spans) {
@@ -88,5 +91,5 @@ export function createVault() {
       return replace(value, type);
     });
   }
-  return { mask, maskDeep, restore };
+  return { mask, maskDeep, restore, /** The real value behind a placeholder, as long as the program runs. */ original: (key: string) => values.get(key) };
 }

@@ -25,6 +25,7 @@ import { Notice } from "./Notice";
 import { PictureReader } from "./Picture";
 import { FloatingSpeech, stopSpeaking } from "./Speech";
 import { PlanPanel } from "./PlanPanel";
+import { MaskSource } from "./Redact";
 import { PrivacyPage } from "./PrivacyPage";
 import { QuestionPanel } from "./QuestionPanel";
 
@@ -135,7 +136,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
     if (lastEvent?.type === "user") toEnd();
     else follow();
   }, [events, lastEvent, status, view]);
-  if (view === "privacy") return <PrivacyPage events={events} />;
+  if (view === "privacy") return <PrivacyPage bridge={bridge} settings={settings} onSettings={onSettings} events={events} />;
 
   const take = () => {
     const text = withFiles(withQuotes(draft.trim(), quotes), files);
@@ -164,7 +165,7 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
   };
 
   return (
-    <div className={shown ? "split split--open" : "split"}>
+    <MaskSource bridge={bridge} sessionId={id}><div className={shown ? "split split--open" : "split"}>
     <main className="main">
       <div ref={scroller} onLoadCapture={follow} className="main__scroll" onScroll={onScroll} onTransitionEnd={follow}>
         <div className="main__inner">
@@ -251,6 +252,6 @@ export function SessionView({ bridge, session, model, settings, onSettings, onPr
     </main>
     <SelectionBar area={scroller} onQuote={addQuote} onSide={(text) => { setSideQuote(text); setSelected(NEW_SIDE); setDrawer(true); }} />
     {shown && <BranchPanel bridge={bridge} sessionId={id} groups={groups} sides={sides} quote={sideQuote} onBring={addQuote} selected={selected} onSelect={setSelected} onClose={() => setDrawer(false)} onProblem={onProblem} />}
-    </div>
+    </div></MaskSource>
   );
 }

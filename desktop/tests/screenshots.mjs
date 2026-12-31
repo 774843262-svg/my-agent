@@ -63,6 +63,7 @@ async function tour(open, theme, options = {}, english = false) {
   await shot("context");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^(隐私记录|Privacy log)$/ }).click();
+  await page.getByRole("button", { name: /^(脱敏历史|History)/ }).click();
   await shot("privacy");
   await page.getByRole("button", { name: /设置|Settings/ }).click();
   await shot("settings");

@@ -20,7 +20,8 @@ import { renderPicture } from "./studio.ts";
 import { createTerminal } from "./terminal.ts";
 import { createPlugins } from "./plugins.ts";
 import type { Reply } from "./ipc.ts";
-import { settingsStore } from "./settings.ts";
+import { loosens, settingsStore } from "./settings.ts";
+import { names } from "../../src/redact/names.ts";
 import { loadShellEnv } from "./shell-env.ts";
 
 const origin = "app://my-agent";
@@ -315,6 +316,19 @@ function start() {
           detail: "它会直接改文件、运行命令、联网和使用外部工具。联网的命令能把项目里的文件内容发出去，而且不会先遮住隐私。只在信任的项目里使用。\n\n要把真实隐私交给外部工具，或者操作其他应用时，仍会问你。退出应用后恢复“逐项审批”。",
         });
         if (response !== 0) return current;
+      }
+      if (patch.guard) {
+        const change = loosens(current.guard, patch.guard);
+        if (change) {
+          const { response } = await dialog.showMessageBox(window!, {
+            type: "warning", buttons: ["关闭", "取消"], defaultId: 1, cancelId: 1,
+            message: change === "all" ? "不再遮住敏感信息？" : "不再遮住密码和密钥？",
+            detail: "之后的消息、文件内容和命令输出里，" + (change === "all" ? "手机号、证件号、密码这些" : "密码、密钥和卡验证码") + "会原样发给模型服务。随时可以再打开。",
+          });
+          if (response !== 0) return current;
+        }
+        // Runs once now, so that a problem shows here and not in the middle of a task.
+        if (patch.guard.on && patch.guard.names) await names.ready(["客户张伟明"]);
       }
       settings.save(patch);
       applyTheme();

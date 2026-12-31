@@ -164,6 +164,7 @@ const cases = {
     await page.getByText("4 项全部通过").waitFor();
     assert.equal(await approval(page).count(), 0);
     await button(page, "隐私记录").click();
+    await page.getByRole("button", { name: /^脱敏历史/ }).click();
     await page.locator('.stat--auto dd', { hasText: /^3次$/ }).waitFor();
   },
 
@@ -221,15 +222,39 @@ const cases = {
     await approval(page).waitFor();
     const html = await page.content();
     for (const raw of ["13800138000", "13900139000", "a.b@example.com", "sk-abcdefghijklmnop"]) assert.ok(!html.includes(raw), raw);
-    const bars = await page.locator(".msg--user .redact").allInnerTexts();
-    assert.deepEqual(bars, ["手机号 1", "手机号 2", "手机号 1", "邮箱 1", "密钥 1"]);
+    const masks = page.locator(".msg--user .mask");
+    await masks.first().getByText("138").waitFor();
+    assert.deepEqual((await masks.allInnerTexts()).map((text) => text.replace(/\s/g, "")), ["手机号138••••••••", "手机号139••••••••", "手机号138••••••••", "邮箱a.b••••••••", "密码和密钥••••••••"]);
+    // 点小眼睛看原文，再点收起。
+    await button(masks.first(), "显示手机号").click();
+    await masks.first().getByText("13800138000").waitFor();
+    await button(masks.first(), "隐藏手机号").click();
+    assert.ok(!(await page.locator(".msg--user").innerText()).includes("13800138000"));
     await button(page, "拒绝").click();
     await page.getByRole("textbox", { name: /理由/ }).fill("先问 13700137000");
     await page.keyboard.press("Enter");
     await page.getByText("先不跑测试").waitFor();
     assert.ok(!(await page.content()).includes("13700137000"));
     await page.getByRole("button", { name: "隐私记录", exact: true }).click();
+    await page.getByRole("button", { name: /^脱敏历史/ }).click();
     await page.getByText("遮住了 8 处敏感信息").waitFor();
+  },
+
+  async "敏感信息保护：总开关、规则、人名分开开，范围能单独关，没选会话也能用"(page) {
+    await button(page, "隐私记录").click();
+    const toggle = (name) => page.getByRole("switch", { name, exact: true });
+    assert.deepEqual([await toggle("敏感信息保护").isChecked(), await toggle("规则识别").isChecked(), await toggle("人名识别").isChecked()], [true, true, false]);
+    await page.locator("label", { hasText: "人名识别" }).last().click();
+    await page.waitForFunction(() => document.querySelector('[aria-label="人名识别"]').checked);
+    await page.getByRole("button", { name: /^脱敏范围/ }).click();
+    assert.equal(await page.locator(".scope li").count(), 12);
+    await page.locator(".scope li", { hasText: "邮箱" }).locator("label").click();
+    await page.getByRole("button", { name: /^脱敏范围/ }).getByText("11/12 类").waitFor();
+    await page.locator(".guard").click();
+    await page.getByText("已关闭，内容会原样发给模型").waitFor();
+    assert.ok(await toggle("规则识别").isDisabled() && await toggle("邮箱").isDisabled());
+    await page.getByRole("button", { name: /^脱敏历史/ }).click();
+    await page.getByText("还没有选中会话").waitFor();
   },
 
   async "拒绝修改会走另一条路，并留下理由"(page) {

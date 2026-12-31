@@ -5,6 +5,9 @@ import type { Message } from "../llm/types.ts";
 import { guardedPath } from "../security/workspace-guard.ts";
 import { secretKinds } from "./detect.ts";
 import type { Kind } from "./detect.ts";
+import { DEFAULT_GUARD } from "./guard.ts";
+import type { Guard } from "./guard.ts";
+import { names } from "./names.ts";
 import { createVault, Refusal, token } from "./vault.ts";
 import type { Counts } from "./vault.ts";
 
@@ -18,8 +21,36 @@ const anyToken = /\[\[[\w-]+:\d+:[^\]\s]+\]\]/g;
 
 export class AuditFailure extends Error {}
 
-export function redaction(root: string, audit: Audit) {
-  const vault = createVault();
+/** Every text in the messages that will be checked. */
+function* texts(list: readonly Message[]): Generator<string> {
+  function* leaves(value: unknown): Generator<string> {
+    if (typeof value === "string") yield value;
+    else if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) {
+      yield key;
+      yield* leaves(item);
+    }
+  }
+  for (const message of list) {
+    if (message.content) yield message.content;
+    if (message.role !== "assistant") continue;
+    if (message.reasoning_content) yield message.reasoning_content;
+    for (const { function: { arguments: raw } } of message.tool_calls ?? []) {
+      try {
+        yield* leaves(JSON.parse(raw));
+      } catch {
+        yield raw;
+      }
+    }
+  }
+}
+
+export function redaction(root: string, audit: Audit, guard: () => Guard = () => DEFAULT_GUARD) {
+  const vault = createVault(guard);
+  /** The rules answer at once. Names need the model, which reads the texts first. */
+  async function read(list: Iterable<string>) {
+    const { on, names: wanted } = guard();
+    if (on && wanted) await names.ready(list);
+  }
   let pending: Counts = {};
   function record(event: Parameters<Audit>[0]) {
     try {
@@ -95,11 +126,20 @@ export function redaction(root: string, audit: Audit) {
     }
   }
   function register(hooks: CoreHooks) {
-    hooks.onUserInput.use(value => value === null ? null : clean(value, "onUserInput"));
-    hooks.beforeModelRequest.use(list => list && messages(list, "beforeModelRequest"));
-    hooks.afterToolCall.use((result, name) => ({
-      ...result, content: clean(result.content, "afterToolCall", name === "read_file"),
-    }));
+    hooks.onUserInput.use(async value => {
+      if (value === null) return null;
+      await read([value]);
+      return clean(value, "onUserInput");
+    });
+    hooks.beforeModelRequest.use(async list => {
+      if (!list) return list;
+      await read(texts(list));
+      return messages(list, "beforeModelRequest");
+    });
+    hooks.afterToolCall.use(async (result, name) => {
+      await read([result.content]);
+      return { ...result, content: clean(result.content, "afterToolCall", name === "read_file") };
+    });
     hooks.transformToolArgs.use((args, name) => {
       const counts: Counts = {};
       // Helpers get the placeholders. They share the mapping, so nothing has to be restored.
@@ -122,7 +162,9 @@ export function redaction(root: string, audit: Audit) {
         }
         try {
           const search = name === "search" && field === "pattern";
-          if (!search && !(name === "edit_file" && ["old_string","new_string"].includes(field))
+          // A name can be part of a path or a command. It is only Chinese characters, so it cannot add anything else to them.
+          const plain = matches.every(match => match[1] === "name");
+          if (!search && !plain && !(name === "edit_file" && ["old_string","new_string"].includes(field))
             && !(local.has(name) && (field === "text" || field === "title"))) {
             throw new Refusal("Placeholders are prohibited in shell commands, paths and globs.");
           }
@@ -149,7 +191,7 @@ export function redaction(root: string, audit: Audit) {
     });
   }
   return {
-    register, messages, record,
+    register, messages, record, original: vault.original,
     text: (value: string) => clean(value, "error"),
     deep<T>(value: T, point: string): T {
       const result = vault.maskDeep(value);

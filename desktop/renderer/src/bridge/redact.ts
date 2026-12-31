@@ -15,10 +15,10 @@ const PLACEHOLDER = /\[\[([a-z_]+):(\d+)\]\]/g;
 export interface Masked { masked: string; items: RedactionItem[] }
 
 // 同一个会话里，同样的原文总是同一个编号，不同的原文编号不同。
-export function createVault(): (raw: string) => Masked {
+export function createVault(): ((raw: string) => Masked) & { original(token: string): string | undefined } {
   const known = new Map<string, string>();
   const used = new Map<RedactionType, number>();
-  return (raw) => {
+  const mask = (raw: string) => {
     const counts = new Map<RedactionType, number>();
     let masked = raw;
     for (const { type, re } of PATTERNS) {
@@ -36,6 +36,7 @@ export function createVault(): (raw: string) => Masked {
     }
     return { masked, items: [...counts].map(([type, count]) => ({ type, count })) };
   };
+  return Object.assign(mask, { original: (token: string) => [...known].find(([, placeholder]) => placeholder === token)?.[0] });
 }
 
 // 预置内容里已经写好了占位符，这里只统计数量，用来生成隐私记录。

@@ -8,6 +8,7 @@ import { DEFAULTS, MAX_INSTRUCTIONS, SIZES, type Prefs } from "../lib/prefs";
 import { reason } from "../lib/reason";
 import { Avatar } from "./Logo";
 import { Markdown } from "./Markdown";
+import { Toggle } from "./Toggle";
 
 export type SettingsSection = "general" | "look" | "chat" | "notice" | "model" | "data" | "keys";
 interface SettingsDialogProps { bridge: AgentBridge; settings: Settings; initial: SettingsSection; onSaved(settings: Settings): void; onClose(): void }
@@ -52,24 +53,20 @@ const KEYS: readonly (readonly [MessageKey, string])[] = [
   ["newSession", "⌘ N"], ["keySearch", "⌘ K"], ["keyBuddy", "⌘ J"], ["settingsTitle", "⌘ ,"], ["keyQueue", "⌘ ⏎"], ["keyLine", "⇧ ⏎"], ["slashMenu", "/"], ["keyClose", "Esc"],
 ];
 
-/** 一行一个开关。 */
-function Toggle({ label, hint, on, onChange }: { label: string; hint?: string; on: boolean; onChange(on: boolean): void }) {
-  return (
-    <label className="field field--row">
-      <span><span className="field__label">{label}</span>{hint && <span className="field__hint">{hint}</span>}</span>
-      <span className="switch"><input type="checkbox" role="switch" aria-label={label} checked={on} onChange={(event) => onChange(event.target.checked)} /><i /></span>
-    </label>
-  );
-}
-
 /** 字号：减、加，中间是现在的大小。 */
-function Size({ name, label, value, onChange }: { name: keyof typeof SIZES; label: string; value: number; onChange(value: number): void }) {
+function Size({ name, label, value, onChange }: { name: keyof typeof SIZES; label: string; value: number; onChange(value: number): Promise<unknown> }) {
   const { t } = useI18n();
   const [min, max] = SIZES[name];
-  // 连着点的时候，不等上一次存好。
+  // 连着点的时候不等上一次存好，也不让它回来时把后点的盖掉。全存好了再对一次。
   const [shown, setShown] = useState(value);
-  useEffect(() => setShown(value), [value]);
-  const change = (next: number) => { setShown(next); onChange(next); };
+  const saving = useRef(0);
+  const stored = useRef(value);
+  useEffect(() => { stored.current = value; if (!saving.current) setShown(value); }, [value]);
+  const change = (next: number) => {
+    setShown(next);
+    saving.current++;
+    void onChange(next).finally(() => { if (!--saving.current) setTimeout(() => setShown(stored.current)); });
+  };
   return (
     <div className="field field--row" role="group" aria-label={label}>
       <span className="field__label">{label}</span>
@@ -234,7 +231,7 @@ export function SettingsDialog({ bridge, settings, initial, onSaved, onClose }: 
 
   const { dataDir } = settings;
   const movable = dataDir && bridge.changeDataDir;
-  const set = (patch: Parameters<AgentBridge["saveSettings"]>[0]) => { save(patch).catch(() => {}); };
+  const set = (patch: Parameters<AgentBridge["saveSettings"]>[0]) => save(patch).catch(() => {});
   const [cleared, setCleared] = useState(false);
   const [wishes, setWishes] = useState(settings.instructions);
   const written = useRef(wishes);

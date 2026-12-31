@@ -274,7 +274,7 @@ function Shell({ bridge, settings, onSettings }: ShellProps) {
               onChange={refresh}
               onNewSession={openNew}
             />
-          ) : view === "privacy" ? <PrivacyPage events={null} /> : (
+          ) : view === "privacy" ? <PrivacyPage bridge={bridge} settings={settings} onSettings={onSettings} events={null} /> : (
             <Home>
               {!settings.hasApiKey && <Notice title={t("modelsNoKey")} hint={t("homeNoKey")}><button type="button" className="btn btn--sm" onClick={() => setSettingsAt("model")}>{t("homeAddKey")}</button></Notice>}
               {startError !== undefined && <Notice bad title={t("startFailed")} detail={startError} />}

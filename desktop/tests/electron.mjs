@@ -53,7 +53,7 @@ try {
   await shot("e2e-empty");
 
   // 页面拿不到 Node，也出不去。
-  assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.myAgent).length]), ["undefined", "undefined", 64]);
+  assert.deepEqual(await page.evaluate(() => [typeof window.require, typeof window.process, Object.keys(window.myAgent).length]), ["undefined", "undefined", 66]);
   assert.equal(await page.evaluate(() => fetch("https://example.com").then(() => "通", () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => fetch("app://my-agent/..%2fmain.js").then((r) => r.status, () => "拦住")), "拦住");
   assert.equal(await page.evaluate(() => String(window.open("https://example.com"))), "null");
@@ -136,6 +136,11 @@ try {
   await page.getByRole("button", { name: "删除 交周报" }).click();
   await page.getByText("没有提醒").waitFor();
   await button(page, "隐私记录").click();
+  // 人名识别用打包进去的模型，打开时真的跑一次。
+  await page.locator("label", { hasText: "人名识别" }).last().click();
+  await page.waitForFunction(() => document.querySelector('[aria-label="人名识别"]').checked && !document.querySelector('[aria-label="人名识别"]').disabled);
+  assert.equal(await page.locator(".guard ~ .notice").count(), 0);
+  await page.getByRole("button", { name: /^脱敏历史/ }).click();
   await page.locator(".records tbody tr").first().waitFor();
   await shot("e2e-privacy");
   await button(page, "设置").click();

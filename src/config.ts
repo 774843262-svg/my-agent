@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { Guard } from "./redact/guard.ts";
 import type { Effort } from "./llm/models.ts";
 
 // Model IDs and context length per https://api-docs.deepseek.com/quick_start/pricing (checked 2026-12-30).
@@ -16,6 +17,8 @@ export interface AgentConfig {
   dataDir: string;
   /** What the user wants in every conversation, in their own words. */
   instructions?: string;
+  /** What is masked before it leaves. */
+  guard?: Guard;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AgentConfig {

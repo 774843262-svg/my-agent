@@ -16,6 +16,8 @@ import type { Server } from "../mcp/connect.ts";
 import { memoryMessage } from "../memory/prompt.ts";
 import { memoryStore } from "../memory/store.ts";
 import type { MemoryStore } from "../memory/store.ts";
+import { DEFAULT_GUARD } from "../redact/guard.ts";
+import type { Guard } from "../redact/guard.ts";
 import type { ReminderStore } from "../reminders/store.ts";
 import type { Access } from "../security/approval.ts";
 import { listSkills } from "../skills/store.ts";
@@ -67,6 +69,8 @@ export interface OpenOptions {
   renderPicture?: RenderPicture;
   /** Speaks as this character instead of the plain assistant. */
   persona?: (model: string) => { intro: string; style: string };
+  /** What is masked, asked before every check. */
+  guard?: () => Guard | undefined;
   /** Standing wishes of the user, read before every request. */
   instructions?: () => string | undefined;
   extraTools?: Tool[];
@@ -97,7 +101,7 @@ const wishes = (text: string | undefined): Message[] => text ? [{
 }] : [];
 
 /** Wires storage, privacy, tools and MCP servers. The terminal and the desktop app both start here. */
-export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, renderPicture, persona, instructions = () => config.instructions, extraTools = [], delegate, browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
+export async function openAgent({ config, root, resume, reminders, client, model = () => config.model, access, renderPdf, renderPicture, persona, instructions = () => config.instructions, guard = () => config.guard, extraTools = [], delegate, browser, fetch, onAudit }: OpenOptions): Promise<OpenedAgent> {
   // Problems in the MCP file should not leave an empty session behind.
   const external = mcpConfig(config.dataDir, root);
   const store = openSession(config.dataDir, root, config.model, resume);
@@ -105,7 +109,7 @@ export async function openAgent({ config, root, resume, reminders, client, model
   const hooks = pipeline(root, event => {
     log(event);
     onAudit?.(event);
-  }, access);
+  }, access, () => guard() ?? DEFAULT_GUARD);
   const notes = projectNotes(root, hooks);
   const memory = memoryStore(config.dataDir, root);
   memory.all();

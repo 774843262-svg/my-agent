@@ -4,7 +4,7 @@ import { sanitize } from "./sanitize.ts";
 
 export const labels: Record<Kind, string> = {
   phone: "手机号", landline: "固话", id_card: "身份证号", passport: "护照", travel_permit: "通行证", company_id: "信用代码",
-  bank_card: "银行卡", fund_account: "资金账号", card_auth: "卡验证码", otp: "验证码", email: "邮箱", api_key: "密钥",
+  bank_card: "银行卡", fund_account: "资金账号", card_auth: "卡验证码", otp: "验证码", email: "邮箱", api_key: "密钥", name: "姓名",
 };
 
 export function display(text: string) {

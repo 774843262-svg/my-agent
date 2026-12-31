@@ -37,6 +37,7 @@
 .mix--company_id { --tone: #5E6AD2; }
 .mix--fund_account { --tone: #F0A03C; }
 .mix--card_auth { --tone: #D9542B; }
+.mix--name { --tone: #18A05E; }
 .mix--otp { --tone: #E06AA0; }
 .mix--none { --tone: var(--border-strong); }
 
@@ -175,3 +176,19 @@
 .keys div { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .keys div:last-child { border-bottom: none; }
 .keys kbd { padding: 2px 9px; border-radius: 7px; background: var(--accent-soft); font-family: var(--font-sans); color: var(--text-secondary); }
+
+/* 敏感信息保护 */
+.page--guard { gap: 0; }
+.guard { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+.guard > span:first-child { display: grid; gap: 4px; }
+.guard__rows > .field--row { padding: 16px 0; border-bottom: 1px solid var(--border); }
+.guard__rows--off > .field--row { opacity: 0.55; }
+.switch input:disabled { cursor: default; }
+.fold .fold__head { width: 100%; padding: 18px 0; text-align: left; border-bottom: 1px solid var(--border); }
+.fold__more { display: inline-flex; align-items: center; gap: 4px; font-size: calc(13px * var(--ui)); color: var(--text-secondary); }
+.fold__more svg { transition: transform 200ms ease; }
+[aria-expanded="true"] > .fold__more svg { transform: rotate(90deg); }
+.fold__body { padding: 18px 0 24px; animation: rise 200ms ease-out; }
+.scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+.scope .field--row { padding: 10px 0; border-bottom: none; }
+@container pane (max-width: 560px) { .scope { grid-template-columns: minmax(0, 1fr); } }

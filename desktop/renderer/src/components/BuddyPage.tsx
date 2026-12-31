@@ -17,6 +17,7 @@ import { withQuotes, type Quote } from "../lib/quotes";
 import { SelectionBar } from "./SelectionBar";
 import { PictureReader } from "./Picture";
 import { FloatingSpeech, stopSpeaking } from "./Speech";
+import { MaskSource } from "./Redact";
 import { QuestionPanel } from "./QuestionPanel";
 import { FileOpener } from "./ToolCall";
 
@@ -148,7 +149,7 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
   const say = POKES[Math.floor(Math.random() * POKES.length)] ?? "buddyPoke1";
   const empty = status === "ready" && turns.length === 0;
   return (
-    <>
+    <MaskSource bridge={bridge} sessionId={id}>
       <header className={lead ? "topbar topbar--titled topbar--lights" : "topbar topbar--titled"}>
         {lead}
         <BuddyFace size={22} still />
@@ -237,6 +238,6 @@ function Chat({ bridge, buddy, avatar, name, onRename, lead, tail, model, access
         </main>
         {panel && buddy && <BuddyTasks bridge={bridge} buddy={buddy} running={running} onChange={onChange} onClose={() => setPanel(false)} />}
       </div>
-    </>
+    </MaskSource>
   );
 }

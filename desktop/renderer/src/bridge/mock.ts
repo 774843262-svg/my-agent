@@ -73,6 +73,7 @@ export function createMockBridge(): AgentBridge {
 class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugins>> {
   private settings: Settings = {
     ...DEFAULTS,
+    guard: { on: true, rules: true, names: false, skip: [] },
     contextTokens: 1_000_000,
     buddyName: "小鲨",
     baseURL: "https://api.example.com/v1",
@@ -635,6 +636,11 @@ class MockBridge implements Omit<AgentBridge, keyof ReturnType<typeof mockPlugin
     await delay(60);
     return { ...this.settings };
   }
+
+  async peekMasked(id: string, tokens: string[]): Promise<(string | null)[]> {
+    return tokens.map((token) => this.sessions.get(id)?.mask.original(token)?.slice(0, token.startsWith("[[api_key") ? 0 : 3) ?? null);
+  }
+  async revealMasked(id: string, token: string): Promise<string | null> { return this.sessions.get(id)?.mask.original(token) ?? null; }
 
   async saveSettings(patch: SettingsPatch): Promise<Settings> {
     await delay(140);
